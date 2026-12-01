@@ -40,7 +40,7 @@ const SwimmerDeck = dynamic(() => import('@/components/swimmer/SwimmerDeck'), { 
 import { BRAND, FONT_BODY, FONT_DISPLAY } from '@/lib/brand'
 import { openChat, ACCOUNT_CHANGED_EVENT, chatIsOpen, onChatStateChange } from '@/lib/chat-open'
 import { useDialogFocus } from '@/lib/use-dialog-focus'
-import QRModal, { warmQr } from './CheckinQr'
+import QRModal, { warmQr, type QrStatus } from './CheckinQr'
 import { DEFAULT_LOCATION_ID, lessonPoolShown, locationMapUrl, poolHasDetails, type Location } from '@/lib/locations'
 import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
 import { openPayment, PAY_RETURN_EVENT } from '@/lib/pay-redirect'
@@ -347,7 +347,9 @@ html[data-text-size] .msa-nextline-in { padding: 0 12px; margin: 0 }
   font-family: inherit; font-size: 15px; font-weight: 900; cursor: pointer }
 .msa-nextline-in:disabled { opacity: .7; cursor: progress }
 .msa-nextline-msg { padding: 0 14px 10px; font-size: 12.5px; line-height: 1.5; color: #8a5300 }
-.msa-nextline-qr { background: none; border: 0; padding: 0; font: inherit; font-weight: 800; color: #12254a; text-decoration: underline; cursor: pointer }
+.msa-nextline-msg.ok { color: #1f7a57; font-weight: 800 }
+/* The way to the QR when 我到了 fails: a full-width button, not small text (20-role test). */
+.msa-nextline-qr { display: block; width: 100%; min-height: 44px; margin-top: 8px; border-radius: 10px; border: 1px solid #d3deec; background: #fff; padding: 0 12px; font: inherit; font-weight: 800; color: #12254a; cursor: pointer }
 .msa-nextline-main:focus-visible, .msa-nextline-in:focus-visible { outline: 2px solid #2050a0; outline-offset: 2px }
 /* 課表 in the app moves only when it has more than one screen of lessons
    (owner, 2026-11-14: the month view moved a little though everything was
@@ -1719,6 +1721,8 @@ export default function DashboardPage() {
   const [here, setHere] = useState<Record<string, HereState>>({})
   const [hereBusy, setHereBusy] = useState<string | null>(null)
   const [hereMsg, setHereMsg] = useState<{ id: string; text: string } | null>(null)
+  const [hereOk, setHereOk] = useState<string | null>(null)
+  const hereOkTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
     let alive = true
     // An app build without the location permission cannot do 我到了 (iOS
@@ -1758,6 +1762,9 @@ export default function DashboardPage() {
         const j = await r.json().catch(() => ({}))
         if (r.ok && j.success) {
           setHere(h => ({ ...h, [student.id]: { open: false, lessonTime: null, checkedInTime: (j.lesson_times || [])[0] || '' } }))
+          setHereOk(student.full_name)
+          if (hereOkTimer.current) clearTimeout(hereOkTimer.current)
+          hereOkTimer.current = setTimeout(() => setHereOk(null), 5000)
           // A checked-in lesson can no longer be cancelled: reload so its
           // Cancel button goes now, not at the next refresh (found 2026-10-07).
           fetchAll({ progress: false })
@@ -3478,7 +3485,20 @@ export default function DashboardPage() {
               const [sh, sm] = booking.start_time.split(':').map(Number)
               const [eh, em] = booking.end_time.split(':').map(Number)
               const nowMin = getNowMinutesLA()
-              if (nowMin >= sh * 60 + sm - 30 && nowMin < eh * 60 + em) return <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: GOLD, background: `${GOLD}18`, border: `1px solid ${GOLD}40`, borderRadius: '20px', padding: '3px 10px' }}>{t('dash.up.checkinOpen')}</span>
+              if (nowMin >= sh * 60 + sm - 30 && nowMin < eh * 60 + em) {
+                // Children together in one lesson: 報到 opens the first one
+                // not checked in yet; its sheet switches to the others
+                // (20-role test: this card had only a label).
+                const first = booking._group!.find(m => !m.checked_in && m.status === 'confirmed')
+                const kid = first && students.find(st => st.id === first.student_id)
+                if (kid) return (
+                  <button type="button" className="tap-auto" onClick={() => setQrStudent(kid)}
+                    style={{ minHeight: '44px', fontSize: '13px', fontWeight: 900, color: NAVY, background: AMBER, border: 'none', borderRadius: '999px', padding: '0 16px', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                    {t('dash.checkIn')}
+                  </button>
+                )
+                return <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: GOLD, background: `${GOLD}18`, border: `1px solid ${GOLD}40`, borderRadius: '20px', padding: '3px 10px' }}>{t('dash.up.checkinOpen')}</span>
+              }
               if (nowMin < sh * 60 + sm - 30) return <span style={{ fontSize: '10px', color: '#56647d', whiteSpace: 'nowrap' }}>{t('dash.up.checkinSoon')}</span>
               return null
             })()}
@@ -3643,7 +3663,7 @@ export default function DashboardPage() {
             const kid = students.find(s => s.id === booking.student_id)
             if (kid && booking.status === 'confirmed') return (
               <button type="button" className="tap-auto" onClick={() => setQrStudent(kid)}
-                style={{ fontSize: '13px', fontWeight: 900, color: NAVY, background: AMBER, border: 'none', borderRadius: '999px', padding: '7px 16px', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                style={{ minHeight: '44px', fontSize: '13px', fontWeight: 900, color: NAVY, background: AMBER, border: 'none', borderRadius: '999px', padding: '0 16px', cursor: 'pointer', whiteSpace: 'nowrap' }}>
                 {t('dash.checkIn')}
               </button>
             )
@@ -3910,10 +3930,26 @@ export default function DashboardPage() {
       {qrStudent && (() => {
         // Today's lesson for this swimmer, and the others who need their own code.
         const tdy = getTodayLA()
-        const todays = upcomingBookings.filter(b => b.session_date === tdy && b.status === 'confirmed' && !b.checked_in)
-        const mineB = todays.find(b => b.student_id === qrStudent.id || b._group?.some(x => x.student_id === qrStudent.id))
-        const others = [...new Set(todays.flatMap(b => (b._group || [b]).filter(x => x.student_id !== qrStudent.id && !x.checked_in).map(x => x.student_name || '')))].filter(Boolean)
-        return <QRModal student={qrStudent} onClose={() => setQrStudent(null)} others={others} look={lookOf(qrStudent)}
+        const nowM = getNowMinutesLA()
+        const toM = (x: string) => { const [h, m] = String(x).slice(0, 5).split(':').map(Number); return h * 60 + m }
+        // Today's lessons still to finish, checked in or not (20-role test:
+        // a swimmer already checked in read "no lesson today").
+        const todays = upcomingBookings.filter(b => b.session_date === tdy && b.status === 'confirmed' && toM(b.end_time || b.start_time) > nowM)
+        const seatsOf = (b: Booking) => (b._group || [b])
+        const mineSeats = todays.flatMap(b => seatsOf(b).filter(x => x.student_id === qrStudent.id).map(x => ({ seat: x, b })))
+        const mine = mineSeats.find(x => !x.seat.checked_in) || mineSeats[0]
+        const mineB = mine?.b
+        const status: QrStatus = !mine ? 'none' : mine.seat.checked_in ? 'done' : toM(mine.b.start_time) - 30 > nowM ? 'early' : 'open'
+        const openAtM = mineB ? toM(mineB.start_time) - 30 : 0
+        const others = students.filter(st => st.id !== qrStudent.id && todays.some(b => seatsOf(b).some(x => x.student_id === st.id && !x.checked_in)))
+          .map(st => ({ id: st.id, name: st.full_name }))
+        return <QRModal key={qrStudent.id} student={qrStudent} look={lookOf(qrStudent)} status={status}
+          openAt={mineB ? formatTime(`${String(Math.floor(openAtM / 60)).padStart(2, '0')}:${String(openAtM % 60).padStart(2, '0')}`) : undefined}
+          others={others} onSwitch={id => { const st = students.find(x => x.id === id); if (st) setQrStudent(st) }}
+          watch={mineSeats.filter(x => !x.seat.checked_in).map(x => x.seat.id)}
+          // The desk scanned it: the home line turns at once (20-role test).
+          onCheckedIn={() => fetchAll({ progress: false })}
+          onClose={() => { setQrStudent(null); fetchAll({ progress: false }) }}
           lesson={mineB ? [formatTime(mineB.start_time), mineB.coach_name ? t('dash.up.coach', { name: mineB.coach_name }) : null].filter(Boolean).join(' · ') : null} />
       })()}
 
@@ -4582,13 +4618,16 @@ export default function DashboardPage() {
                   {hot && who && (
                     <button type="button" className="tap-auto msa-nextline-in" disabled={hereBusy === who.id}
                       onClick={() => (here[who.id]?.open ? checkInHere(who) : setQrStudent(who))}>
-                      {hereBusy === who.id ? t('dash.here.locating') : here[who.id]?.open ? t('dash.here.short') : t('dash.checkIn')}
+                      {/* Several children: whose (20-role test: "我到了" said for whom?). */}
+                      {hereBusy === who.id ? t('dash.here.locating') : here[who.id]?.open ? (seats.length > 1 || alsoIn.length ? t('dash.here.for', { name: who.full_name }) : t('dash.here.short')) : t('dash.checkIn')}
                     </button>
                   )}
                 </div>
                 {/* Location refused or not at the pool: the QR is one tap away (決定 5). */}
-                {who && hereMsg?.id === who.id && <div className="msa-nextline-msg" role="alert">{hereMsg.text}{' '}
+                {who && hereMsg?.id === who.id && <div className="msa-nextline-msg" role="alert">{hereMsg.text}
                   <button type="button" className="tap-auto msa-nextline-qr" onClick={() => { setHereMsg(null); setQrStudent(who) }}>{t('dash.here.useQr')}</button></div>}
+                {/* Just checked in by 我到了: said, for a few seconds (20-role test). */}
+                {hereOk && <div className="msa-nextline-msg ok" role="status">✓ {t('dash.here.doneFor', { name: hereOk })}</div>}
               </div>
             )
           })()}

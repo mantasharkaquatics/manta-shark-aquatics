@@ -3015,5 +3015,12 @@
   "assess.report.asOf": "From the assessment on {date}",
   "wait.min60": " (60 min)",
   "dash.rec.moved": "Moved up this lesson",
-  "dash.rec.others": "Other skills ({n})"
+  "dash.rec.others": "Other skills ({n})",
+  "dash.qr.done": "{name} is checked in for today's lesson.",
+  "dash.qr.early": "Check-in opens at {time}. Keep this code ready.",
+  "dash.qr.showFor": "Show {name}'s code",
+  "dash.here.doneFor": "{name} checked in",
+  "dash.here.for": "{name} is here",
+  "me.qr.checking": "Checking today's lessons…",
+  "me.qr.unknown": "Couldn't check today's lessons. Every code still works."
 }

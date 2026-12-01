@@ -15,7 +15,7 @@ import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
 import { BRAND } from '@/lib/brand'
 import { fmtDate } from '@/lib/fmt-date'
 import { getTodayLA, getNowMinutesLA, formatTime12h } from '@/lib/date'
-import QRModal, { warmQr } from '../CheckinQr'
+import QRModal, { warmQr, type QrStatus } from '../CheckinQr'
 import { useDialogFocus } from '@/lib/use-dialog-focus'
 import { useFamilyRole } from '@/lib/use-viewer'
 import Sheet from '@/components/ui/Sheet'
@@ -305,34 +305,59 @@ export default function MePage() {
   // Each swimmer's lesson today, read the way 首頁 reads it (14-role test 2,
   // J66): one still to end and not checked in is "open"; checked in, "done";
   // ended, left out. Time and coach, as 首頁 shows them.
-  const [today, setToday] = useState<Record<string, { time: string; coach: string; done: boolean }>>({})
+  const [today, setToday] = useState<Record<string, { time: string; coach: string; done: boolean; id: string }>>({})
+  // The code opens at once, from the phone; today's lesson is read beside
+  // it and filled in when it arrives (20-role test, 2026-12-01: on a weak
+  // signal 報到 here looked dead while it waited). 4 seconds at most.
+  const [qrBusy, setQrBusy] = useState(false)
+  const [todayRead, setTodayRead] = useState<'no' | 'ok' | 'failed'>('no')
   const openQr = async () => {
-    if (kids.length === 0) return
-    const map: Record<string, { time: string; coach: string; done: boolean }> = {}
+    if (kids.length === 0 || qrBusy) return
+    if (kids.length === 1) setQrKid(kids[0]); else setPickQr(true)
+    setQrBusy(true)
+    const map: Record<string, { time: string; coach: string; done: boolean; id: string }> = {}
+    let ok = true
     try {
       const tdy = getTodayLA(), now = getNowMinutesLA()
       const mins = (x: string) => { const [h, m] = String(x).slice(0, 5).split(':').map(Number); return h * 60 + m }
-      const { data: bs } = await supabase.from('bookings')
+      const { data: bs, error } = await supabase.from('bookings')
         .select('id, student_id, class_sessions!inner(session_date, start_time, end_time, coaches(first_name))')
         .in('student_id', kids.map(k => k.id)).eq('status', 'confirmed').eq('class_sessions.session_date', tdy)
+        .abortSignal(AbortSignal.timeout(4000))
+      if (error) throw error
       type Row = { id: string; student_id: string; class_sessions: { start_time: string; end_time: string; coaches: { first_name: string } | null } | null }
       const rows = ((bs || []) as unknown as Row[]).filter(b => b.class_sessions && mins(b.class_sessions.end_time) > now)
       let inIds = new Set<string>()
       if (rows.length) {
-        const r = await fetch('/api/parent/attendance?booking_ids=' + rows.map(b => b.id).join(',')).then(x => (x.ok ? x.json() : null)).catch(() => null)
+        const r = await fetch('/api/parent/attendance?booking_ids=' + rows.map(b => b.id).join(','), { signal: AbortSignal.timeout(4000) }).then(x => (x.ok ? x.json() : null)).catch(() => null)
         inIds = new Set<string>(r?.checkedInBookingIds || [])
       }
       for (const b of rows) {
         const cs = b.class_sessions!, prev = map[b.student_id], done = inIds.has(b.id)
         // The first lesson still to check in for, else the one checked in.
-        if (!prev || (prev.done && !done) || (prev.done === done && cs.start_time < prev.time)) map[b.student_id] = { time: cs.start_time, coach: cs.coaches?.first_name || '', done }
+        if (!prev || (prev.done && !done) || (prev.done === done && cs.start_time < prev.time)) map[b.student_id] = { time: cs.start_time, coach: cs.coaches?.first_name || '', done, id: b.id }
       }
-    } catch {}
-    setToday(map)
-    if (kids.length === 1) { setQrKid(kids[0]); return }
+    } catch { ok = false }
+    setToday(map); setTodayRead(ok ? 'ok' : 'failed'); setQrBusy(false)
+    // Several children and only one with a lesson to check in for: theirs,
+    // unless the family has already picked.
     const withLesson = kids.filter(k => map[k.id] && !map[k.id].done)
-    if (withLesson.length === 1) setQrKid(withLesson[0])
-    else setPickQr(true)
+    if (kids.length > 1 && withLesson.length === 1) {
+      setPickQr(p => { if (p) setQrKid(withLesson[0]); return false })
+    }
+  }
+  const qrStatus = (id: string): QrStatus | undefined => {
+    const l = today[id]
+    if (!l) return todayRead === 'ok' ? 'none' : undefined
+    if (l.done) return 'done'
+    const [h, m] = l.time.slice(0, 5).split(':').map(Number)
+    return h * 60 + m - 30 > getNowMinutesLA() ? 'early' : 'open'
+  }
+  const openAtOf = (id: string) => {
+    const l = today[id]
+    if (!l) return undefined
+    const [h, m] = l.time.slice(0, 5).split(':').map(Number), x = h * 60 + m - 30
+    return formatTime12h(`${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`)
   }
   const lessonOf = (id: string) => {
     const l = today[id]
@@ -378,7 +403,7 @@ export default function MePage() {
             <span className="ft"><span>{me?.name ? me.email : ''}</span><span>{viewer ? t('app.me.account') : t('me.card.detail')} ›</span></span>
           </button>
           {kids.length > 0 && (
-            <button type="button" className="mx-qr tap-auto" onClick={openQr} aria-label={t('dash.viewQr')}>{QR_MARK}</button>
+            <button type="button" className="mx-qr tap-auto" onClick={openQr} aria-busy={qrBusy || undefined} aria-label={t('dash.viewQr')}>{QR_MARK}</button>
           )}
         </div>
 
@@ -455,11 +480,17 @@ export default function MePage() {
       )}
       {sheet === 'suggest' && <SuggestionSheet onClose={() => setSheet(null)} />}
       {/* A decision: kind ② (決定 9), the way out left, 登出 right. */}
-      {qrKid && <QRModal student={qrKid} onClose={() => setQrKid(null)} lesson={lessonOf(qrKid.id)} look={lookOf(qrKid)}
-        others={kids.filter(k => k.id !== qrKid.id && lessonOf(k.id)).map(k => k.full_name)} />}
+      {qrKid && <QRModal key={qrKid.id} student={qrKid} onClose={() => setQrKid(null)} lesson={lessonOf(qrKid.id)} look={lookOf(qrKid)}
+        status={qrStatus(qrKid.id)} openAt={openAtOf(qrKid.id)}
+        watch={today[qrKid.id] && !today[qrKid.id].done ? [today[qrKid.id].id] : []}
+        onCheckedIn={() => setToday(m => (m[qrKid.id] ? { ...m, [qrKid.id]: { ...m[qrKid.id], done: true } } : m))}
+        others={kids.filter(k => k.id !== qrKid.id && lessonOf(k.id)).map(k => ({ id: k.id, name: k.full_name }))}
+        onSwitch={id => { const k = kids.find(x => x.id === id); if (k) setQrKid(k) }} />}
       {/* Whose code: a choice to look at, kind ① (決定 9). */}
       {pickQr && (
         <Sheet title={t('me.qr.pick')} onClose={() => setPickQr(false)} className="mx-picksheet">
+          {qrBusy && <p role="status" style={{ margin: '0 0 10px', fontSize: 13, color: '#56647d' }}>{t('me.qr.checking')}</p>}
+          {todayRead === 'failed' && <p role="status" style={{ margin: '0 0 10px', fontSize: 13, color: '#8a5300' }}>{t('me.qr.unknown')}</p>}
           <div className="mx-pick-list">
             {[...kids].sort((a, b) => (lessonOf(a.id) ? 0 : 1) - (lessonOf(b.id) ? 0 : 1)).map(k => {
               const open = !!lessonOf(k.id), done = !!today[k.id]?.done

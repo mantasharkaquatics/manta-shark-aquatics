@@ -84,9 +84,38 @@ function cachedQr(studentId: string): string {
    Mitch"), so the desk can see it is the right one; others: the family's
    other swimmers with a lesson today, who need their own code (50-role test,
    2026-11-05). */
-export default function QRModal({ student, onClose, lesson, others = [], look }: { student: { id: string; full_name: string }; onClose: () => void; lesson?: string | null; others?: string[]; look?: SwimmerLook | null }) {
+/* status (20-role test, 2026-12-01): 'open' to check in now, 'early' with
+   openAt (when it opens), 'done' already checked in for today's lesson,
+   'none' no lesson today -- it used to say "no lesson today" for a swimmer
+   already checked in. others with an id can be switched to right here (a
+   brother in the same lesson had no way to his code). watch: today's
+   booking ids of this swimmer; while open the sheet asks every 12 seconds
+   whether the desk has scanned it, and says so. */
+export type QrStatus = 'open' | 'early' | 'done' | 'none'
+export default function QRModal({ student, onClose, lesson, others = [], look, status, openAt, onSwitch, watch = [], onCheckedIn }: {
+  student: { id: string; full_name: string }; onClose: () => void; lesson?: string | null
+  others?: (string | { id: string; name: string })[]; look?: SwimmerLook | null
+  status?: QrStatus; openAt?: string; onSwitch?: (id: string) => void; watch?: string[]; onCheckedIn?: () => void
+}) {
   const t = useT()
   const locale = useLocale()
+  const [scanned, setScanned] = useState<string | null>(null)
+  const watchKey = watch.join(',')
+  useEffect(() => {
+    if (!watchKey || status === 'done') return
+    let live = true
+    const ask = () => fetch('/api/parent/attendance?booking_ids=' + encodeURIComponent(watchKey), { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null)).then(d => {
+        if (!live || !d || !(d.checkedInBookingIds || []).length) return
+        setScanned(student.id); onCheckedIn?.()
+      }).catch(() => {})
+    const iv = setInterval(ask, 12000)
+    return () => { live = false; clearInterval(iv) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchKey, status, student.id])
+  const isDone = status === 'done' || scanned === student.id
+  const otherNames = others.map(o => (typeof o === 'string' ? o : o.name))
+  const switchable = others.filter((o): o is { id: string; name: string } => typeof o !== 'string')
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // The code never changes for a swimmer, so its picture is kept on the
   // phone after the first time and shown at once (owner, 2026-11-05,
@@ -182,12 +211,30 @@ export default function QRModal({ student, onClose, lesson, others = [], look }:
           )}
         </div>
 
-        {/* Instructions */}
-        <p style={{ fontSize: '12px', color: '#56647d', margin: '0 0 20px', lineHeight: 1.6 }}>
+        {/* Instructions: what is true now. */}
+        {isDone && <p role="status" style={{ fontSize: '15px', fontWeight: 800, color: '#1f7a57', margin: '-6px 0 14px' }}>✓ {t('dash.qr.done', { name: student.full_name })}</p>}
+        <p style={{ fontSize: '13px', color: '#56647d', margin: '0 0 16px', lineHeight: 1.6 }}>
           {/* No lesson today: the code is still theirs, said so (14-role test 2, J66). */}
-          {lesson ? <>{t('dash.qr.help')}{t('dash.qr.window')}</> : t('dash.qr.noLesson', { name: student.full_name })}
-          {others.length > 0 && <><br /><b style={{ color: '#9a5b00' }}>{t(others.length > 1 ? 'dash.qr.othersMany' : 'dash.qr.others', { names: joinList(locale, others) })}</b></>}
+          {isDone ? null
+            : status === 'early' && openAt ? t('dash.qr.early', { time: openAt })
+            : lesson || status === 'open' ? <>{t('dash.qr.help')}{t('dash.qr.window')}</>
+            : t('dash.qr.noLesson', { name: student.full_name })}
+          {otherNames.length > 0 && switchable.length === 0 && <><br /><b style={{ color: '#9a5b00' }}>{t(otherNames.length > 1 ? 'dash.qr.othersMany' : 'dash.qr.others', { names: joinList(locale, otherNames) })}</b></>}
         </p>
+        {/* Whoever else has a lesson today: one tap to their code. */}
+        {switchable.length > 0 && onSwitch && (
+          <div style={{ margin: '-4px 0 18px' }}>
+            <p style={{ margin: '0 0 8px', fontSize: '13px', fontWeight: 700, color: '#9a5b00' }}>{t(switchable.length > 1 ? 'dash.qr.othersMany' : 'dash.qr.others', { names: joinList(locale, switchable.map(o => o.name)) })}</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+              {switchable.map(o => (
+                <button key={o.id} type="button" className="tap-auto" onClick={() => onSwitch(o.id)}
+                  style={{ minHeight: 44, padding: '0 18px', borderRadius: 12, border: `2px solid ${AMBER}`, background: '#fff8ec', color: NAVY, fontWeight: 800, fontSize: 15, cursor: 'pointer', fontFamily: 'inherit' }}>
+                  {t('dash.qr.showFor', { name: o.name })}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {wallet && (
           <div style={{ margin: '-6px 0 16px' }}>

@@ -3015,5 +3015,12 @@
   "assess.report.asOf": "這是 {date} 的評估紀錄",
   "wait.min60": "（60 分鐘）",
   "dash.rec.moved": "這堂進步的技能",
-  "dash.rec.others": "其他技能（{n}）"
+  "dash.rec.others": "其他技能（{n}）",
+  "dash.qr.done": "{name} 已經報到了。",
+  "dash.qr.early": "{time} 起可以報到，現在先準備好這個 QR Code。",
+  "dash.qr.showFor": "換 {name} 的 QR",
+  "dash.here.doneFor": "{name} 已報到",
+  "dash.here.for": "{name} 到了",
+  "me.qr.checking": "正在查今天的課…",
+  "me.qr.unknown": "沒能確認今天的課；每個 QR Code 都照樣能用。"
 }
