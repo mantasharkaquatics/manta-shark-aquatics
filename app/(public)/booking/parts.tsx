@@ -209,13 +209,17 @@ export function AmPmColumns<T>({ items, time, render, count = true }: {
    themselves carry no tabIndex. */
 export function useRovingDays(onMonth?: (dir: -1 | 1) => void) {
   const ref = useRef<HTMLDivElement>(null)
+  // Page Up / Page Down redraw the month, so the focused day is gone: the
+  // new month's stop takes the focus (20-role test: it fell to the page).
+  const paged = useRef(false)
   useEffect(() => {
     const g = ref.current
     if (!g) return
     const days = [...g.querySelectorAll<HTMLButtonElement>('button')]
-    if (days.some(b => b.tabIndex === 0 && b === document.activeElement)) return
+    if (days.some(b => b.tabIndex === 0 && b === document.activeElement)) { paged.current = false; return }
     const stop = days.find(b => b.getAttribute('aria-pressed') === 'true') || days.find(b => !b.hasAttribute('aria-disabled')) || days[0]
     for (const b of days) b.tabIndex = b === stop ? 0 : -1
+    if (paged.current && stop) { paged.current = false; stop.focus({ preventScroll: true }) }
   })
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const g = ref.current
@@ -233,7 +237,7 @@ export function useRovingDays(onMonth?: (dir: -1 | 1) => void) {
       case 'ArrowUp': to = walk(-7); break
       case 'Home': { const s0 = i - (i % 7); to = cells.slice(s0, i).find(ok); break }
       case 'End': { const e0 = i - (i % 7) + 6; to = [...cells.slice(i + 1, e0 + 1)].reverse().find(ok); break }
-      case 'PageUp': case 'PageDown': if (onMonth) { e.preventDefault(); onMonth(e.key === 'PageUp' ? -1 : 1) } return
+      case 'PageUp': case 'PageDown': if (onMonth) { e.preventDefault(); paged.current = true; onMonth(e.key === 'PageUp' ? -1 : 1) } return
       default: return
     }
     e.preventDefault()

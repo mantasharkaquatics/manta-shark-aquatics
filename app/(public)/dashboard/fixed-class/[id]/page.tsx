@@ -23,6 +23,7 @@ import { fmtDate } from '@/lib/fmt-date'
 import { openChat } from '@/lib/chat-open'
 import Icon from '@/components/ui/Icon'
 import LoadFailed from '@/components/LoadFailed'
+import { AFTER_TOPUP_KEY } from '@/lib/after-topup'
 import { useFamilyRole } from '@/lib/use-viewer'
 
 type FC = {
@@ -43,14 +44,6 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T12:00:00Z')
 const endOf = (t: string, m: number) => { const [h, mm] = t.split(':').map(Number); const e = h * 60 + mm + m; return `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}` }
 
 const PAGE_CSS = `
-.fc-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; margin-top: 12px; }
-.fc-chip { min-height: 48px; padding: 6px 4px; border-radius: 9px; text-align: center; font-family: inherit; cursor: pointer;
-  border: 1px dashed #b9c9e0; background: #fff; color: #56647d; }
-.fc-chip b { display: block; font-size: 13px; }
-.fc-chip small { display: block; font-size: 11.5px; margin-top: 2px; font-variant-numeric: tabular-nums; }
-.fc-chip.on { border: 2px solid #f09800; background: #fff4e0; color: #8a5300; }
-.fc-chip:disabled { cursor: not-allowed; color: #a7b2c4; background: #f6f9fd; border-color: #e3ebf6; }
-.fc-chip.off { cursor: default; color: #6b778c; background: #f1f3f7; border-color: #e3ebf6; }
 /* The dates: one row a month, five equal cells, 11/10 (owner, 2026-11-09,
    選項 A -- as the booking page's fixed-class calendar). What a date adds
    (24 小時內, another coach, the pool) is a small second line. */
@@ -68,6 +61,12 @@ button.fc-lesson { font-family: inherit; border: 1px solid transparent; cursor: 
 /* Hover only where there is a mouse: on a phone a tapped date or slot kept
    the hover look and read as selected (AGENTS.md; found 2026-10-08). */
 @media (hover: hover) { button.fc-lesson:hover { border-color: #2050a0; background: #fff; } button.fc-lesson.sub:hover { background: #6a52b0; } }
+/* The renewal's weeks (決定 9): open white, ticked amber, the rest grey with why. */
+button.fc-rc { background: #fff; border: 1px solid #d3deec; min-height: 44px; }
+button.fc-rc.on { background: #fff4e0; border: 2px solid #f09800; color: #8a5300; }
+button.fc-rc:disabled { cursor: not-allowed; color: #a7b2c4; background: #f6f9fd; border-color: #e3ebf6; }
+.fc-rc-off { background: #f1f3f7; color: #6b778c; min-height: 44px; }
+.fc-later { margin-top: 10px; background: none; border: 0; padding: 8px 0; min-height: 44px; font: inherit; font-size: 14px; font-weight: 700; color: #b06a00; cursor: pointer; }
 /* The page's confirms are pop-ups of kind ② (.msa-dlg in globals, 決定 9);
    these only shape what is inside. */
 .fc-leave .eb { font-size: 11px; font-weight: 700; letter-spacing: 2px; color: #c0392b; margin-bottom: 8px; }
@@ -278,12 +277,33 @@ export default function FixedClassPage() {
     if (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('renew') !== '1') return
     autoRenewed.current = true
     try { const u = new URL(window.location.href); u.searchParams.delete('renew'); window.history.replaceState(null, '', u.toString()) } catch {}
-    loadRenew(WEEKS_STEP)
+    // Back from topping up: the weeks that were ticked.
+    let kept: { id?: string; weeks?: number; ticked?: string[] } | null = null
+    try { kept = JSON.parse(sessionStorage.getItem('msa_renew_keep') || 'null'); sessionStorage.removeItem('msa_renew_keep') } catch {}
+    if (kept && kept.id === id && Array.isArray(kept.ticked)) loadRenew(Math.max(WEEKS_STEP, Number(kept.weeks) || 0), new Set(kept.ticked))
+    else loadRenew(WEEKS_STEP)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fc])
 
   const okCands = cands.filter(c => c.status === 'ok')
-  const shown = cands.filter(c => c.status === 'ok' || c.status === 'time_off')
+  // Every week from the first the class can have, by month (決定 9). Weeks
+  // too soon are not listed; every other one is, with its reason (20-role
+  // test: full or clashing weeks vanished, and the confirm called them coach off).
+  const shown = cands.filter(c => c.status === 'ok' || c.status === 'time_off' || c.status === 'full' || c.status === 'conflict' || c.status === 'no_class')
+  const renewMonths: Cand[][] = []
+  for (const c of shown) {
+    const last = renewMonths[renewMonths.length - 1]
+    if (last && last[0].date.slice(0, 7) === c.date.slice(0, 7)) last.push(c); else renewMonths.push([c])
+  }
+  const offLabel = (st: string) => t(st === 'full' ? 'fixedPage.renew.st.full' : st === 'conflict' ? 'fixedPage.renew.st.conflict' : st === 'no_class' ? 'fixedPage.renew.st.noClass' : 'booking.recur.coachOff')
+  // Topping up from here comes back with the same weeks ticked.
+  const RENEW_KEEP = 'msa_renew_keep'
+  const keepRenewForTopUp = () => {
+    try {
+      sessionStorage.setItem(RENEW_KEEP, JSON.stringify({ id, weeks, ticked: [...ticked] }))
+      sessionStorage.setItem(AFTER_TOPUP_KEY, `/dashboard/fixed-class/${id}?renew=1`)
+    } catch {}
+  }
   const total = okCands.filter(c => ticked.has(c.date)).reduce((a, c) => a + (c.points ?? 0), 0)
   const tenCost = okCands.length >= FIXED_CLASS_MIN_LESSONS ? okCands.slice(0, FIXED_CLASS_MIN_LESSONS).reduce((a, c) => a + (c.points ?? 0), 0) : 0
 
@@ -451,7 +471,7 @@ export default function FixedClassPage() {
                 {(() => {
                   const ds = [...ticked].sort()
                   if (ds.length === 0) return null
-                  const off = cands.filter(c => c.date > ds[0] && c.date < ds[ds.length - 1] && c.status !== 'ok' && !ticked.has(c.date)).map(c => day(c.date, { month: 'short', day: 'numeric' }))
+                  const off = cands.filter(c => c.date > ds[0] && c.date < ds[ds.length - 1] && c.status !== 'ok' && c.status !== 'too_soon' && !ticked.has(c.date)).map(c => day(c.date, { month: 'short', day: 'numeric' }) + ' ' + offLabel(c.status))
                   return <small>{t('fixedPage.renew.ask.range', { from: day(ds[0], { month: 'short', day: 'numeric' }), to: day(ds[ds.length - 1], { month: 'short', day: 'numeric' }) })}
                     {off.length > 0 ? ' ' + t('fixedPage.renew.ask.skipped', { dates: joinList(locale, off) }) : ''}</small>
                 })()}</div>
@@ -651,27 +671,38 @@ export default function FixedClassPage() {
                           <SettleArrearsButton owed={owed} className="ac-btn gold" />
                         </div>
                       )}
-                      <div className="fc-chips">
-                        {shown.map(c => {
-                          if (c.status !== 'ok') return (
-                            <div key={c.date} className="fc-chip off" role="img" aria-label={day(c.date, { month: 'long', day: 'numeric' }) + ' ' + t('booking.recur.coachOff')}><b>{day(c.date, { month: 'short', day: 'numeric' })}</b><small>{t('booking.recur.coachOff')}</small></div>
-                          )
-                          const on = ticked.has(c.date)
-                          const room = on || total + (c.points ?? 0) <= balance
-                          return (
-                            <button key={c.date} type="button" className={'fc-chip' + (on ? ' on' : '')} disabled={!room} aria-pressed={on}
-                              aria-label={day(c.date, { month: 'long', day: 'numeric' }) + ' ' + t('points.unit', { n: c.points ?? 0 })}
-                              onClick={() => setTicked(prev => { const n = new Set(prev); if (n.has(c.date)) n.delete(c.date); else n.add(c.date); return n })}>
-                              <b>{on && <Icon name="check" />}{on ? ' ' : ''}{day(c.date, { month: 'short', day: 'numeric' })}</b><small>{t('points.unit', { n: c.points ?? 0 })}</small>
-                            </button>
-                          )
-                        })}
+                      {/* As the first sign-up's dates (owner, 2026-12-01, 決定 9): one
+                          row a month, five cells, 11/03 with no points in it (the
+                          total is below), 再往後看 for more. A week that cannot be
+                          had says why: coach off, full, another lesson, no class. */}
+                      <div className="fc-lessons">
+                        {renewMonths.map(m => (
+                          <div key={m[0].date.slice(0, 7)} className="fc-month">
+                            {m.map(c => {
+                              if (c.status !== 'ok') return (
+                                <span key={c.date} className="fc-lesson fc-rc-off" role="text" aria-label={day(c.date) + ' · ' + offLabel(c.status)}>
+                                  <span>{mmdd(c.date)}</span><small>{offLabel(c.status)}</small>
+                                </span>
+                              )
+                              const on = ticked.has(c.date)
+                              const room = on || total + (c.points ?? 0) <= balance
+                              return (
+                                <button key={c.date} type="button" className={'fc-lesson fc-rc' + (on ? ' on' : '')} disabled={!room} aria-pressed={on}
+                                  aria-label={day(c.date) + ' · ' + t('points.unit', { n: c.points ?? 0 })}
+                                  onClick={() => setTicked(prev => { const n = new Set(prev); if (n.has(c.date)) n.delete(c.date); else n.add(c.date); return n })}>
+                                  <span>{mmdd(c.date)}</span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        ))}
                       </div>
-                      <button className="ac-btn line" style={{ marginTop: 8, padding: '6px 12px' }} disabled={busy}
-                        onClick={() => loadRenew(weeks + WEEKS_STEP, new Set(ticked))}>{t('booking.recur.moreWeeks', { n: WEEKS_STEP })}</button>
+                      <button type="button" className="fc-later" disabled={busy}
+                        onClick={() => loadRenew(weeks + WEEKS_STEP, new Set(ticked))}>{busy ? t('booking.recur.loading') : t('booking.recur.later')}</button>
                       {tenCost > 0 && tenCost > balance && (
-                        <div className="ac-err">{t('booking.recur.notEnoughFor10', { n: FIXED_CLASS_MIN_LESSONS, need: tenCost, have: balance })}{' '}
-                          <a href="/plans#buy">{t('booking.short.cta')} ›</a></div>
+                        <div className="ac-err">{t('booking.recur.notEnoughFor10', { n: FIXED_CLASS_MIN_LESSONS, need: tenCost.toLocaleString('en-US'), have: balance.toLocaleString('en-US') })}{' '}
+                          {/* Back here after topping up, with the weeks still ticked (20-role test). */}
+                          <a href={`/plans?course=${encodeURIComponent(fc.courseSlug)}&short=${Math.max(0, tenCost - balance)}#buy`} onClick={keepRenewForTopUp}>{t('booking.short.cta')} ›</a></div>
                       )}
                       <div className="fc-sum">
                         <div><span>{t('booking.recur.wouldAdd')}</span><span>{ticked.size}</span></div>

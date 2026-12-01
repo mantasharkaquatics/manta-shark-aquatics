@@ -73,7 +73,7 @@ const COACH_COLORS = ['#c9a84c', '#4a90c4', '#e05a4a', '#4caf72', '#a78bfa', '#e
 type Openings = { coaches: { id: string; first_name: string }[]; preferred: string | null; days: Record<string, Record<string, string[]>> }
 
 interface Student { id: string; full_name: string; current_level: number; parent_id?: string; gender?: string | null; avatar_look?: unknown }
-interface PartnerStudent { id: string; full_name: string; current_level: number; parent_id: string; isPartner: true; partnerParentId: string; partnershipId: string }
+interface PartnerStudent { id: string; full_name: string; current_level: number; parent_id: string; isPartner: true; partnerParentId: string; partnershipId: string; family?: string }
 interface CourseType { id: string; name: string; slug: string; duration_minutes: number; max_students: number; description: string }
 interface Coach { id: string; first_name: string; last_name: string }
 interface TimeSlot { time: string; label: string; available: boolean; enrolled: number; max: number; session_id?: string; within24h?: boolean; fill?: string; waitable?: boolean }
@@ -654,6 +654,7 @@ export default function BookingPage() {
   // Which read groupWeeks holds (its url): the other pools' notice waits for
   // the chosen pool's answer, and [] alone cannot say "loaded, nothing here".
   const [groupWeeksFor, setGroupWeeksFor] = useState('')
+  const [groupWeeksErr, setGroupWeeksErr] = useState(false)
   useEffect(() => {
     if (!groupFlow || !selectedStudent) { setGroupWeeks([]); return }
     if (location === undefined) return
@@ -663,6 +664,8 @@ export default function BookingPage() {
       .then(r => (r.ok ? r.json() : null)).catch(() => null)
       .then(r => {
         if (!live) return
+        // A failed read is not "no classes" (20-role test, 2026-12-01).
+        setGroupWeeksErr(!r)
         setGroupWeeks(r?.days || [])
         setGroupWeeksFor(url)
       })
@@ -753,12 +756,13 @@ export default function BookingPage() {
       // the loading spinner); it fills in whenever it arrives.
       fetch('/api/partnerships/list').then(async res => {
         if (!res.ok) return
-        const { partnerships, partner_students } = await res.json()
+        const { partnerships, partner_students, partner_names } = await res.json()
         const pStudents: PartnerStudent[] = (partner_students || []).map((s: any) => {
           const p = (partnerships || []).find((pp: any) =>
             pp.initiator_parent_id === s.parent_id || pp.partner_parent_id === s.parent_id
           )
-          return { id: s.id, full_name: s.full_name, current_level: s.current_level, parent_id: s.parent_id, isPartner: true as const, partnerParentId: s.parent_id, partnershipId: p?.id || null }
+          // Whose family, when several are linked (20-role test).
+          return { id: s.id, full_name: s.full_name, current_level: s.current_level, parent_id: s.parent_id, isPartner: true as const, partnerParentId: s.parent_id, partnershipId: p?.id || null, family: (partner_names || {})[s.parent_id] || undefined }
         })
         setPartnerStudents(pStudents)
       }).catch(() => {})
@@ -2541,6 +2545,8 @@ export default function BookingPage() {
   // applies vouchers -- found 2026-10-03).
   const canContinue = (recurSel.size > 0 && !isReschedule) || (!!selectedSlot && !recurOpen && (!batchFlow || isReschedule))
 
+  const step4At = useRef(0)
+  useEffect(() => { if (step === 4) step4At.current = Date.now() }, [step])
   function goToConfirm() {
     if (recurSel.size > 0 && !isReschedule) { setRecurPlan(basket); setRecurOpen(false); setStep(4); return }
     if (!selectedSlot || (batchFlow && !isReschedule)) return
@@ -2555,6 +2561,8 @@ export default function BookingPage() {
   // wallet is re-read so the balance shows what happened.
   async function handleConfirm() {
     if (arrearsBlocks) return
+    // Arrived on this step a moment ago: a second tap of 繼續, not a decision.
+    if (Date.now() - step4At.current < 450) return
     try {
       await confirmBooking()
     } catch (e) {
@@ -2823,7 +2831,15 @@ export default function BookingPage() {
      2026-11-04, 問題 14): the page keeps its steps in one address, so the
      app would otherwise leave it altogether (lib/app-back.ts). */
   const appBack = useRef<() => boolean>(() => false)
+  // In the app this tab stays loaded behind the others: while another tab
+  // is on screen the back button is not this page's (20-role test: it
+  // stepped the hidden booking back, or jumped sideways in history).
+  const activeRef = useRef(true)
+  activeRef.current = panel?.active ?? true
   appBack.current = () => {
+    if (!activeRef.current) return false
+    // Sending: the on-screen 上一步 is locked, and so is the back button.
+    if (submitting) return true
     // Done: back leaves the page (to 首頁, the tab's way back), never steps
     // "into" a booking that has been made -- it emptied the success card
     // one press at a time (50-role test, 2026-11-05).
@@ -3386,7 +3402,7 @@ export default function BookingPage() {
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <div style={{ fontSize: '15px', fontWeight: 700, color: '#16294a' }}>{s.full_name}</div>
-                            <span style={{ fontSize: '11.5px', background: '#f1edfb', border: '1px solid #d8cdf3', borderRadius: '4px', padding: '1px 5px', color: '#6d4fc2' }}>{t('booking.linked')}</span>
+                            <span style={{ fontSize: '11.5px', background: '#f1edfb', border: '1px solid #d8cdf3', borderRadius: '4px', padding: '1px 5px', color: '#6d4fc2' }}>{s.family ? t('ref.family', { name: s.family }) : t('booking.linked')}</span>
                           </div>
                           <div style={{ fontSize: '12px', color: s.current_level ? '#56647d' : '#9a5b00' }}>{s.current_level ? t('booking.partnerConfirm', { n: s.current_level }) : t('booking.needsAssessmentFirst')}</div>
                         </div>
@@ -3396,6 +3412,10 @@ export default function BookingPage() {
                   {students.filter(s => s.id !== selectedStudent?.id).length === 0 && partnerStudents.length === 0 && (
                     <div style={{ padding: '16px', background: '#f6f9fd', borderRadius: '10px', fontSize: '14px', color: '#56647d', textAlign: 'center' }}>
                       {t('booking.noOtherStudents')}
+                      {/* The way to set it up (20-role test: it said "link an account" with no link). */}
+                      <div style={{ marginTop: 10 }}>
+                        <a href="/dashboard/partnerships" onClick={saveResume} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 16px', borderRadius: 10, background: '#fff', border: '1px solid #d3deec', color: NAVY, fontWeight: 700, textDecoration: 'none' }}>{t('booking.setUpPartner')} ›</a>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -3576,7 +3596,7 @@ export default function BookingPage() {
             {!groupFlow && !fixedPath && elsewhereNote(elsewhereMonth(), r => voucherRange
               ? t('booking.loc.elsewhereRange', { here: herePoolName, there: r.name, n: r.n })
               : t('booking.loc.elsewhereMonth', { here: herePoolName, there: r.name, n: r.n, month: t('date.month.' + (calMonth + 1)) }))}
-            {!groupFlow && !fixedPath && <div ref={calCardRef}
+            {!groupFlow && !fixedPath && <div ref={calCardRef} data-no-tab-swipe
               onTouchStart={e => { const t0 = e.touches[0]; calTouchRef.current = { x: t0.clientX, y: t0.clientY } }}
               onTouchEnd={e => {
                 const s0 = calTouchRef.current; calTouchRef.current = null
@@ -4149,9 +4169,25 @@ export default function BookingPage() {
               const byDate: Record<string, any[]> = {}
               for (const d of groupWeeks) byDate[d.date] = d.classes || []
               const todayDs = localDs(today)
+              // A make-up voucher whose dates hold no class it can book: said,
+              // with a way to the desk -- the cells alone were all hidden and
+              // the calendar looked broken (20-role test, 2026-12-01).
+              const makeUpEmpty = !!makeUp && !groupWeeksErr && groupWeeksFor === groupClassesUrl(location ?? null)
+                && !groupWeeks.some((d: any) => d.date >= todayDs && makeUpDateOk(d.date)
+                  && (d.classes || []).some((c: any) => meetsLeadTime(d.date, c.time) && !c.full && !c.already_booked))
               return (
                 <div>
                   {elsewhereNote(elsewhereGroup(), r => t('booking.loc.elsewhereGroup', { here: herePoolName, there: r.name, n: r.n }))}
+                  {groupWeeksErr && <LoadFailed onRetry={() => setSlotsRefresh(x => x + 1)} />}
+                  {makeUpEmpty && (
+                    <div role="status" style={{ textAlign: 'center', margin: '6px 0 14px' }}>
+                      <p style={{ margin: '0 0 10px', fontSize: 14, color: '#56647d' }}>{t('booking.makeUp.noDays')}</p>
+                      <button type="button" className="tap-auto" onClick={() => openChat()}
+                        style={{ minHeight: 44, padding: '0 18px', borderRadius: 10, border: '1px solid #d3deec', background: '#fff', color: NAVY, fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}>
+                        {t('dash.up.messageUs')}
+                      </button>
+                    </div>
+                  )}
                   {/* One continuous run of weeks, starting with the week we are in.
                       Past weeks are gone, and a new month does not start a new
                       grid -- it just carries on in the same rows, with the 1st of
@@ -4963,10 +4999,13 @@ export default function BookingPage() {
             </div>
             {/* The mascot's tip before the last tap (owner, 2026-10-26). */}
             <div style={{ margin: '0 0 14px' }}><MascotTip>{t('booking.tip.bring')}</MascotTip></div>
+            {/* 確定 sits where 繼續 was: a double tap on 繼續 must not land on
+                it (20-role test, 2026-12-01) -- the bar takes no tap for its
+                first moment, as a sheet's first moment (msa-sheet-guard). */}
             <div className="msa-book-bar" style={{
               position: 'sticky', bottom: 0, zIndex: 5, marginTop: '8px', display: 'flex', gap: '12px',
               paddingTop: '12px', paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
-              background: PAGE_TINT, borderTop: '1px solid #d6e0ee',
+              background: PAGE_TINT, borderTop: '1px solid #d6e0ee', animation: 'msa-sheet-guard .45s',
             }}>
               <button onClick={() => { setStep(3); setRecurPlan([]) }} disabled={submitting} style={{
                 flex: 1, padding: '14px', background: '#fff', opacity: submitting ? 0.5 : 1,

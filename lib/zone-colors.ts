@@ -5,6 +5,13 @@ export const ZONE_COLORS: Record<string, string> = { private: '#c9a84c', group: 
 export const BAND_COLORS: Record<string, string> = { '1-2': '#38bdf8', '3-4': '#2dd4bf', '5-6': '#818cf8', '7-9': '#fb923c' }
 export const TEAM_TIER_COLORS = ['#ef4444', '#ec4899', '#9f1239']
 
+/* The four 1-on-4 level bands: a group class takes one band's swimmers
+   (app/api/bookings/group-classes). */
+export const GROUP_BANDS: [number, number][] = [[1, 2], [3, 4], [5, 6], [7, 9]]
+/** Which band a swimmer's level is in (its index), or null with no level. */
+export const groupBandOf = (level: number | null | undefined) =>
+  level == null ? null : GROUP_BANDS.findIndex(([a, z]) => level >= a && level <= z)
+
 /* The top band is stored as levels 7-9, from before the curriculum settled on
    seven levels; there is no Level 8 or 9. What a person reads is "7", and
    "1–2" for the others -- the stored key stays as it is. */

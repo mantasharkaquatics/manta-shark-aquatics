@@ -3,7 +3,7 @@ import { getAuthUser, serviceClient, familyOf } from '@/lib/api-auth'
 import { getCoachBlocks, blockedIntervalsFor } from '@/lib/availability'
 import { familyZones, getEffectiveZones } from '@/lib/zones'
 import { getTodayLA, SLOT_STEP_MINUTES } from '@/lib/date'
-import { bandKey } from '@/lib/zone-colors'
+import { bandKey, GROUP_BANDS } from '@/lib/zone-colors'
 import { renewalHolds, heldSeats, allRows, type Hold } from '@/lib/fixed-classes'
 import { activeLocations, familyCanBookAt, getLocations, locationParam, zoneAtLocation, DEFAULT_LOCATION_ID, type Location } from '@/lib/locations'
 
@@ -15,7 +15,7 @@ import { activeLocations, familyCanBookAt, getLocations, locationParam, zoneAtLo
 // open to families. A hidden pool's classes are never listed (found 2026-10-15, F168).
 // Band matching: zone rows with null band admit all levels (legacy).
 
-const BANDS: [number, number][] = [[1, 2], [3, 4], [5, 6], [7, 9]]
+const BANDS = GROUP_BANDS
 const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
 const idxTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 

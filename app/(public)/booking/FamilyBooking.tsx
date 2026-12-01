@@ -12,6 +12,8 @@ import { getTodayLA, SLOT_STEP_MINUTES } from '@/lib/date'
 import { BRAND } from '@/lib/brand'
 import { openChat } from '@/lib/chat-open'
 import { APP_BACK_EVENT } from '@/lib/app-back'
+import { useTabPanel } from '@/lib/tab-panel'
+import { groupBandOf } from '@/lib/zone-colors'
 import { appLook } from '@/lib/native-app'
 import { SectionTitle, DoneRow, SelectCard, StepBar, COURSE_COLORS, CourseIcon, AmPmColumns, MonthCalendar, TimeLabel } from './parts'
 import { fmtDate } from '@/lib/fmt-date'
@@ -181,7 +183,7 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
     }
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, locQ])
+  }, [slug, locQ, way === 'single' ? refresh : 0])
   const loading = !!slug && (slug === '1on1' ? !open1 : !openG)
 
   const keep = useRef<() => void>(() => {})
@@ -255,9 +257,14 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
      (50-role test, 2026-11-05: it went straight back to the first step).
      Once booked it leaves the page. */
   const back = useRef<() => boolean>(() => false)
+  const panel = useTabPanel()
   useEffect(() => {
     back.current = () => {
+      // Another tab on screen (the app keeps 預約 loaded): not ours.
+      if (panel && !panel.active) return false
       if (done) return false
+      // Sending (up to a minute): nothing steps back under it.
+      if (busy) return true
       if (asking) { setAsking(false); return true }
       if (lockSheet) { setLockSheet(null); return true }
       if (opt) { reset('opt'); return true }
@@ -310,6 +317,22 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
     tickedFor.current = k
     setTicked(new Set(weekRows.filter(r => r.ok).slice(0, FIXED_CLASS_MIN_LESSONS).map(r => r.date)))
   }, [weekRows, opt?.key, plan])
+  // A week that closed since it was ticked (taken a moment ago, or in a
+  // restored booking) is taken off, and the next open ones fill in up to
+  // the minimum (20-role test: it stayed ticked, could not be untapped, and
+  // every try failed).
+  useEffect(() => {
+    if (!weekRows.length) return
+    setTicked(cur => {
+      const closed = weekRows.filter(r => !r.ok && cur.has(r.date))
+      if (!closed.length) return cur
+      const x = new Set(cur)
+      closed.forEach(r => x.delete(r.date))
+      const last = [...x].sort().pop() || ''
+      for (const r of weekRows) { if (x.size >= FIXED_CLASS_MIN_LESSONS) break; if (r.ok && r.date > last) x.add(r.date) }
+      return x
+    })
+  }, [weekRows])
 
   const priceOf = (ds: string, time: string) => { try { return priceLesson({ courseSlug: slug || '1on1', minutes: 30, sessionDate: ds, startTime: time, seats: 1 }).charged } catch { return 0 } }
   // Which children a voucher pays for (one lesson each), earliest to expire first.
@@ -348,10 +371,12 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
       setDone(true); pageScrollTo(0); return
     }
     const who = typeof d.which === 'number' && plan[d.which] ? t('fam.err.who', { name: kidName(plan[d.which].kid) }) : ''
-    const k = d.code === 'week_gone' ? 'fam.err.weekGone' : d.error === 'NOT_ENOUGH_POINTS' ? null : errorKey(d.error)
+    const k = d.code === 'week_gone' ? 'fam.err.weekGoneFixed' : d.code === 'slot_gone' ? 'fam.err.slotGone' : d.error === 'NOT_ENOUGH_POINTS' ? null : errorKey(d.error)
     setErr(who + (d.error === 'NOT_ENOUGH_POINTS' ? t('booking.short.body', { have: balance.toLocaleString(), need: total.toLocaleString() }) : k ? t(k) : t('fam.err.generic')))
-    // What was there may be gone now: read it again.
-    if (way === 'weekly') setRefresh(x => x + 1)
+    // What was there may be gone now: read it again. A single time that was
+    // taken is dropped and the times are read again (20-role test).
+    setRefresh(x => x + 1)
+    if (way === 'single' && d.code === 'slot_gone') { setOpt(null); setPlan(null); scrollTo(timesRef.current) }
   }
 
   // ── look ──
@@ -373,6 +398,7 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
     </div>
   )
 
+  const bandsDiffer = new Set(kids.map(k => groupBandOf(k.current_level))).size > 1
   const list = day == null || loading ? [] : optsFor(day)
   const weekly = way === 'weekly'
   // The date most times start on is said once, under the heading, as on the
@@ -398,8 +424,11 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {(['1on1', ...(n === 2 && onPair ? ['1on2'] : []), '1on4'] as const).map(sl => courses.find(c => c.slug === sl)).filter((c): c is Course => !!c).map(c => {
               const color = COURSE_COLORS[c.slug] || GOLD
+              // A 1-on-4 class takes one level band; children in different
+              // bands cannot share one (owner, 2026-12-01, 決定 10: grey, and say why).
+              const apart = c.slug === '1on4' && bandsDiffer
               return (
-                <SelectCard key={c.slug} selected={false} color={color} onClick={() => {
+                <SelectCard key={c.slug} selected={false} color={color} disabled={apart} onClick={() => {
                   if (c.slug === '1on2') { onPair?.(); return }
                   setOpen1(null); setOpenG(null); setSlug(c.slug as Slug); reset('slug')
                 }}>
@@ -411,7 +440,9 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
                         {c.duration_minutes != null && c.max_students != null && (
                           <div style={{ fontSize: 13, color: '#56647d' }}>{t(c.max_students > 1 ? 'booking.courseMeta' : 'booking.courseMetaOne', { n: c.duration_minutes, max: c.max_students })}</div>
                         )}
-                        <div style={{ fontSize: 13, color: '#56647d', marginTop: 2 }}>{t(c.slug === '1on1' ? 'fam.c1on1Hint' : c.slug === '1on2' ? 'fam.c1on2Hint' : n === 2 ? 'fam.c1on4Hint2' : 'fam.c1on4Hint', { n })}</div>
+                        <div style={{ fontSize: 13, color: apart ? '#9a5b00' : '#56647d', marginTop: 2 }}>{apart
+                          ? t('fam.c1on4Bands', { names: joinList(locale, kids.map(k => k.full_name)) })
+                          : t(c.slug === '1on1' ? 'fam.c1on1Hint' : c.slug === '1on2' ? 'fam.c1on2Hint' : n === 2 ? 'fam.c1on4Hint2' : 'fam.c1on4Hint', { n })}</div>
                       </div>
                     </div>
                     {BASE_POINTS[c.slug] != null && (
@@ -456,14 +487,15 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
                 </div>
                 <ul className="bk-ticks" style={ticks}>{tick(t('fam.weeklyHint'))}{tick(t('booking.way.fixed2'))}{tick(t('booking.way.fixed3'))}</ul>
                 <div style={{ marginTop: 8, fontSize: 14, fontWeight: 800, color: '#1f5fbf' }}>
-                  {t('booking.way.fixedFrom', { n: FIXED_CLASS_MIN_LESSONS, points: (from1 * FIXED_CLASS_MIN_LESSONS).toLocaleString('en-US') })} ›
+                  {/* Several children: "each … together" (20-role test: the total read as one lesson's price). */}
+                  {t(n > 1 ? 'fam.way.fixedFrom' : 'booking.way.fixedFrom', { n: FIXED_CLASS_MIN_LESSONS, kids: n, points: (from1 * FIXED_CLASS_MIN_LESSONS).toLocaleString('en-US') })} ›
                 </div>
               </>)}
               {wcard('single', <>
                 <div style={{ fontSize: 17, fontWeight: 800 }}>{t('booking.way.single')}</div>
                 <ul className="bk-ticks" style={ticks}>{tick(t('booking.way.single1', { n: SINGLE_BOOKING_DAYS }))}{tick(t('booking.way.single2'))}</ul>
                 <div style={{ marginTop: 8, fontSize: 14, fontWeight: 800, color: '#1f5fbf' }}>
-                  {t('booking.way.singleFrom', { points: from1.toLocaleString('en-US') })} ›
+                  {t(n > 1 ? 'fam.way.singleFrom' : 'booking.way.singleFrom', { kids: n, points: from1.toLocaleString('en-US') })} ›
                 </div>
               </>)}
             </div>
@@ -626,7 +658,7 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
                       {weekRows.filter(r => r.date.startsWith(m)).map(r => {
                         const on = ticked.has(r.date)
                         return (
-                          <button key={r.date} type="button" disabled={!r.ok} aria-pressed={on} className="tap-auto"
+                          <button key={r.date} type="button" disabled={!r.ok && !on} aria-pressed={on} className="tap-auto"
                             onClick={() => setTicked(s => { const x = new Set(s); if (on) x.delete(r.date); else x.add(r.date); return x })}
                             style={{ minWidth: 0, height: 46, borderRadius: 10, fontFamily: 'inherit', fontVariantNumeric: 'tabular-nums', cursor: r.ok ? 'pointer' : 'not-allowed', lineHeight: 1.15,
                               border: `1.5px solid ${on ? NAVY : r.ok ? '#d3deec' : '#eef2f8'}`, background: on ? NAVY : r.ok ? '#fff' : '#f6f9fd', color: on ? '#fff' : r.ok ? NAVY : '#b7c2d4', fontWeight: 800, fontSize: 14 }}>
@@ -675,7 +707,11 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
               <ConfirmDialog id="fam-ask" title={t('fam.ask.title')} yesLabel={t('fam.ask.yes')} busy={busy}
                 onNo={() => setAsking(false)} onYes={confirm}>
                 <span style={{ display: 'block', fontWeight: 800, color: '#16294a' }}>{joinList(locale, plan.map(p => kidName(p.kid)))}</span>
-                <span style={{ display: 'block', color: '#16294a' }}>{course ? tDb(locale as never, 'course_types', course.id, course.name) : ''} · {weekly ? t('fam.sumWeekly', { weekday: wkName(dowOf(opt.ds)), n: ticked.size }) : dayLabel(opt.ds)} · {t12(opt.time)}</span>
+                <span style={{ display: 'block', color: '#16294a' }}>{course ? tDb(locale as never, 'course_types', course.id, course.name) : ''} · {weekly ? t('fam.sumWeekly', { weekday: wkName(dowOf(opt.ds)), n: ticked.size }) : dayLabel(opt.ds)}{arr === 'b2b' && slug === '1on1' ? '' : ' · ' + t12(opt.time)}</span>
+                {/* One after another: each child's own time (20-role test: only the first one's showed). */}
+                {arr === 'b2b' && slug === '1on1' && plan.map(p => (
+                  <span key={p.kid} style={{ display: 'block', color: '#16294a' }}>{kidName(p.kid)} · {p.time ? t12(p.time) : ''}{coachName(p.coach) ? ' · ' + t('dash.up.coach', { name: coachName(p.coach) }) : ''}</span>
+                ))}
                 <span style={{ display: 'block', margin: '8px 0' }}>{t('fam.ask.body', { n: (weekly ? ticked.size : 1) * plan.length, points: total.toLocaleString(), left: Math.max(0, balance - total).toLocaleString() })}</span>
                 <span style={{ display: 'block', fontSize: 12.5 }}>{weekly ? t('booking.policy.fixed') + ' ' + t('booking.policy.fixedEnd') : t('booking.policy.single')}{covered.size > 0 ? ' ' + t('booking.policy.makeUp') : ''}</span>
               </ConfirmDialog>

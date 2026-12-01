@@ -107,7 +107,8 @@ export async function POST(req: NextRequest) {
       const d: any = r ? await r.json().catch(() => ({})) : {}
       if (Array.isArray(d.booking_ids)) bookingIds.push(...d.booking_ids)
       if (!r?.ok || !d.ok) return fail(i, d.error || 'Booking failed. Please try again.', d.code, d.needed ? { needed: d.needed, available: d.available } : {})
-      if (d.booked !== 1) return fail(i, 'FAMILY_WEEK_GONE', 'week_gone', { skipped: d.skipped || [] })
+      // A single lesson has no weeks: the time was taken (20-role test).
+      if (d.booked !== 1) return fail(i, 'FAMILY_SLOT_GONE', 'slot_gone', { skipped: d.skipped || [] })
       if (d.mail) mails.push(d.mail)
     }
     for (const m of mails) { try { await sendEmail(m) } catch (e) { console.error('[family] confirmation email failed:', e instanceof Error ? e.message : e) } }

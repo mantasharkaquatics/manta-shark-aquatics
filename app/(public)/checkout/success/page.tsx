@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { clearAfterTopUp, takeAfterTopUp } from '@/lib/after-topup'
 import { useT, useLocale } from '@/lib/i18n/provider'
 import { dateTag } from '@/lib/i18n'
 import { formatTime12h } from '@/lib/date'
@@ -89,13 +90,18 @@ function SuccessContent() {
   // Off to the dashboard once there is something true to show there. Not for
   // an assessment: that page may be open on a phone that is not signed in.
   const autoRedirect = !isAssessment && (phase === 'done' || phase === 'slow')
+  // Topped up from a page that was short (the fixed class's renewal): back
+  // there, not to the dashboard (20-role test, 2026-12-01).
+  const [backTo, setBackTo] = useState<string | null>(null)
+  useEffect(() => { if (!isTeam && !isAssessment) setBackTo(takeAfterTopUp()) }, [isTeam, isAssessment])
   useEffect(() => {
     if (!sessionId || !autoRedirect) return
     const timer = setInterval(() => {
       setCountdown(prev => {
         if (prev <= 1) {
           clearInterval(timer)
-          router.push('/dashboard')
+          router.push(backTo || '/dashboard')
+          if (backTo) clearAfterTopUp()
           return 0
         }
         return prev - 1
@@ -171,7 +177,10 @@ function SuccessContent() {
                 <Link href="/dashboard" className="b-btn gold">{t('common.backToDashboard')}</Link>
               ) : (
                 <>
-                  {!(owed > 0 && !isTeam) && (
+                  {backTo && !(owed > 0) && (
+                    <Link href={backTo} onClick={clearAfterTopUp} className="b-btn gold">{t('success.backToRenew')}</Link>
+                  )}
+                  {!backTo && !(owed > 0 && !isTeam) && (
                     <Link href={isTeam ? '/dashboard' : '/booking'} className="b-btn gold">
                       {isTeam ? t('success.ctaTeam') : t('success.ctaBook')}
                     </Link>
