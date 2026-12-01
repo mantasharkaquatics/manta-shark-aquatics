@@ -3105,5 +3105,6 @@
   "swimmer.skin.3": "Skin tone 3, medium",
   "swimmer.skin.4": "Skin tone 4, deep",
   "swimmer.skin.5": "Skin tone 5, deepest",
-  "dash.team.dayRange": "{a}–{b}"
+  "dash.team.dayRange": "{a}–{b}",
+  "dash.team.practiceMixed": "Each swimmer has their own times · tap to see"
 }

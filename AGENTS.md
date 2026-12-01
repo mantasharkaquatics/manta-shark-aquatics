@@ -1621,3 +1621,12 @@ confirmed and fixed. The rules that came out of it:
 - **Hooks never go below an early return** in dashboard/page.tsx (`if
   (loading) return`): one did, and the page would have thrown "rendered
   more hooks" once the lessons came in.
+- **課表's Swim Team line is one line for the whole family** (owner,
+  2026-12-01): plain white like 課表已同步, names joined, the days as a range
+  (週一至週五) or "每位的時間不同" when the swimmers differ. It opens one
+  sheet with every swimmer's team card a sideways swipe apart (`TeamSwipe`
+  in TeamCard.tsx; 我的方案's row and ?team= open the same sheet on that
+  swimmer). Today in the month view is a filled blue circle in a framed day.
+- **A 課表 that fits the screen does not move**: its last section has no
+  bottom margin in the app (`.msa-sched-last`), so the page is exactly
+  content + the tabs' room. Don't add margin under the last block of a tab.

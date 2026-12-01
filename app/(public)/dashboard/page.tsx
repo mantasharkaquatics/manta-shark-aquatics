@@ -22,7 +22,7 @@ import { tDb, dateTag, joinList, getT, isLocale, matchLocaleTags, LOCALE_COOKIE,
 import { errorKey, errorKeyFor } from '@/lib/i18n/errors'
 import { loadDict } from '@/lib/i18n/load'
 import NoticeModal from '@/components/NoticeModal'
-import TeamCard from './TeamCard'
+import TeamCard, { TeamSwipe } from './TeamCard'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { LEVEL_COLORS, stageProgress, resolveStage, stageNameKey, type StageProgress } from '@/lib/levels'
 import { REPORT_SHEET_CSS } from './report-sheet-css'
@@ -3900,19 +3900,27 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* One child's swim team card -- practice times, receipts, and Manage
-          (the Stripe portal) -- opened from its row under 我的方案. */}
-      {teamSheet && teamMemberships.some((m: any) => m.student_id === teamSheet) && (
-        <div className="msa-sheet-back" onClick={() => setTeamSheet(null)}>
-          <div ref={teamBox} className="msa-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t('team.title')}>
-            <div className="msa-sheet-head">
-              <h2>{t('team.title')}</h2>
-              <button className="msa-sheet-x" onClick={() => setTeamSheet(null)} aria-label={t('common.close')}>✕</button>
+      {/* The swim team cards -- practice times, receipts, and Manage (the
+          Stripe portal) -- opened on one swimmer, the others a swipe away
+          (owner, 2026-12-01). From 我的方案's row or 課表's one practice line. */}
+      {teamSheet && teamMemberships.some((m: any) => m.student_id === teamSheet) && (() => {
+        const ids = [...new Set(teamMemberships.map((m: any) => m.student_id as string))]
+        const names = ids.map(id => teamMemberships.find((m: any) => m.student_id === id)?.student_name || '')
+        return (
+          <div className="msa-sheet-back" onClick={() => setTeamSheet(null)}>
+            <div ref={teamBox} className="msa-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t('team.title')}>
+              <TeamSwipe ids={ids} names={names} start={teamSheet}
+                title={name => (
+                  <div className="msa-sheet-head">
+                    <h2>{t('team.title')}{ids.length > 1 && name ? ' · ' + name : ''}</h2>
+                    <button className="msa-sheet-x" onClick={() => setTeamSheet(null)} aria-label={t('common.close')}>✕</button>
+                  </div>
+                )}
+                card={id => <TeamCard viewer={viewer} mainName={mainName} openAll pool={pid => <PoolLink id={pid} prefix=" · " />} memberships={teamMemberships.filter((m: any) => m.student_id === id)} />} />
             </div>
-            <TeamCard viewer={viewer} mainName={mainName} openAll pool={id => <PoolLink id={id} prefix=" · " />} memberships={teamMemberships.filter((m: any) => m.student_id === teamSheet)} />
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Info Modal */}
       {infoModal && (
@@ -4708,7 +4716,7 @@ export default function DashboardPage() {
       )}
 
       {/* UPCOMING LESSONS */}
-        <section ref={upcomingRef} className="msa-sched" style={{ marginBottom: '36px', scrollMarginTop: '100px' }}>
+        <section ref={upcomingRef} className="msa-sched msa-sched-last" style={{ marginBottom: '36px', scrollMarginTop: '100px' }}>
           {/* The 課表 tab's own heading, for screen readers (50-role test, 2026-11-05). */}
           {view === 'schedule' && <h1 className="sr-only">{t('app.tab.schedule')}</h1>}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
@@ -4731,31 +4739,40 @@ export default function DashboardPage() {
           {/* Swim Team practice is not a booking, so it is not in the lists:
               one line per swimmer says when it is, and opens the team card
               (20-role test: a team-only family read "no lessons"). */}
-          {teamMemberships.filter((m: any) => (m.weekly_slots || []).length > 0).map((m: any) => {
-            const slots = m.weekly_slots as { weekday: number; start_time: string; end_time: string; coach_name: string }[]
+          {(() => {
+            const withSlots = teamMemberships.filter((m: any) => (m.weekly_slots || []).length > 0)
+            if (withSlots.length === 0) return null
             const wdName = (wd: number) => fmtDate(new Date(2026, 0, 4 + wd), intlOf(locale), { weekday: 'short' })
             // 週一至週五 rather than five names: three days or more in a row are one range.
-            const wds = [...new Set(slots.map(x => x.weekday))].sort((a, b) => a - b)
-            const days: string[] = []
-            for (let i = 0; i < wds.length;) {
-              let j = i
-              while (j + 1 < wds.length && wds[j + 1] === wds[j] + 1) j++
-              if (j - i >= 2) days.push(t('dash.team.dayRange', { a: wdName(wds[i]), b: wdName(wds[j]) }))
-              else for (let k = i; k <= j; k++) days.push(wdName(wds[k]))
-              i = j + 1
+            const when = (m: any) => {
+              const slots = m.weekly_slots as { weekday: number; start_time: string; end_time: string }[]
+              const wds = [...new Set(slots.map(x => x.weekday))].sort((a, b) => a - b)
+              const days: string[] = []
+              for (let i = 0; i < wds.length;) {
+                let j = i
+                while (j + 1 < wds.length && wds[j + 1] === wds[j] + 1) j++
+                if (j - i >= 2) days.push(t('dash.team.dayRange', { a: wdName(wds[i]), b: wdName(wds[j]) }))
+                else for (let k = i; k <= j; k++) days.push(wdName(wds[k]))
+                i = j + 1
+              }
+              const first = slots[0]
+              return `${days.join(locale === 'en' ? ', ' : '、')} · ${formatTime(first.start_time)} – ${formatTime(first.end_time)}${slots.some(x => x.start_time !== first.start_time) ? ' …' : ''}`
             }
-            const first = slots[0]
+            const lines = [...new Set(withSlots.map(when))]
+            const names = [...new Set(withSlots.map((m: any) => m.student_name || ''))].filter(Boolean)
             return (
-              <button key={m.id} type="button" className="tap-auto msa-practice" onClick={() => setTeamSheet(m.student_id)}>
+              /* One quiet line for the whole family, like 課表已同步 above it
+                 (owner, 2026-12-01: the red-edged card was louder than the
+                 lessons; one line however many swimmers, the cards a swipe
+                 apart inside). The coach is on the team card. */
+              <button type="button" className="tap-auto msa-practice" onClick={() => setTeamSheet(withSlots[0].student_id)}>
                 <span className="ic" aria-hidden="true"><Icon name="clock" /></span>
-                {/* One quiet line, like 課表已同步 above it (owner, 2026-12-01: the
-                    red-edged card was louder than the lessons). The coach is on the team card. */}
-                <span className="tx"><b>{t('dash.team.practiceLine', { name: m.student_name || '' })}</b>
-                  <small>{days.join(locale === 'en' ? ', ' : '、')} · {formatTime(first.start_time)} – {formatTime(first.end_time)}{slots.some(x => x.start_time !== first.start_time) ? ' …' : ''}</small></span>
+                <span className="tx"><b>{t('dash.team.practiceLine', { name: names.join(locale === 'en' ? ', ' : '、') })}</b>
+                  <small>{lines.length === 1 ? lines[0] : t('dash.team.practiceMixed')}</small></span>
                 <span className="go" aria-hidden="true">›</span>
               </button>
             )
-          })}
+          })()}
           {bookingsErr ? <LoadFailed onRetry={() => fetchAll({ progress: false })} /> : lessonView === 'month' ? (() => {
             const todayDs = getTodayLA()
             const mm2 = String(lvMonth + 1).padStart(2, '0')

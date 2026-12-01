@@ -6,7 +6,7 @@
    went to 首頁 to show this, and closing it stayed there -- the owner wants
    我的's sheets over 我的, 2026-11-04). */
 
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useLocale, useT } from '@/lib/i18n/provider'
 import { tDb, dateTag } from '@/lib/i18n'
@@ -51,13 +51,27 @@ export default function TeamCard({ memberships, viewer = false, mainName = '', p
   const t12tc = (v: string) => { const [h, m] = String(v).slice(0, 5).split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; const h12 = h % 12 === 0 ? 12 : h % 12; return `${h12}:${String(m).padStart(2, '0')} ${ap}` }
   // Grouped by pool too: the same hours at Brea and at Monrovia are two lines.
   const practiceLines = (slots: { weekday: number; start_time: string; end_time: string; coach_name: string; location_id?: string | null }[]) => {
-    const g: Record<string, { days: string[]; st: string; en: string; coach: string; loc: string }> = {}
+    const g: Record<string, { days: number[]; st: string; en: string; coach: string; loc: string }> = {}
     for (const s of slots) {
       const loc = s.location_id || DEFAULT_LOCATION_ID
       const k = s.start_time + '|' + s.end_time + '|' + s.coach_name + '|' + loc
-      ;(g[k] ||= { days: [], st: s.start_time, en: s.end_time, coach: s.coach_name, loc }).days.push(day3(s.weekday))
+      ;(g[k] ||= { days: [], st: s.start_time, en: s.end_time, coach: s.coach_name, loc }).days.push(s.weekday)
     }
-    return Object.values(g).map(x => ({ days: x.days.length === 7 ? t('dash.team.everyDay') : x.days.join(daySep), time: `${t12tc(x.st)} – ${t12tc(x.en)}`, coach: x.coach, loc: x.loc }))
+    // 週一至週五 rather than five names, as on 課表's line (owner, 2026-12-01).
+    const dayText = (nums: number[]) => {
+      const wds = [...new Set(nums)].sort((a, b) => a - b)
+      if (wds.length === 7) return t('dash.team.everyDay')
+      const out: string[] = []
+      for (let i = 0; i < wds.length;) {
+        let j = i
+        while (j + 1 < wds.length && wds[j + 1] === wds[j] + 1) j++
+        if (j - i >= 2) out.push(t('dash.team.dayRange', { a: day3(wds[i]), b: day3(wds[j]) }))
+        else for (let k = i; k <= j; k++) out.push(day3(wds[k]))
+        i = j + 1
+      }
+      return out.join(daySep)
+    }
+    return Object.values(g).map(x => ({ days: dayText(x.days), time: `${t12tc(x.st)} – ${t12tc(x.en)}`, coach: x.coach, loc: x.loc }))
   }
   const openPortal = async (id: string) => {
     setPortalLoading(id)
@@ -171,5 +185,55 @@ export default function TeamCard({ memberships, viewer = false, mainName = '', p
         ))}
       </div>
     </div>
+  )
+}
+
+/** Every swimmer's team card in one sheet, a swipe apart (owner, 2026-12-01:
+ *  "泳隊，格子一個就好了，點進去左右滑動可以顯示所有有資料"). The heading names
+ *  the swimmer on screen; the dots under it jump to the others. One swimmer:
+ *  just the card. Native scroll-snap, so the finger feels like the phone's own. */
+export function TeamSwipe({ ids, names, start, title, card }: { ids: string[]; names: string[]; start: string
+  title: (name: string) => React.ReactNode; card: (id: string) => React.ReactNode }) {
+  const t = useT()
+  const row = useRef<HTMLDivElement>(null)
+  const first = Math.max(0, ids.indexOf(start))
+  const [at, setAt] = useState(first)
+  // Opens on the swimmer that was tapped, without a visible slide to it.
+  useLayoutEffect(() => {
+    const el = row.current
+    if (el) el.scrollLeft = first * el.clientWidth
+  }, [first])
+  const go = (i: number) => {
+    const el = row.current
+    if (!el) return
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollTo({ left: i * el.clientWidth, behavior: smooth ? 'smooth' : 'auto' })
+  }
+  if (ids.length < 2) return <>{title(names[0] || '')}{card(ids[0])}</>
+  return (
+    <>
+      {title(names[at] || '')}
+      <div className="tsw-dots" role="group" aria-label={t('team.title')}>
+        {ids.map((id, i) => (
+          <button key={id} type="button" className="tap-auto" aria-label={names[i]} aria-current={i === at ? 'true' : undefined} onClick={() => go(i)} />
+        ))}
+      </div>
+      <div ref={row} className="tsw-row" data-no-tab-swipe
+        onScroll={e => { const el = e.currentTarget; const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth)); if (i !== at) setAt(i) }}>
+        {ids.map((id, i) => (
+          <div key={id} className="tsw-slide" aria-hidden={i !== at ? true : undefined} inert={i !== at ? true : undefined}>{card(id)}</div>
+        ))}
+      </div>
+      <style>{`
+.tsw-row { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch }
+.tsw-row::-webkit-scrollbar { display: none }
+.tsw-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; align-self: flex-start }
+.tsw-dots { display: flex; justify-content: center; gap: 8px; margin: -4px 0 12px }
+.tsw-dots button { position: relative; width: 8px; height: 8px; min-height: 0; padding: 0; border: 0; border-radius: 99px; background: #b7c5da; cursor: pointer; transition: width .25s, background .25s }
+.tsw-dots button[aria-current="true"] { width: 24px; background: #2050a0 }
+.tsw-dots button::before { content: ''; position: absolute; left: -4px; right: -4px; top: -18px; bottom: -18px }
+@media (prefers-reduced-motion: reduce) { .tsw-dots button { transition: none } }
+`}</style>
+    </>
   )
 }

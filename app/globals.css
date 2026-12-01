@@ -405,6 +405,10 @@ html:not(.msa-app):has(.msa-book-bar) { scroll-padding-bottom: 96px; }
    either: a page that fits does not move under the finger. */
 html.msa-app, html.msa-app body { overscroll-behavior-y: none; }
 html.msa-app .ac-root, html.msa-app .msa-fill { min-height: calc(100dvh - var(--app-tab-h)) !important; }
+/* 課表's last block kept 36px below it on top of the tabs' room, so a month
+   that fitted the screen still moved under the finger (owner, 2026-12-01:
+   "這已經是一頁了，那就不應該可以上下滑動"). The tabs' room is gap enough. */
+html.msa-app .msa-sched-last { margin-bottom: 0 !important; }
 /* The dashboard is two tabs: 首頁 without the lesson list, 課表 with only it. */
 html.msa-app [data-view="home"] .msa-sched,
 html.msa-app [data-view="schedule"] .msa-home { display: none !important; }
