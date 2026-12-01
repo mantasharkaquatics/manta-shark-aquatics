@@ -3104,5 +3104,6 @@
   "swimmer.skin.2": "膚色 2，淺",
   "swimmer.skin.3": "膚色 3，中等",
   "swimmer.skin.4": "膚色 4，深",
-  "swimmer.skin.5": "膚色 5，最深"
+  "swimmer.skin.5": "膚色 5，最深",
+  "dash.team.dayRange": "{a}至{b}"
 }

@@ -317,12 +317,15 @@ html.msa-app[data-text-size] [data-view="home"] .msa-hello h1 { font-size: 17px 
 .msa-mcard-tiles .msa-new-dot { position: absolute; top: 4px; right: 4px; margin: 0 }
 .msa-mcard-tiles button:focus-visible { outline: 2px solid #f7b733; outline-offset: 2px }
 @media (hover: hover) { .msa-mcard-tiles button:hover { background: rgba(255,255,255,0.2) } }
-.msa-practice { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; margin: 0 0 12px; padding: 10px 14px; min-height: 52px;
-  background: #fff; border: 1px solid #f3cdc8; border-left: 4px solid #e05a4a; border-radius: 12px; font: inherit; color: #16294a; cursor: pointer }
-.msa-practice .ic { color: #c0392b; font-size: 18px; flex: none }
-.msa-practice .tx { flex: 1; min-width: 0 }
-.msa-practice b { display: block; font-size: 14px; font-weight: 800 }
-.msa-practice small { display: block; font-size: 12.5px; color: #56647d; font-weight: 600 }
+.msa-practice { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; margin: 0 0 10px; padding: 6px 12px; min-height: 44px;
+  background: #fff; border: 1px solid #e3ebf6; border-radius: 12px; font: inherit; font-size: 13px; color: #16294a; cursor: pointer }
+.msa-practice .ic { color: #56647d; font-size: 15px; flex: none; display: flex }
+.msa-practice .tx { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; column-gap: 8px; line-height: 1.35 }
+.msa-practice b { font-weight: 800 }
+.msa-practice small { font-size: 12.5px; color: #56647d; font-weight: 600 }
+.msa-practice .go { color: #9aa6ba; flex: none }
+/* Today in the month: the date in a filled circle, the day framed (owner, 2026-12-01: "看很久才知道今天是哪一天"). */
+.msa-today-n { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #2050a0; color: #fff; font-weight: 900 }
 .msa-busy-line { position: fixed; z-index: 70; left: 50%; transform: translateX(-50%); top: calc(var(--nav-space, 0px) + 10px); background: #12254a; color: #fff; font-size: 14px; font-weight: 700; padding: 9px 18px; border-radius: 999px; box-shadow: 0 6px 18px rgba(18,37,74,.25); white-space: nowrap }
 /* The family's next lesson, one line under the cards; amber with 報到 on the day. */
 .msa-nextline { margin-top: 10px; background: #fff; border: 1px solid #d3deec; border-radius: 16px }
@@ -4730,14 +4733,26 @@ export default function DashboardPage() {
               (20-role test: a team-only family read "no lessons"). */}
           {teamMemberships.filter((m: any) => (m.weekly_slots || []).length > 0).map((m: any) => {
             const slots = m.weekly_slots as { weekday: number; start_time: string; end_time: string; coach_name: string }[]
-            const days = [...new Set(slots.map(x => x.weekday))].sort().map(wd => fmtDate(new Date(2026, 0, 4 + wd), intlOf(locale), { weekday: 'short' }))
+            const wdName = (wd: number) => fmtDate(new Date(2026, 0, 4 + wd), intlOf(locale), { weekday: 'short' })
+            // 週一至週五 rather than five names: three days or more in a row are one range.
+            const wds = [...new Set(slots.map(x => x.weekday))].sort((a, b) => a - b)
+            const days: string[] = []
+            for (let i = 0; i < wds.length;) {
+              let j = i
+              while (j + 1 < wds.length && wds[j + 1] === wds[j] + 1) j++
+              if (j - i >= 2) days.push(t('dash.team.dayRange', { a: wdName(wds[i]), b: wdName(wds[j]) }))
+              else for (let k = i; k <= j; k++) days.push(wdName(wds[k]))
+              i = j + 1
+            }
             const first = slots[0]
             return (
               <button key={m.id} type="button" className="tap-auto msa-practice" onClick={() => setTeamSheet(m.student_id)}>
                 <span className="ic" aria-hidden="true"><Icon name="clock" /></span>
+                {/* One quiet line, like 課表已同步 above it (owner, 2026-12-01: the
+                    red-edged card was louder than the lessons). The coach is on the team card. */}
                 <span className="tx"><b>{t('dash.team.practiceLine', { name: m.student_name || '' })}</b>
-                  <small>{days.join(locale === 'en' ? ', ' : '、')} · {formatTime(first.start_time)} – {formatTime(first.end_time)}{first.coach_name ? ' · ' + t('dash.up.coach', { name: first.coach_name }) : ''}{slots.some(x => x.start_time !== first.start_time) ? ' …' : ''}</small></span>
-                <span aria-hidden="true">›</span>
+                  <small>{days.join(locale === 'en' ? ', ' : '、')} · {formatTime(first.start_time)} – {formatTime(first.end_time)}{slots.some(x => x.start_time !== first.start_time) ? ' …' : ''}</small></span>
+                <span className="go" aria-hidden="true">›</span>
               </button>
             )
           })}
@@ -4795,6 +4810,7 @@ export default function DashboardPage() {
                     const isPast = ds < todayDs
                     const isTodayCell = ds === todayDs
                     const dayNumStyle: React.CSSProperties = { textAlign: 'center', fontSize: '12px', fontWeight: 700, marginBottom: '4px', color: isTodayCell ? GOLD : isPast ? '#9aa6ba' : dayBookings.length > 0 ? '#16294a' : '#56647d' }
+                    const dayNum = isTodayCell ? <span className="msa-today-n">{i + 1}</span> : i + 1
                     const dayLong = dayBookings.length > 0 ? fmtDate(new Date(ds + 'T00:00:00'), intlOf(locale), { weekday: 'long', month: 'long', day: 'numeric' }) : ''
                     /* The cell was role="button" with the lesson buttons inside it,
                        which makes them part of one button to a screen reader -- read
@@ -4803,15 +4819,15 @@ export default function DashboardPage() {
                        anywhere on the cell still opens the day; for the keyboard and
                        screen readers the day number is the button, named in full. */
                     return (
-                      <div key={ds}
+                      <div key={ds} aria-current={isTodayCell ? 'date' : undefined}
                         onClick={() => { if (dayBookings.length > 0) setDaySheet(ds) }}
-                        style={{ cursor: dayBookings.length > 0 ? 'pointer' : 'default', backgroundColor: '#fff', backgroundImage: isPast ? 'repeating-linear-gradient(135deg, rgba(18,37,74,0.05) 0px, rgba(18,37,74,0.05) 2px, transparent 2px, transparent 10px)' : 'none', border: `1px solid ${isTodayCell ? GOLD + '66' : '#e3ebf6'}`, borderRadius: '8px', padding: '5px 3px', minHeight: '76px', minWidth: 0 }}>
+                        style={{ cursor: dayBookings.length > 0 ? 'pointer' : 'default', backgroundColor: '#fff', backgroundImage: isPast ? 'repeating-linear-gradient(135deg, rgba(18,37,74,0.05) 0px, rgba(18,37,74,0.05) 2px, transparent 2px, transparent 10px)' : 'none', border: isTodayCell ? `2px solid ${GOLD}` : '1px solid #e3ebf6', borderRadius: '8px', padding: isTodayCell ? '4px 2px' : '5px 3px', minHeight: '76px', minWidth: 0 }}>
                         {dayBookings.length > 0 ? (
                           <button type="button" className="tap-auto" onClick={e => { e.stopPropagation(); setDaySheet(ds) }}
                             aria-label={t('dash.month.dayAria', { date: dayLong, lessons: t(dayBookings.length === 1 ? 'dash.day.oneLesson' : 'dash.day.nLessons', { n: dayBookings.length }) })}
-                            style={{ ...dayNumStyle, display: 'block', width: '100%', padding: 0, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>{i + 1}</button>
+                            style={{ ...dayNumStyle, display: 'block', width: '100%', padding: 0, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>{dayNum}</button>
                         ) : (
-                          <div style={dayNumStyle}>{i + 1}</div>
+                          <div style={dayNumStyle}>{dayNum}</div>
                         )}
                         {/* Three at most. A busy Tuesday had six, which made one cell
                             three times the height of its neighbours and pushed the rest of
