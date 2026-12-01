@@ -1572,3 +1572,52 @@ the contained problems were fixed the same day. What to keep doing:
   (max-height: …)`.** A bare `@media (max-height: 720px)` block was dropped
   from the compiled CSS without a word (2026-11-04); the same rule in a
   page's own <style> is not affected.
+
+# The 20-role test (owner, 2026-12)
+
+Twenty families, staff and edge cases walked the app; 116 findings were
+confirmed and fixed. The rules that came out of it:
+
+- **Payments open in the in-app browser** (decision 1). `openPayment(url)`
+  (lib/pay-redirect.ts) opens Stripe in @capacitor/browser in the app and
+  as a page on the website; `usePayReturn(fn)` reloads when the family is
+  back. Stripe routes called from the app (`fromApp(req)`, lib/app-return.ts)
+  return to /api/app-return, a small page that opens `mantashark://open?next=`;
+  AppBridge closes the browser and goes to `next`. The UA is
+  `MantaSharkApp/2`; `appBuild()` tells an older build (no location, no
+  in-app browser).
+- **A page that cannot read the family says so** -- `signedInUser()` and
+  `findFamily()` (lib/my-parent.ts) return `failed`, and the page shows
+  LoadFailed with 再試一次 instead of sending a signed-in family to /login.
+- **Points are written split everywhere** (decision 7): `pointsText()` /
+  `afterSpend()` in lib/points-split.ts -- bought points and gift points.
+- **The month's grace counts in the lesson's month** (decision 14), not the
+  month it was cancelled: `grace_month` comes from `lessonDate`. The desk's
+  void can give the grace back (decision 13): `make_up_vouchers.grace_returned`,
+  excluded from the one-a-month index (docs/migration-grace-returned.sql;
+  `graceRows` falls back when the column is missing).
+- **Learning map: skills below the swimmer's level count as passed**
+  (decision 2; lib/stroke-map pct()).
+- **Check-in**: one line for the next child not yet in, with "CC 已報到"
+  beside it (decision 3). 我到了 needs the location permission; older
+  builds don't show it (decision 5).
+- **The desk's chat reply is pushed and still emailed** (decision 4).
+- **Google calendar deleted by the family = stop syncing** (decision 6):
+  the link is removed and the token revoked (google-calendar.ts `Deleted`).
+  The schedule warns that subscribing both ways shows lessons twice and the
+  iPhone ✓ cannot be pressed again (decision 16).
+- **Two or more vouchers open a list** (VoucherListSheet, decision 8);
+  the team card is one component, TeamCard.tsx.
+- **Renewal dates use the first booking's calendar** (decision 9).
+- **1-on-4 with children too far apart is greyed out with the reason**
+  (decision 10).
+- **A view-only member sees "請洽主帳號" for a failed payment** (decision 11).
+- **Large text**: Android marks `data-text-size` too (a 16px span is
+  measured; the WebView grows text itself). English tab labels shrink to
+  fit rather than end in "…" (decision 12, AppShell).
+- **Lesson records show improved skills first** (decision 15).
+- **Simplified pages use the SC face**: every font stack names `var(--cjk)`
+  (app/globals.css), never 'PingFang TC' by itself.
+- **Hooks never go below an early return** in dashboard/page.tsx (`if
+  (loading) return`): one did, and the page would have thrown "rendered
+  more hooks" once the lessons came in.
