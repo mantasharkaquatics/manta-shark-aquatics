@@ -114,3 +114,6 @@ export function chatUnread(): number {
  *  screen says when that list was looked at, so the red number goes. */
 export const INBOX_OPEN_EVENT = 'msa:inbox-open'
 export const INBOX_SEEN_EVENT = 'msa:inbox-seen'
+/** The conversation was read on the server: the 訊息 tab's number and the
+ *  icon's drop at once, not at the next minute's count (20-role test). */
+export const CHAT_READ_EVENT = 'msa:chat-read'

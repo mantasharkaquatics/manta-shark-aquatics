@@ -74,6 +74,8 @@ export type EmailType =
 
 const GUARDIAN_COPY_OTHER: ReadonlySet<EmailType> = new Set<EmailType>([
   'assessment_report', 'monthly_report', 'fixed_class_moved', 'fixed_class_renewal', 'voucher_expiring', 'low_balance',
+  // The desk's reply: the second guardian may be the one who asked (20-role test).
+  'chat_reply',
 ])
 
 export interface EmailPayload {

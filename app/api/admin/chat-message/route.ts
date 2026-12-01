@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { pushChatReply } from '@/lib/push-text'
 import { requireAdmin } from '@/lib/api-auth'
 import { readJson, badRequest } from '@/lib/http'
 import { sendEmailWithId } from '@/lib/email'
@@ -56,5 +57,9 @@ export async function POST(req: NextRequest) {
     emailed = id !== null
     if (id) await svc.from('chat_messages').update({ email_id: id }).eq('id', message.id)
   }
+  // A family with the app hears of the reply at once (owner, 2026-12-01,
+  // 決定 4): a push that says only that the desk replied -- never the
+  // words -- opening 訊息. The unread-reply email still follows as before.
+  if (thread.parent_id) after(() => pushChatReply(svc, thread.parent_id))
   return NextResponse.json({ ok: true, message, emailed })
 }

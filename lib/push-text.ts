@@ -28,6 +28,12 @@ const PUSHED: Partial<Record<EmailType, PushCategory>> = {
   waitlist_offer: 'bookings',
   block_cancellation_notice: 'always',
   team_practice_cancelled: 'always',
+  // Another family's 1-on-2: an answer is wanted within minutes, so the
+  // phone hears of it (20-role test: email only).
+  partner_booking_invite: 'bookings',
+  partner_reschedule_requested: 'bookings',
+  partner_booking_confirmed: 'bookings',
+  partner_booking_rejected: 'bookings',
 }
 
 /** "today", "tomorrow" or "on Fri, Oct 30" / "10/30（週五）". */
@@ -68,7 +74,8 @@ export function pushOfEmail(p: EmailPayload): PushMessage | null {
     kind: p.type,
     viewerOk: VIEWER_COPY.has(p.type),
     // The lesson list: the app's 課表 tab (the whole dashboard in a browser).
-    url: p.type === 'waitlist_offer' ? sitePath(p.linkUrl as string | undefined, '/booking') : '/dashboard/schedule',
+    url: p.type === 'waitlist_offer' ? sitePath(p.linkUrl as string | undefined, '/booking')
+      : p.type === 'partner_booking_invite' ? '/dashboard/schedule#invites' : '/dashboard/schedule',
     text: (L) => {
       const t = getT(L) as T
       const who = String(p.studentName || '').trim() || t('push.yourSwimmer')
@@ -103,6 +110,15 @@ export function pushOfEmail(p: EmailPayload): PushMessage | null {
             title: t('push.wait.title'),
             body: t('push.wait.body', { ...v, until: holdUntil(L, p.deadlineAt as string | undefined, p.deadline) }),
           }
+        case 'partner_booking_invite':
+          return { title: t('push.pInvite.title'), body: t('push.pInvite.body', { ...v, who: String(p.inviterName || '').trim() || t('push.aFamily'), kid: who }) }
+        case 'partner_reschedule_requested':
+          return { title: t('push.pMove.title'), body: t('push.pMove.body', { ...v, who: String(p.requesterStudentName || '').trim() || t('push.aFamily'),
+            day: dayText(L, t, p.newDate as string | undefined), time: startOf(p.newTime as string | undefined), until: String(p.deadline || '') }) }
+        case 'partner_booking_confirmed':
+          return { title: t('push.pYes.title'), body: t('push.pYes.body', v) }
+        case 'partner_booking_rejected':
+          return { title: t('push.pNo.title'), body: t('push.pNo.body', v) }
         default:
           return { title: '', body: '' }
       }
@@ -151,6 +167,29 @@ export async function pushReport(svc: SupabaseClient, opts: { studentId: string;
     })
   } catch (e) {
     console.warn('push: report push failed', e instanceof Error ? e.message : '')
+  }
+}
+
+/** The desk answered in the chat (owner, 2026-12-01, 決定 4): the family's
+ *  phones hear of it at once. Only that a reply came -- the words stay in
+ *  the app (a push shows on a locked screen). Not logged in the bell: the
+ *  unread reply already counts on the 訊息 tab and the icon. 'always': there
+ *  is no switch for it, as with closures. */
+export async function pushChatReply(svc: SupabaseClient, parentId: string): Promise<void> {
+  try {
+    await pushFamily(svc, parentId, {
+      category: 'always',
+      kind: 'chat_reply',
+      log: false,
+      viewerOk: true,
+      url: '/dashboard/chat',
+      text: (L) => {
+        const t = getT(L) as T
+        return { title: t('push.chatReply.title'), body: t('push.chatReply.body') }
+      },
+    })
+  } catch (e) {
+    console.warn('push: chat reply push failed', e instanceof Error ? e.message : '')
   }
 }
 

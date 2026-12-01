@@ -379,6 +379,13 @@ export async function POST(req: NextRequest) {
   // assistant does nothing for them: it only looks things up, and anything
   // that books, cancels, moves or pays is for the main account.
   const viewer = role === 'viewer'
+  // Who is writing, by their own name: a second guardian or a view-only
+  // member is not the main account (20-role test: the assistant and the
+  // desk's alert both used the main account's name).
+  const writerFirst = String(user.user_metadata?.first_name || '').trim()
+  const deskName = role && role !== 'main' && writerFirst
+    ? `${writerFirst} (${role === 'viewer' ? 'view-only' : 'second guardian'}, ${parent?.first_name || ''} family)`
+    : parent?.first_name
   const tools = viewer ? TOOLS.filter(t => VIEWER_TOOLS.has(t.name)) : TOOLS
   if (!parent) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
@@ -451,7 +458,7 @@ export async function POST(req: NextRequest) {
     if (escalated) {
       const { data: th } = await svc.from('chat_threads').select('escalation_summary').eq('id', thread_id).maybeSingle()
       const last = String((th as any)?.escalation_summary || '').split('\n\n').pop() || ''
-      await alertDeskChat(svc, { threadId: thread_id, parentFirstName: parent?.first_name, reason: last.replace(/^\[[^\]]*\]\s*/, '') })
+      await alertDeskChat(svc, { threadId: thread_id, parentFirstName: deskName, reason: last.replace(/^\[[^\]]*\]\s*/, '') })
     }
   }
 
@@ -1257,14 +1264,17 @@ export async function POST(req: NextRequest) {
     })
     // Prompt caching: static part (rules + POLICIES + knowledge) carries cache_control,
     // cached together with the tools prefix; dynamic part (time/parent/snapshot) is not cached.
-    const viewerName = String(user.user_metadata?.first_name || '').trim()
+    const viewerName = writerFirst
+    const guardianLine = role === 'full' && writerFirst
+      ? `The person writing to you is ${writerFirst}, the family's second guardian -- not ${parent.first_name || 'the main account holder'}. They have the same rights as the main account (book, cancel, top up). Call them ${writerFirst}.`
+      : ''
     const viewerLine = viewer ? [
       `IMPORTANT: The person writing to you is not the main account holder but a view-only family member${viewerName ? ` (${viewerName})` : ''}. They can see the lessons, schedule and the swimmers' progress, and nothing else. It is THEIR login that is view-only, not yours: say "you are signed in as a view-only family member", never "I am".`,
       `You cannot book, cancel, reschedule, or make any payment or top-up link for them, and you must not tell them the points balance or anything about payments. When they ask for any of that, say kindly that the main account holder${parent.first_name ? ` (${parent.first_name})` : ''} needs to do it, from their own login or by contacting the front desk. Answering questions, explaining lessons and policies, and reading their lessons are fine.`,
     ].join('\n') : ''
     const system = [
       { type: 'text' as const, text: staticPart, cache_control: { type: 'ephemeral' as const } },
-      { type: 'text' as const, text: viewerLine ? dynamicPart + '\n' + viewerLine : dynamicPart },
+      { type: 'text' as const, text: [dynamicPart, guardianLine, viewerLine].filter(Boolean).join('\n') },
     ]
 
     const merged: { role: 'user' | 'assistant'; content: any }[] = []

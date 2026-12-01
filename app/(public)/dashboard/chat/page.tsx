@@ -83,6 +83,7 @@ const ICON: Record<string, string> = {
   report: 'note', stage_up: 'medal', level_up: 'trophy', reminder_24h: 'clock', reminder_1h: 'clock', reminder_30m: 'clock', waitlist_offer: 'ticket', test: 'bell',
   block_cancellation_notice: 'warn', team_practice_cancelled: 'warn',
   booking_confirmed: 'calendar', booking_series_confirmed: 'calendar', booking_rescheduled: 'calendar', booking_cancelled: 'calendar',
+  partner_booking_invite: 'calendar', partner_reschedule_requested: 'calendar', partner_booking_confirmed: 'calendar', partner_booking_rejected: 'calendar',
 }
 
 export default function ChatPage() {

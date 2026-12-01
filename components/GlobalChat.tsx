@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
+import { CHAT_OPEN_EVENT } from '@/lib/chat-open'
+import { appLook } from '@/lib/native-app'
 import { createClient } from '@/lib/supabase/client'
 import { useIsMobile } from '@/lib/use-is-mobile'
 import ChatWidget, { claimGuestChat } from '@/components/ChatWidget'
@@ -59,8 +61,23 @@ export default function GlobalChat() {
      Saturday column and the 繼續 button. Both pages have their own help. */
   const bare = pathname.replace(/^\/(zh-Hant|zh-Hans)(?=\/|$)/, '') || '/'
   if (/^\/(login|register|forgot-password|reset-password)(\/|$)/.test(bare)) return null
-  if (isPhone && bare.startsWith('/booking')) return null
+  if (isPhone && bare.startsWith('/booking')) return <BookingChatDoor signedIn={!!parentId} />
   const lift = 0
   // Keyed on the account, so signing in or out starts the right kind of chat.
   return <ChatWidget key={parentId ?? 'guest'} parentId={parentId} lift={lift} />
+}
+
+/* On a phone the booking page has no chat bubble (2026-11-04), so its
+   傳訊息給我們 buttons had nobody to answer them (20-role test): the chat's
+   own page opens, and takes the request (lib/chat-open). In the app the
+   訊息 tab's widget does this itself. */
+function BookingChatDoor({ signedIn }: { signedIn: boolean }) {
+  const router = useRouter()
+  useEffect(() => {
+    if (!signedIn || appLook()) return
+    const go = () => router.push('/dashboard/chat')
+    window.addEventListener(CHAT_OPEN_EVENT, go)
+    return () => window.removeEventListener(CHAT_OPEN_EVENT, go)
+  }, [signedIn, router])
+  return null
 }

@@ -9,7 +9,7 @@ import { LOCALES, type Locale } from '@/lib/i18n'
 import { appLook, coverViewport, appBadgePlugin, APP_SET_LOCALE_EVENT } from '@/lib/native-app'
 import { myFamilyRole } from '@/lib/my-parent'
 import { useFamilyRole } from '@/lib/use-viewer'
-import { chatIsOpen, onChatStateChange, chatUnread, CHAT_UNREAD_EVENT, INBOX_OPEN_EVENT, INBOX_SEEN_EVENT } from '@/lib/chat-open'
+import { chatIsOpen, onChatStateChange, chatUnread, CHAT_UNREAD_EVENT, CHAT_READ_EVENT, INBOX_OPEN_EVENT, INBOX_SEEN_EVENT } from '@/lib/chat-open'
 import { BRAND, FONT_BODY } from '@/lib/brand'
 
 /* The phone app's own frame (owner, 2026-10-27): a top bar and five tabs --
@@ -189,8 +189,10 @@ export default function AppShell() {
     document.addEventListener('visibilitychange', ask)
     // The bell's list was opened (app/(public)/dashboard/chat): all read.
     const seen = () => setInbox(i => ({ ...i, notices: false, count: 0 }))
+    const read = () => setInbox(i => ({ ...i, chat: 0 }))
     window.addEventListener(INBOX_SEEN_EVENT, seen)
-    return () => { live = false; clearInterval(id); document.removeEventListener('visibilitychange', ask); window.removeEventListener(INBOX_SEEN_EVENT, seen) }
+    window.addEventListener(CHAT_READ_EVENT, read)
+    return () => { live = false; clearInterval(id); document.removeEventListener('visibilitychange', ask); window.removeEventListener(INBOX_SEEN_EVENT, seen); window.removeEventListener(CHAT_READ_EVENT, read) }
   }, [app, signedIn, pathname])
 
   /* The number on the app's icon (owner, 2026-11-19: "the same as in the

@@ -4207,12 +4207,19 @@ export default function DashboardPage() {
         {/* The app's home does not scroll (owner, 2026-10-31), so invitations
             to answer are one line here and open on the 課表 tab, where the
             invitations themselves are. */}
-        {appHome && !viewer && pendingPartnerBookings.length > 0 && (() => {
-          const n = mergePendingInvites(pendingPartnerBookings).length
+        {/* Invitations and the other family's change of time, one line
+            (20-role test: a change of time showed nowhere on 首頁). */}
+        {appHome && !viewer && (() => {
+          const n = pendingPartnerBookings.length > 0 ? mergePendingInvites(pendingPartnerBookings).length : 0
+          const moves = upcomingBookings.filter(b => b.pending_action === 'reschedule' && (!b.pending_expires_at || Date.parse(b.pending_expires_at) > Date.now()))
+          if (n === 0 && moves.length === 0) return null
+          const label = n > 0 && moves.length === 0 ? t(n === 1 ? 'dash.invite.bannerOne' : 'dash.invite.banner', { n })
+            : n === 0 && moves.length === 1 ? t('dash.move.bannerOne', { date: shortDate(moves[0].session_date) })
+            : t('dash.invite.bannerAll', { n: n + moves.length })
           return (
-            <button type="button" className="tap-auto msa-newrep msa-invbar msa-home" onClick={() => router.push('/dashboard/schedule#invites')}>
+            <button type="button" className="tap-auto msa-newrep msa-invbar msa-home" onClick={() => router.push('/dashboard/schedule' + (n > 0 ? '#invites' : ''))}>
               <span aria-hidden="true"><Icon name="bell" /></span>
-              <span style={{ flex: 1, minWidth: 0 }}>{t(n === 1 ? 'dash.invite.bannerOne' : 'dash.invite.banner', { n })}</span>
+              <span style={{ flex: 1, minWidth: 0 }}>{label}</span>
               <b>{t('dash.newReportsView')} ›</b>
             </button>
           )

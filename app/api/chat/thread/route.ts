@@ -84,7 +84,10 @@ export async function POST(req: NextRequest) {
     await svc.from('chat_threads').update({ unread_by_admin: true }).eq('id', thread.id)
     // The assistant could not answer: the desk hears of it as of a hand-off
     // (lib/chat-desk-alert.ts, at most once per 30 minutes per conversation).
-    await alertDeskChat(svc, { threadId: thread.id, parentFirstName: (parent as any).first_name, reason: 'The assistant could not answer their last message.' })
+    // Who asked, by their own name when it is not the main account (20-role test).
+    const who = String(auth.user.user_metadata?.first_name || '').trim()
+    const name = auth.role !== 'main' && who ? `${who} (${auth.role === 'viewer' ? 'view-only' : 'second guardian'}, ${parent.first_name || ''} family)` : parent.first_name
+    await alertDeskChat(svc, { threadId: thread.id, parentFirstName: name || undefined, reason: 'The assistant could not answer their last message.' })
     return NextResponse.json({ ok: true })
   }
 

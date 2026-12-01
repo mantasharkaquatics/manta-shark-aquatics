@@ -3022,5 +3022,20 @@
   "dash.here.doneFor": "{name} 已报到",
   "dash.here.for": "{name} 到了",
   "me.qr.checking": "正在查今天的课…",
-  "me.qr.unknown": "没能确认今天的课；每个 QR Code 都照样能用。"
+  "me.qr.unknown": "没能确认今天的课；每个 QR Code 都照样能用。",
+  "push.chatReply.title": "Manta Shark 柜台",
+  "push.chatReply.body": "柜台回复了您的消息。",
+  "push.aFamily": "另一个家庭",
+  "push.pInvite.title": "一对二邀请",
+  "push.pInvite.body": "{who} 邀请 {kid} {day} {time} 一起上一对二，请在 15 分钟内回复。",
+  "push.pMove.title": "对方想改时间",
+  "push.pMove.body": "{who} 的家长想把一对二改到 {day} {time}，请在 {until} 前回复。",
+  "push.pYes.title": "一对二已接受",
+  "push.pYes.body": "{who} 会一起上 {day} {time} 的课。",
+  "push.pNo.title": "一对二被婉拒",
+  "push.pNo.body": "{who} 的家长婉拒了 {day} {time} 的一对二，这堂没有预约。",
+  "dash.move.bannerOne": "对方想改 {date} 的一对二时间",
+  "dash.invite.bannerAll": "{n} 件一对二等您回复",
+  "chat.tooLong": "消息太长了，请缩短一点再发送。",
+  "chat.threadErr": "对话没有载入。"
 }

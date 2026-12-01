@@ -3022,5 +3022,20 @@
   "dash.here.doneFor": "{name} checked in",
   "dash.here.for": "{name} is here",
   "me.qr.checking": "Checking today's lessons…",
-  "me.qr.unknown": "Couldn't check today's lessons. Every code still works."
+  "me.qr.unknown": "Couldn't check today's lessons. Every code still works.",
+  "push.chatReply.title": "Manta Shark front desk",
+  "push.chatReply.body": "The front desk replied to your message.",
+  "push.aFamily": "Another family",
+  "push.pInvite.title": "A 1-on-2 invitation",
+  "push.pInvite.body": "{who} invites {kid} to a 1-on-2 {day} at {time}. Please reply within 15 minutes.",
+  "push.pMove.title": "A change of time is asked",
+  "push.pMove.body": "{who}'s family asks to move your 1-on-2 to {day} at {time}. Reply by {until}.",
+  "push.pYes.title": "1-on-2 accepted",
+  "push.pYes.body": "{who} will join {day} at {time}.",
+  "push.pNo.title": "1-on-2 declined",
+  "push.pNo.body": "{who}'s family declined the 1-on-2 {day} at {time}, so it is not booked.",
+  "dash.move.bannerOne": "The other family asks to change your 1-on-2 on {date}",
+  "dash.invite.bannerAll": "{n} 1-on-2 requests waiting for your reply",
+  "chat.tooLong": "That message is too long. Please shorten it and send again.",
+  "chat.threadErr": "The conversation didn't load."
 }

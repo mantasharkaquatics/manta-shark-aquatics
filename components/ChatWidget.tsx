@@ -5,12 +5,14 @@ import { useIsMobile } from '@/lib/use-is-mobile'
 import { useT, useLocale } from '@/lib/i18n/provider'
 import Link from 'next/link'
 import { useTabPanel } from '@/lib/tab-panel'
-import { CHAT_OPEN_EVENT, CHAT_HANDBACK_EN, CHAT_HANDBACK_KEY, CHAT_HANDBACK_AUTO_KEY, ACCOUNT_CHANGED_EVENT, takePendingChatOpen, reportChatOpen, reportChatUnread } from '@/lib/chat-open'
+import { CHAT_OPEN_EVENT, CHAT_HANDBACK_EN, CHAT_HANDBACK_KEY, CHAT_HANDBACK_AUTO_KEY, ACCOUNT_CHANGED_EVENT, CHAT_READ_EVENT, takePendingChatOpen, reportChatOpen, reportChatUnread } from '@/lib/chat-open'
 import { BRAND, FONT_BODY, FONT_DISPLAY } from '@/lib/brand'
 import { useRouter } from 'next/navigation'
 import { appLook, photoPickerPlugin } from '@/lib/native-app'
 import { fmtDate } from '@/lib/fmt-date'
 import Icon from '@/components/ui/Icon'
+import { createPortal } from 'react-dom'
+import { useDialogFocus } from '@/lib/use-dialog-focus'
 
 // Palette B (2026-09): a navy header on a white window, the family's own
 // messages in the LOGO blue, the school's in white. The launcher is blue so it
@@ -24,11 +26,22 @@ const PAPER = '#f4f7fb'
 // translated, and this helper sits outside the component, so it is handed in.
 function renderBody(text: string, linkLabel: string) {
   const parts = String(text).split(/(https?:\/\/[^\s]+)/g)
-  return parts.map((p, i) =>
-    /^https?:\/\//.test(p)
-      ? <a key={i} href={p} target={p.includes('stripe.com') ? '_blank' : '_self'} rel="noreferrer" style={{ color: 'inherit', textDecoration: 'underline', fontWeight: 700, wordBreak: 'break-all' }}>{p.length > 60 ? linkLabel : p}</a>
-      : p
-  )
+  const style = { color: 'inherit', textDecoration: 'underline', fontWeight: 700, wordBreak: 'break-all' } as const
+  return parts.map((p, i) => {
+    if (!/^https?:\/\//.test(p)) return p
+    // Our own pages move inside the app instead of reloading it (20-role test).
+    const own = sitePath(p)
+    if (own) return <Link key={i} href={own} style={style}>{p.length > 60 ? linkLabel : p}</Link>
+    return <a key={i} href={p} target={p.includes('stripe.com') ? '_blank' : '_self'} rel="noreferrer" style={style}>{p.length > 60 ? linkLabel : p}</a>
+  })
+}
+/** A link to this site, as a path ("/booking?x=1"); null for anywhere else. */
+function sitePath(url: string): string | null {
+  if (url.startsWith('/') && !url.startsWith('//')) return url
+  try {
+    const u = new URL(url)
+    return /(^|\.)mantasharkaquatics\.(net|com)$/.test(u.hostname) ? u.pathname + u.search + u.hash : null
+  } catch { return null }
 }
 
 // One widget for every page, mounted by the page layouts (components/GlobalChat).
@@ -121,9 +134,13 @@ const PAGE_CSS = `
 .pc-send:disabled { background: #e6ebf2; color: #9aa6ba; cursor: not-allowed; }
 .pc-cam:disabled { opacity: .5; cursor: not-allowed; }
 .pc-cam:focus-visible, .pc-send:focus-visible, .pc-strip:focus-visible, .pc-acts button:focus-visible, .pc-tsend:focus-visible, .pc-add:focus-visible { outline: 2px solid ${BRAND.blue}; outline-offset: 2px; }
+/* 不是這堂 / 改問 AI stay small text but are 44px to a finger (20-role test). */
+.pc-about button, .pc-team button { position: relative; }
+.pc-about button::after, .pc-team button::after { content: ''; position: absolute; inset: -14px -10px; }
+.pc-retry { border: 0; background: none; padding: 0 0 0 6px; font: inherit; font-weight: 800; color: #12254a; text-decoration: underline; cursor: pointer; min-height: 32px; }
 .pc-view { position: fixed; inset: 0; z-index: 1100; background: rgba(5,12,26,.92); display: grid; place-items: center; padding: 16px; }
 .pc-view img { max-width: 100%; max-height: 100%; border-radius: 8px; }
-.pc-view button { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.15); color: #fff; font-size: 20px; }
+.pc-view button { position: absolute; top: calc(env(safe-area-inset-top) + 12px); right: calc(env(safe-area-inset-right) + 12px); width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.15); color: #fff; font-size: 20px; }
 @keyframes msaTypingBlink { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .pc-dots span { animation: none; } }
 `
@@ -225,6 +242,8 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
      open, then. */
   const panel = useTabPanel()
   const panelOn = panel ? panel.active : true
+  const panelOnRef = useRef(panelOn)
+  panelOnRef.current = panelOn
   useEffect(() => {
     if (!page) try { sessionStorage.setItem('msa_chat_open', open ? '1' : '0') } catch {}
     // Told to the page (lib/chat-open), so the dashboard holds its low-balance
@@ -236,6 +255,7 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
   }, [open, panelOn, page])
   useEffect(() => () => reportChatOpen(false), [])
   const [threadId, setThreadId] = useState<string | null>(null)
+  const [threadErr, setThreadErr] = useState(false)
   // Whose message is whose in a family with more than one person (J07):
   // until known, every family message counts as one's own, as before.
   const [fam, setFam] = useState<{ me: string | null; main: string; names: Record<string, string> } | null>(null)
@@ -384,6 +404,16 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
     const toPage = () => !page && appLook() && !guestRef.current
     const onOpen = (e: Event) => {
       if (toPage()) { router.push('/dashboard/chat'); return }
+      // The app's 訊息 tab, loaded in the background while another tab asked
+      // (預約's 傳訊息給我們): go to it -- it takes the request once on screen
+      // (20-role test: the tab bar lit 訊息 and nothing moved).
+      if (page && appLook() && panelOnRef.current === false) {
+        router.push('/dashboard/chat')
+        const d = (e as CustomEvent).detail || {}
+        applyOpen(String(d.text || ''), !!d.toTeam, String(d.about || ''))
+        takePendingChatOpen()
+        return
+      }
       takePendingChatOpen()
       focusOnOpenRef.current = true
       setOpen(true)
@@ -482,6 +512,17 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
     if (!open) return
     initThread()
   }, [open])
+  // No conversation yet because the connection failed: tried again when the
+  // phone is back online, the app back in front or this tab back on screen.
+  useEffect(() => {
+    if (!threadErr || guest) return
+    const again = () => { if (document.visibilityState === 'visible') initThread() }
+    window.addEventListener('online', again)
+    document.addEventListener('visibilitychange', again)
+    return () => { window.removeEventListener('online', again); document.removeEventListener('visibilitychange', again) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadErr, guest])
+  useEffect(() => { if (threadErr && panelOn) initThread() }, [panelOn]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* The family's thread is found as soon as the page loads, not when the
      panel opens (found 2026-10-08). A desk reply to an AI handoff used to
@@ -577,6 +618,7 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
     // Through the server, like every write this widget makes to the chat
     // tables (audit F39, 2026-10-15; see app/api/chat/send).
     threadAction({ action: 'read', thread_id: threadId, at: newest })
+      .then(ok => { if (ok) window.dispatchEvent(new Event(CHAT_READ_EVENT)) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, visible, threadId, messages])
 
@@ -675,20 +717,28 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
     }
     // Normally already done by GlobalChat at sign-in; harmless if not.
     await claimGuestChat()
-    if (threadId) return
+    if (threadId) return threadId
     const data = await findThread()
     if (data) {
       setThreadId(data.id)
       setMode(data.mode)
-    } else {
-      // Made by the server (app/api/chat/thread), which also settles two tabs
-      // opening the chat at once on one thread.
-      const made = await threadAction({ action: 'open' })
-      if (made?.id) {
-        setThreadId(made.id)
-        setMode(made.mode === 'human' ? 'human' : 'ai')
-      }
+      setThreadErr(false)
+      return data.id
     }
+    // Made by the server (app/api/chat/thread), which also settles two tabs
+    // opening the chat at once on one thread.
+    const made = await threadAction({ action: 'open' })
+    if (made?.id) {
+      setThreadId(made.id)
+      setMode(made.mode === 'human' ? 'human' : 'ai')
+      setThreadErr(false)
+      return made.id
+    }
+    // No conversation could be found or made (no connection): said, and
+    // tried again on the next send, when the phone is back online or the
+    // tab back on screen (20-role test: 送出 did nothing).
+    setThreadErr(true)
+    return null
   }
 
   /** A write to the family's own thread row (app/api/chat/thread). null on any failure. */
@@ -796,12 +846,13 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
 
   async function sendMessage(text?: string) {
     const typed = (text ?? input).trim()
-    // Which lesson it is about, at the head of the message (then cleared).
+    // Which lesson it is about, at the head of the message, cleared once it
+    // is sent (20-role test: cleared before, and lost when the send failed).
     // A reply button counts too (50-role test, 2026-11-05: it dropped the lesson).
     const body = typed && about ? `${t('chat.about.prefix', { what: about })}\n${typed}` : typed
-    if (typed && about) setAbout('')
     if (guest) {
       if (!body || sending || limited) return
+      if (typed && about) setAbout('')
       setSending(true)
       setSendFailed(null)
       if (!text) setInput('')
@@ -809,26 +860,31 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
       setSending(false)
       return
     }
-    if (!body || !threadId || sending) return
+    if (!body || sending) return
     setSending(true)
     setSendFailed(null)
+    // No conversation yet (a weak signal when the page opened): make it now.
+    const tid = threadId || await initThread()
+    if (!tid) { setSendFailed('chat.sendFailed'); setSending(false); return }
+    const threadId_ = tid
     if (!text) setInput('')
+    // What goes back in the box if it fails: what the family typed, not the prefix.
+    const putBack = () => { if (!text) setInput(prev => prev ? prev : typed) }
+    const failed = (status?: number) => { putBack(); setSendFailed(status === 400 ? 'chat.tooLong' : 'chat.sendFailed'); setSending(false) }
     if (toTeam) {
       // Straight to the desk: no assistant, no typing dots.
       let got: typeof messages | null = null
+      let status: number | undefined
       try {
         const r = await fetch('/api/chat/to-team', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ thread_id: threadId, body, locale }),
+          body: JSON.stringify({ thread_id: threadId_, body, locale }),
         })
+        status = r.status
         if (r.ok) got = (await r.json().catch(() => null))?.messages ?? null
       } catch {}
-      if (!got) {
-        if (!text) setInput(prev => prev ? prev : body)
-        setSendFailed('chat.sendFailed')
-        setSending(false)
-        return
-      }
+      if (!got) { failed(status); return }
+      if (typed && about) setAbout('')
       const rows = got
       setMessages(prev => [...prev, ...rows.filter(r => !prev.some(m => m.id === r.id))])
       setMode('human'); setToTeam(false); setSending(false)
@@ -843,19 +899,17 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
     // Written by the server since 2026-10-15 (audit F39): from the browser the
     // family could write any sender_type, and any field of the thread row.
     let sent: { id: string } | null = null
+    let status: number | undefined
     try {
       const r = await fetch('/api/chat/send', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ thread_id: threadId, body }),
+        body: JSON.stringify({ thread_id: threadId_, body }),
       })
+      status = r.status
       if (r.ok) sent = (await r.json().catch(() => null))?.message ?? null
     } catch {}
-    if (!sent) {
-      if (!text) setInput(prev => prev ? prev : body)
-      setSendFailed('chat.sendFailed')
-      setSending(false)
-      return
-    }
+    if (!sent) { failed(status); return }
+    if (typed && about) setAbout('')
     // Shown at once; the realtime INSERT that follows is the same id.
     const row = sent
     setMessages(prev => prev.some(m => m.id === row.id) ? prev : [...prev, row])
@@ -867,7 +921,7 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
       const res = await fetch('/api/chat/ai-reply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ thread_id: threadId }),
+        body: JSON.stringify({ thread_id: threadId_ }),
       })
       if (!res.ok) throw new Error('ai-reply failed')
       const d = await res.json().catch(() => ({} as any))
@@ -885,10 +939,10 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
       setAwaitingAi(false)
       if (awaitTimerRef.current) { clearTimeout(awaitTimerRef.current); awaitTimerRef.current = null }
       // ai-reply never answered: the desk is told (app/api/chat/thread).
-      await threadAction({ action: 'flag', thread_id: threadId })
+      await threadAction({ action: 'flag', thread_id: threadId_ })
       // And the family sees that it went to the desk, on this screen only
       // (50-role test, 2026-11-05: the message just sat there unanswered).
-      setMessages(prev => [...prev, { id: 'local-ai-fail-' + prev.length, thread_id: threadId, sender_type: 'system', body: t('chat.aiFailed'), created_at: new Date().toISOString(), metadata: null } as never])
+      setMessages(prev => [...prev, { id: 'local-ai-fail-' + prev.length, thread_id: threadId_, sender_type: 'system', body: t('chat.aiFailed'), created_at: new Date().toISOString(), metadata: null } as never])
     }
   }
 
@@ -897,6 +951,7 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
   const fileRef = useRef<HTMLInputElement>(null)
   const [photoBusy, setPhotoBusy] = useState(false)
   const [viewPhoto, setViewPhoto] = useState<string | null>(null)
+  const viewBox = useDialogFocus(!!viewPhoto, () => setViewPhoto(null))
   /* Picked first, sent on 送出 (owner, 2026-10-28: a tap on a picture used
      to send it at once). Up to MAX_PHOTOS, shown above the box, each with an
      ✕; ＋ adds more. */
@@ -948,6 +1003,16 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
     setMessages(prev => [...prev, ...temps])
     let code = ''
     try {
+      // Photos about a lesson (a doctor's note) carry it: the lesson's line
+      // goes first as its own message (20-role test: the desk saw only a photo).
+      if (about) {
+        const r0 = await fetch('/api/chat/send', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ thread_id: threadId, body: t('chat.about.prefix', { what: about }) }),
+        })
+        const m0 = r0.ok ? (await r0.json().catch(() => null))?.message : null
+        if (m0) { setAbout(''); setMessages(prev => prev.some(m => m.id === m0.id) ? prev : [...prev.filter(m => !tempIds.has(m.id)), m0, ...temps]) }
+      }
       const fd = new FormData()
       fd.append('thread_id', threadId)
       fd.append('locale', locale)
@@ -1045,7 +1110,7 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
                       {m.sender_type === 'ai' && m.id === lastAi?.id && Array.isArray(m.metadata?.options) && (
                         <div className="pc-acts">
                           {m.metadata.options.map((opt: any, j: number) =>
-                            opt.type === 'link' ? <a key={j} href={opt.url} className="pc-a1">{opt.label}</a>
+                            opt.type === 'link' ? (sitePath(opt.url) ? <Link key={j} href={sitePath(opt.url)!} className="pc-a1">{opt.label}</Link> : <a key={j} href={opt.url} className="pc-a1">{opt.label}</a>)
                               : <button key={j} type="button" className={'tap-auto ' + (j === 0 ? 'pc-a1' : 'pc-a2')} disabled={sending} onClick={() => sendMessage(opt.label)}>{opt.label}</button>
                           )}
                         </div>
@@ -1078,6 +1143,7 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
             <button type="button" className="tap-auto" onClick={() => setToTeam(false)} style={{ background: 'none', border: 'none', color: '#1f6b45', fontWeight: 800, cursor: 'pointer', fontSize: 'inherit', padding: 0 }}>{t('chat.toTeam.cancel')}</button>
           </div>
         )}
+        {threadErr && !sendFailed && <div role="alert" className="pc-err">{t('chat.threadErr')} <button type="button" className="tap-auto pc-retry" onClick={() => { initThread() }}>{t('load.retry')}</button></div>}
         {sendFailed && <div role="alert" className="pc-err">{t(sendFailed)}</div>}
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { pick(e.target.files); e.target.value = '' }} />
         {picked.length > 0 && (
@@ -1106,7 +1172,9 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
             <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></svg>
           </button>
           <textarea ref={inputRef as unknown as React.RefObject<HTMLTextAreaElement>} className="kb-focus" rows={1} aria-label={t('chat.placeholder')} placeholder={t('chat.placeholder')}
-            value={input} maxLength={800} onChange={e => setInput(e.target.value)}
+            // The lesson's line goes in front of the text: room is kept for it
+            // (the server takes 800 in all; 20-role test).
+            value={input} maxLength={about ? Math.max(200, 790 - t('chat.about.prefix', { what: about }).length) : 800} onChange={e => setInput(e.target.value)}
             onKeyDown={e => {
               if (e.key !== 'Enter' || e.shiftKey) return
               if (e.nativeEvent.isComposing || e.keyCode === 229) return
@@ -1122,13 +1190,15 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
             <svg viewBox="0 0 24 24" width="23" height="23" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" /></svg>
           </button>
         </div>
-        {viewPhoto && (
-          <div className="pc-view" role="dialog" aria-modal="true" aria-label={t('chat.photo.alt')} onClick={() => setViewPhoto(null)}>
+        {/* Drawn into <body>, over the app's two bars (20-role test: the
+            top bar covered it and its ✕ sat under the language button);
+            the focus goes in, Esc closes it, and comes back after. */}
+        {viewPhoto && createPortal(
+          <div ref={viewBox} className="pc-view" role="dialog" aria-modal="true" aria-label={t('chat.photo.alt')} onClick={() => setViewPhoto(null)}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={viewPhoto} alt={t('chat.photo.alt')} />
             <button type="button" className="tap-auto" onClick={() => setViewPhoto(null)} aria-label={t('common.close')}>✕</button>
-          </div>
-        )}
+          </div>, document.body)}
       </div>
     )
   }
