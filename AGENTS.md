@@ -92,10 +92,11 @@ skill finishes each step (★).
 - **Every active skill is in exactly one track and step in lib/stroke-map.ts.**
   A new skill must be added there or no family will see it. The three medley
   skills belong to no stroke and are listed apart.
-- A step is done when its key skill(s) read 100 -- the same bar as a stage
-  (owner, 2026-11-20: "學會了才打勾"), so the table and the promotions agree.
-  A skill below the swimmer's level with nothing on file counts as passed, as
-  in the skill tree.
+- A step is done when its key skill(s) read 100 (owner, 2026-11-20:
+  "學會了才打勾"). A skill below the swimmer's level counts as passed
+  whatever is on file (owner, 2026-12-01, 決定 2 選項 A): coaches score only
+  the current level, so a skill promoted past at 60-80 stayed there and a
+  Level 3 swimmer read as "still practising floating".
 - The strokes start at different levels (freestyle and backstroke L1,
   butterfly L3, breaststroke L4) and run side by side; a stroke not reached
   yet reads "N 級開始", not an empty row. Breaststroke's first step is

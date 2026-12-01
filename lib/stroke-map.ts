@@ -170,15 +170,16 @@ export type TrackRow = {
 
 /**
  * Where a swimmer is on each track. `levelOf` is every active skill's level;
- * a skill in a level below the swimmer's with nothing on file counts as passed
- * (they were placed or promoted past it -- the same rule as the skill tree).
+ * a skill in a level below the swimmer's counts as passed, whatever is on
+ * file (owner, 2026-12-01, 決定 2 選項 A): the coach's reports only score
+ * the current level, so a skill promoted past at 60-80 stayed there for
+ * good, and a Level 3 swimmer read as "still practising floating".
  */
 export function trackRows(levelOf: Record<string, number>, percent: Record<string, number>, currentLevel: number): Record<TrackId, TrackRow> {
   const pct = (id: string) => {
-    const rec = percent[id]
-    if (rec != null) return rec
     const lv = levelOf[id]
-    return lv != null && lv < currentLevel ? 100 : 0
+    if (lv != null && lv < currentLevel) return 100
+    return percent[id] ?? 0
   }
   const out = {} as Record<TrackId, TrackRow>
   for (const id of Object.keys(TRACKS) as TrackId[]) {

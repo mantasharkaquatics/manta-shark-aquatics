@@ -44,6 +44,7 @@ import QRModal, { warmQr } from './CheckinQr'
 import { DEFAULT_LOCATION_ID, lessonPoolShown, locationMapUrl, poolHasDetails, type Location } from '@/lib/locations'
 import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
 import { openPayment, PAY_RETURN_EVENT } from '@/lib/pay-redirect'
+import { useIsViewer } from '@/lib/use-viewer'
 import { appLook, canAskLocation } from '@/lib/native-app'
 import { SuggestionSheet, PointsCard, ReferralCard, type WalletSummary } from './FamilySheets'
 import AddToCalendar from '@/components/AddToCalendar'
@@ -255,7 +256,7 @@ html.msa-app[data-text-size] [data-view="home"] .msa-hello h1 { font-size: 17px 
 .msa-mcard-door { margin-top: auto; min-height: 46px; padding: 0 14px; background: rgba(255,255,255,0.12); color: #fff; font-size: 15px; font-weight: 900 }
 .msa-mcard-door.strong { background: rgba(255,255,255,0.2) }
 .msa-mcard-door .tx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.msa-mcard-door em { flex: none; font-style: normal; font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; background: #e05a4a; color: #fff }
+.msa-mcard-door em { flex: none; font-style: normal; font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; background: #d93825; color: #fff }
 .msa-mcard-door i { flex: none; font-style: normal; font-size: 20px; line-height: 1; opacity: .8 }
 .msa-mcard-news:focus-visible, .msa-mcard-door:focus-visible { outline: 2px solid #f7b733; outline-offset: 2px }
 @media (hover: hover) { .msa-mcard-door:hover { background: rgba(255,255,255,0.24) } }
@@ -296,7 +297,7 @@ html.msa-app[data-text-size] [data-view="home"] .msa-hello h1 { font-size: 17px 
 .msa-hub-row .tx { flex: 1; min-width: 0 }
 .msa-hub-row b { display: block; font-size: 15px; font-weight: 900 }
 .msa-hub-row small { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 600; color: #6b7690; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.msa-hub-row .pill { flex: none; padding: 2px 8px; border-radius: 999px; background: #e05a4a; color: #fff; font-size: 11.5px; font-weight: 900 }
+.msa-hub-row .pill { flex: none; padding: 2px 8px; border-radius: 999px; background: #d93825; color: #fff; font-size: 11.5px; font-weight: 900 }
 .msa-hub-row i { flex: none; font-style: normal; font-size: 20px; color: #a8b1c2 }
 .msa-hub-row:focus-visible { outline: 2px solid #2050a0; outline-offset: 2px }
 @media (hover: hover) { .msa-hub-row:hover { background: #f6f9fd } }
@@ -329,11 +330,12 @@ html.msa-app[data-text-size] [data-view="home"] .msa-hello h1 { font-size: 17px 
 .msa-nextline-main .ic { font-size: 18px; flex: none }
 .msa-nextline-main .tx { flex: 1; min-width: 0 }
 /* With the phone's large text the home still fits one screen (J52): the
-   second line goes, the name and the time take two lines if they must, and
-   報到 stays beside them. */
+   second line drops the coach (20-role test: the whole line went, 已報到
+   and "in 20 min" with it), the name and the time take two lines if they
+   must, and 報到 stays beside them. */
 html[data-text-size] .msa-nextline-row { flex-wrap: nowrap }
 html[data-text-size] .msa-nextline-main { flex: 1 1 0 }
-html[data-text-size] .msa-nextline-main small { display: none }
+html[data-text-size] .msa-nextline-main small .co { display: none }
 html[data-text-size] .msa-nextline-in { padding: 0 12px; margin: 0 }
 /* The time is never cut (J52): with large text it moves to its own line. */
 .msa-nextline-main b { display: block; font-size: 15px; font-weight: 900; font-variant-numeric: tabular-nums }
@@ -386,7 +388,7 @@ html.msa-app [data-view="schedule"] .msa-main { padding-bottom: 0 }
 .msa-mcard-meta b { color: #f7b733 }
 .msa-mcard-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px }
 .msa-new-dot { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px;
-  border-radius: 9px; background: #e05a4a; color: #fff; font-size: 11px; font-weight: 800; line-height: 1; vertical-align: 1px }
+  border-radius: 9px; background: #d93825; color: #fff; font-size: 11px; font-weight: 800; line-height: 1; vertical-align: 1px }
 .msa-newrep { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 12px; padding: 12px 14px; border: 1px solid #f3c9c2;
   border-radius: 12px; background: #fff5f3; color: #16294a; font-size: 14px; text-align: left; cursor: pointer }
 .msa-newrep b { color: #b4321f; font-size: 13px; white-space: nowrap }
@@ -589,6 +591,9 @@ interface SkillProgress {
   skill_name: string
   progress_percent: number
   sort_order: number
+  /** The skill's score before this lesson (the swimmer's previous report
+   *  that had it); absent when this lesson is its first. */
+  prev?: number
 }
 interface ProgressRecord {
   session_date: string
@@ -746,7 +751,8 @@ function Rail({ variant, count, children }: { variant: 'students' | 'credits'; c
    number; the home page hides its "add" card once it is reached. */
 const MAX_SWIMMERS = 3
 
-const SWIMMER_COLORS = ['#2050a0', '#c2621a', '#2e9d6a', '#7b5ea7', '#c2185b']
+// Each readable as small text on the pale card (20-role test: the 2nd and 3rd were 3.7 and 3.0:1).
+const SWIMMER_COLORS = ['#2050a0', '#a34f12', '#1f7a57', '#7b5ea7', '#c2185b']
 
 
 // Dark enough to read as text on their own pale tint (50-role test, 2026-11-05).
@@ -794,6 +800,7 @@ function RecordsSheet({ student, past, records, newSince, page, setPage, onClose
   const t = useT()
   const locale = useLocale()
   const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [others, setOthers] = useState<Record<string, boolean>>({})
   // Focus into the sheet as it opens (found 2026-10-15: it stayed on the opener).
   const box = useDialogFocus(!embedded)
   // Reports the coach has written that a manager has not approved yet
@@ -870,7 +877,7 @@ function RecordsSheet({ student, past, records, newSince, page, setPage, onClose
                       {r.coach ? ` · ${t('dash.withCoach', { name: r.coach })}` : ''}
                     </span>
                   </span>
-                  {isNew && <span style={{ fontSize: '10px', fontWeight: 800, color: '#fff', background: '#e05a4a', borderRadius: '10px', padding: '2px 8px', flexShrink: 0 }}>{t('dash.newTag')}</span>}
+                  {isNew && <span style={{ fontSize: '10px', fontWeight: 800, color: '#fff', background: '#d93825', borderRadius: '10px', padding: '2px 8px', flexShrink: 0 }}>{t('dash.newTag')}</span>}
                   {r.rec?.note && <span style={{ fontSize: '10px', fontWeight: 700, color: GOLD, flexShrink: 0 }}>{t('dash.coachNote')}</span>}
                   {underReview && <span style={{ fontSize: '10px', fontWeight: 700, color: '#56647d', background: '#eef2f8', borderRadius: '10px', padding: '2px 8px', flexShrink: 0, whiteSpace: 'nowrap' }}>{t('dash.reportUnderReview')}</span>}
                   {badge && (
@@ -887,17 +894,40 @@ function RecordsSheet({ student, past, records, newSince, page, setPage, onClose
                         <div style={{ fontSize: '12px', color: '#16294a', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{r.rec.note}</div>
                       </div>
                     )}
-                    {r.rec.skills.map(sk => (
-                      <div key={sk.skill_id}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginBottom: '3px' }}>
-                          <span style={{ fontSize: '11.5px', color: '#56647d' }}>{sk.skill_id ? tDb(locale, 'skills', sk.skill_id, sk.skill_name) : sk.skill_name}</span>
-                          <span style={{ fontSize: '11.5px', fontWeight: 700, flexShrink: 0, color: MASTERY_COLOR[masteryOf(sk.progress_percent)] }}>{t(masteryKey(masteryOf(sk.progress_percent)))}</span>
+                    {/* What this lesson moved first, with from → to; the rest
+                        folded; never taught left out (owner, 2026-12-01, 決定 15:
+                        every record listed the whole level and looked the same). */}
+                    {(() => {
+                      const rec = r.rec!
+                      const up = rec.skills.filter(sk => sk.progress_percent > 0 && masteryOf(sk.progress_percent) > masteryOf(sk.prev ?? 0))
+                      const rest = rec.skills.filter(sk => sk.progress_percent > 0 && !up.includes(sk))
+                      const skillRow = (sk: SkillProgress, moved: boolean) => (
+                        <div key={sk.skill_id}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginBottom: '3px' }}>
+                            <span style={{ fontSize: '12.5px', color: moved ? '#16294a' : '#56647d', fontWeight: moved ? 700 : 400 }}>{sk.skill_id ? tDb(locale, 'skills', sk.skill_id, sk.skill_name) : sk.skill_name}</span>
+                            <span style={{ fontSize: '12px', fontWeight: 700, flexShrink: 0, color: MASTERY_COLOR[masteryOf(sk.progress_percent)] }}>
+                              {moved && <span style={{ color: '#1f7a57' }}>↑ {sk.prev ? t(masteryKey(masteryOf(sk.prev))) + ' → ' : ''}</span>}
+                              {t(masteryKey(masteryOf(sk.progress_percent)))}
+                            </span>
+                          </div>
+                          <div style={{ height: '3px', background: '#eef2f8', borderRadius: '2px' }}>
+                            <div style={{ height: '100%', width: sk.progress_percent + '%', background: sk.progress_percent >= 100 ? '#4caf72' : AMBER, borderRadius: '2px' }} />
+                          </div>
                         </div>
-                        <div style={{ height: '3px', background: '#eef2f8', borderRadius: '2px' }}>
-                          <div style={{ height: '100%', width: sk.progress_percent + '%', background: sk.progress_percent >= 100 ? '#4caf72' : AMBER, borderRadius: '2px' }} />
-                        </div>
-                      </div>
-                    ))}
+                      )
+                      const showRest = up.length === 0 || !!others[r.key]
+                      return <>
+                        {up.length > 0 && <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#1f7a57' }}>{t('dash.rec.moved')}</div>}
+                        {up.map(sk => skillRow(sk, true))}
+                        {rest.length > 0 && up.length > 0 && (
+                          <button type="button" className="tap-auto" aria-expanded={showRest} onClick={() => setOthers(o => ({ ...o, [r.key]: !o[r.key] }))}
+                            style={{ alignSelf: 'flex-start', minHeight: 40, padding: '6px 0', border: 0, background: 'none', color: GOLD, fontWeight: 700, fontSize: '12.5px', cursor: 'pointer', fontFamily: 'inherit' }}>
+                            {t('dash.rec.others', { n: rest.length })} {showRest ? '▲' : '▼'}
+                          </button>
+                        )}
+                        {showRest && rest.map(sk => skillRow(sk, false))}
+                      </>
+                    })()}
                   </div>
                 )}
               </div>
@@ -907,14 +937,14 @@ function RecordsSheet({ student, past, records, newSince, page, setPage, onClose
         {pages > 1 && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginTop: '14px' }}>
             <button className="tap-auto" disabled={pg === 0} onClick={() => setPage(pg - 1)}
-              style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid #e3ebf6', background: 'transparent',
-                color: pg === 0 ? '#9aa6ba' : '#56647d', fontSize: '12px', cursor: pg === 0 ? 'default' : 'pointer' }}>
+              style={{ minHeight: '44px', minWidth: '88px', padding: '10px 16px', borderRadius: '10px', border: '1px solid #e3ebf6', background: 'transparent',
+                color: pg === 0 ? '#9aa6ba' : '#56647d', fontSize: '14px', cursor: pg === 0 ? 'default' : 'pointer' }}>
               ← {t('dash.prev')}
             </button>
-            <span style={{ fontSize: '12px', color: '#56647d', fontVariantNumeric: 'tabular-nums' }}>{pg + 1} / {pages}</span>
+            <span style={{ fontSize: '14px', color: '#56647d', fontVariantNumeric: 'tabular-nums' }}>{pg + 1} / {pages}</span>
             <button className="tap-auto" disabled={pg === pages - 1} onClick={() => setPage(pg + 1)}
-              style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid #e3ebf6', background: 'transparent',
-                color: pg === pages - 1 ? '#9aa6ba' : '#56647d', fontSize: '12px', cursor: pg === pages - 1 ? 'default' : 'pointer' }}>
+              style={{ minHeight: '44px', minWidth: '88px', padding: '10px 16px', borderRadius: '10px', border: '1px solid #e3ebf6', background: 'transparent',
+                color: pg === pages - 1 ? '#9aa6ba' : '#56647d', fontSize: '14px', cursor: pg === pages - 1 ? 'default' : 'pointer' }}>
               {t('dash.next')} →
             </button>
           </div>
@@ -939,9 +969,12 @@ type LearnItem = {
   /** Its page inside 「的學習」; `back` returns to the list. A page with a
       step of its own (a stroke of the learning map) hands it to `inner`, so
       the head's one ‹ leaves that step first. */
-  view?: (back: () => void, inner: (step: HubInner | null) => void) => React.ReactNode
+  view?: (back: () => void, inner: (step: HubInner | null) => void, keep: (on: boolean) => void) => React.ReactNode
   /** What opening it marks (seen, new since). */
   enter?: () => void
+  /** The head's title on its page, when the row's label is not it (the
+      monthly report's row names the newest month; its page has them all). */
+  title?: string
 }
 type HubInner = { back: () => void; title: string }
 const HUB_SLIDE_MS = 260
@@ -960,9 +993,11 @@ function LearnHub({ name, items, onClose }: { name: string; items: LearnItem[]; 
   const [inner, setInner] = useState<HubInner | null>(null)
   const innerRef = useRef<HubInner | null>(null)
   useEffect(() => { innerRef.current = inner }, [inner])
+  const [keep, setKeep] = useState(false)
   const back = useCallback(() => {
     const p = pageRef.current
     if (!p) return
+    setKeep(false)
     pageRef.current = null
     innerRef.current = null; setInner(null)
     setPage(null); setLeaving(p)
@@ -1011,14 +1046,20 @@ function LearnHub({ name, items, onClose }: { name: string; items: LearnItem[]; 
   const often = items.filter(i => i.group === 'often'), progress = items.filter(i => i.group === 'progress')
   const title = t('hub.door', { name })
   return (
-    <div className="msa-sheet-back" onClick={onClose}>
-      <div ref={box} className="msa-sheet msa-hub" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+    // A comment being written on a page (the monthly report) keeps the hub
+    // open on a tap on the dim area or a pull (data-keep, SheetSwipe); ✕ and
+    // Esc still close it (20-role test: the comment was lost).
+    <div className="msa-sheet-back" onClick={() => { if (!keep) onClose() }}>
+      <div ref={box} className="msa-sheet msa-hub" data-keep={keep ? '' : undefined} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
         <div className={'msa-sheet-head msa-hub-head' + (page ? ' on-page' : '')}>
           {page && current ? <>
-            <button ref={backBtn} type="button" className="tap-auto msa-hub-back" onClick={goBack} aria-label={t('app.back')}>
-              <Icon name="back" /><span>{inner ? current.label : title}</span>
+            {/* Its name says what is on it, and the page's title follows
+                (20-role test: it read only "back"). */}
+            <button ref={backBtn} type="button" className="tap-auto msa-hub-back" onClick={goBack}
+              aria-label={t('app.back') + ' ' + (inner ? (current.title || current.label) : title)} aria-describedby="msa-hub-title">
+              <Icon name="back" /><span>{inner ? (current.title || current.label) : title}</span>
             </button>
-            <h2>{inner ? inner.title : current.label}</h2>
+            <h2 id="msa-hub-title">{inner ? inner.title : (current.title || current.label)}</h2>
           </> : <h2>{title}</h2>}
           <button type="button" className="msa-sheet-x tap-auto" onClick={onClose} aria-label={t('common.close')}><span aria-hidden="true">✕</span></button>
         </div>
@@ -1032,7 +1073,7 @@ function LearnHub({ name, items, onClose }: { name: string; items: LearnItem[]; 
           {current?.view && (page || leaving) && (
             <div key={current.key} className={'msa-hub-pane msa-hub-page' + (page ? ' in' : ' out')}
               onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-              {current.view(back, setInner)}
+              {current.view(back, setInner, setKeep)}
             </div>
           )}
         </div>
@@ -1064,6 +1105,7 @@ function AssessmentSheet({ student, report: r, onClose, embedded = false }: { st
   embedded?: boolean }) {
   const t = useT()
   const locale = useLocale()
+  const viewer = useIsViewer()
   useEffect(() => {
     if (embedded) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -1073,6 +1115,8 @@ function AssessmentSheet({ student, report: r, onClose, embedded = false }: { st
   const box = useDialogFocus(!embedded)
 
   const longDate = (d: string) => fmtDate(new Date(d + 'T12:00:00'), intlOf(locale), { year: 'numeric', month: 'long', day: 'numeric' })
+  // An old report: over four weeks, or the swimmer has moved on from its level.
+  const old = Date.now() - new Date(r.assessedOn + 'T12:00:00').getTime() > 28 * 86400000 || Number(student.current_level) !== r.level
   const skillName = (s: { id: string; name: string }) => tDb(locale, 'skills', s.id, s.name)
   const levelName = t(`level.${r.level}.name`)
 
@@ -1154,13 +1198,18 @@ function AssessmentSheet({ student, report: r, onClose, embedded = false }: { st
           </div>
 
           <div style={card}>
-            <p style={h}>{t('assess.report.goalsTitle')}</p>
+            {/* Months later the goals are what was set then, not what is
+                next (20-role test: "the next 4 weeks: finish stage 1" for a
+                swimmer now two levels up). */}
+            <p style={h}>{t(old ? 'assess.report.goalsThen' : 'assess.report.goalsTitle')}</p>
+            {old && <p style={{ margin: '-4px 0 10px', fontSize: '12.5px', color: '#667690' }}>{t('assess.report.asOf', { date: longDate(r.assessedOn) })}</p>}
             <ul style={{ margin: 0, paddingLeft: '20px', listStyle: 'disc', display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13.5px', color: '#16294a', lineHeight: 1.6 }}>
               {goals.map((g, i) => <li key={i}>{g}</li>)}
             </ul>
           </div>
 
-          {creditLive(r) && (
+          {/* Points are not a view-only member's (20-role test). */}
+          {!viewer && creditLive(r) && (
             <div className="msa-report-credit">
               <p style={{ ...h, color: '#1f6b43', margin: '0 0 6px' }}><Icon name="gift" /> {t('assess.credit.title')}</p>
               <p style={{ fontSize: '13px', color: '#2c5a41', lineHeight: 1.6, margin: 0 }}>
@@ -1176,7 +1225,7 @@ function AssessmentSheet({ student, report: r, onClose, embedded = false }: { st
               </div>
             </div>
           )}
-          {r.credit.status === 'awarded' && (
+          {!viewer && r.credit.status === 'awarded' && (
             <div className="msa-report-credit">
               <p style={{ ...h, color: '#1f6b43', margin: 0 }}><Icon name="gift" /> {t('assess.credit.awarded', { points: r.credit.points })}</p>
             </div>
@@ -1259,7 +1308,8 @@ function PoolDetails({ id }: { id?: string | null }) {
     </div>
   )
 }
-type WaitItem = { id: string; kind: 'team' | 'group' | 'slot'; status: 'waiting' | 'offered'; studentName: string; course: string; coach: string; date: string | null; time: string | null; link: string; until: string | null; position: number }
+type WaitItem = { id: string; kind: 'team' | 'group' | 'slot'; status: 'waiting' | 'offered'; studentName: string; course: string; coach: string; date: string | null; time: string | null; link: string; until: string | null; position: number
+  courseTable?: 'course_types' | 'team_tiers'; courseRef?: string | null; courseName?: string; hour?: boolean }
 /** The family's waitlist places (lib/waitlist.ts, owner 2026-10-22): an
  *  offer first, with its deadline and a button to book it; then the places
  *  still waiting, with where they are in line. Nothing when there are none. */
@@ -1279,7 +1329,14 @@ function WaitlistCard() {
   const when = (w: WaitItem) => w.date
     ? `${fmtDate(new Date(w.date + 'T12:00:00'), intlOf(locale), { weekday: 'short', month: 'short', day: 'numeric' })} · ${w.time || ''}`
     : ''
-  const until = (iso: string) => new Date(iso).toLocaleString(intlOf(locale), { timeZone: 'America/Los_Angeles', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  // Dates one way (fmtDate) and clock times 12-hour in every language
+  // (20-role test: 简中 got 15:35).
+  const until = (iso: string) => fmtDate(new Date(iso), intlOf(locale), { timeZone: 'America/Los_Angeles', weekday: 'short', month: 'short', day: 'numeric' })
+    + ' ' + new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' })
+  // The class or squad in the reader's language (20-role test: English).
+  const courseOf = (w: WaitItem) => w.courseTable && w.courseRef
+    ? tDb(locale, w.courseTable, w.courseRef, w.courseName || w.course) + (w.hour ? t('wait.min60') : '')
+    : w.course
   return (
     <section role="region" aria-labelledby="wait-h" style={{ marginBottom: '24px', background: '#fff', border: '1px solid #e3ebf6', borderRadius: '14px', padding: '16px 18px' }}>
       <h2 id="wait-h" style={{ margin: '0 0 10px', fontSize: '16px', fontWeight: 800, color: NAVY }}>{t('wait.cardTitle')}</h2>
@@ -1288,7 +1345,7 @@ function WaitlistCard() {
           <div key={w.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px', padding: '10px 12px', borderRadius: '10px',
             background: w.status === 'offered' ? '#fff7e6' : '#f6f9fd', border: `1px solid ${w.status === 'offered' ? '#f3dfb4' : '#e3ebf6'}` }}>
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-              <div style={{ fontSize: '14px', fontWeight: 700, color: NAVY }}>{w.studentName} · {w.course}</div>
+              <div style={{ fontSize: '14px', fontWeight: 700, color: NAVY }}>{w.studentName} · {courseOf(w)}</div>
               <div style={{ fontSize: '12.5px', color: '#56647d', marginTop: '2px' }}>
                 {[when(w), w.coach ? t('dash.up.coach', { name: w.coach }) : ''].filter(Boolean).join(' · ')}
               </div>
@@ -2055,7 +2112,7 @@ export default function DashboardPage() {
       const newest = n > 0 ? [...prog.records].filter(r => r.reviewed_at && (seen === null || r.reviewed_at > seen))
         .sort((a, b) => b.session_date.localeCompare(a.session_date))[0] : undefined
       out.push({ key: 'records', group: 'often', icon: 'clipboard', label: t('dash.records'),
-        sub: latest ? [md(latest.session_date), latest.course_name].filter(Boolean).join(' · ') : t('hub.records.empty'),
+        sub: latest ? [md(latest.session_date), latest.course_type_id ? tDb(locale, 'course_types', latest.course_type_id, latest.course_name || '') : latest.course_name].filter(Boolean).join(' · ') : t('hub.records.empty'),
         fresh: n > 0, news: newest ? t('hub.news.report', { date: md(newest.session_date) }) : undefined,
         open: () => openRecords(student),
         enter: () => markRecordsSeen(student),
@@ -2069,16 +2126,19 @@ export default function DashboardPage() {
       const month = fmtDate(new Date(monthly[0].month + 'T12:00:00Z'), intlOf(locale), { month: 'short', timeZone: 'UTC' })
       const fresh = !monthlySeen.includes(monthly[0].id)
       out.push({ key: 'monthly', group: 'often', icon: 'note', label: t('monthly.cardLine', { month }), sub: t('hub.monthly.sub'),
+        title: t('hub.monthly.title'),
         fresh, news: fresh ? t('hub.news.monthly', { month }) : undefined, open: () => openMonthly(student, monthly[0].id),
         enter: () => markMonthlySeen(monthly[0].id),
-        view: back => (
-          <MonthlyReportSheet embedded studentName={student.full_name} initialId={monthly[0].id} reports={monthly} onClose={back}
+        view: (back, _inner, keep) => (
+          <MonthlyReportSheet embedded onKeep={keep} studentName={student.full_name} initialId={monthly[0].id} reports={monthly} onClose={back}
             onFeedback={(id, feedback, comment) => setMonthlyReports(list => list.map(m => m.id === id ? { ...m, feedback, feedbackComment: comment || null } : m))} />
         ) })
     }
     if (hasLevel) {
       out.push({ key: 'map', group: 'progress', icon: 'map', label: t('dash.skillTree'),
-        sub: `${t('level.badge', { n: lvl, name: t(`level.${lvl}.name`) })} · ${t('dash.stageN', { n: curStage })} · ${curPct}%`,
+        // No stage or percentage: the map has neither (owner, 2026-11-20:
+        // families see the four strokes, not stages; 20-role test).
+        sub: t('level.badge', { n: lvl, name: t(`level.${lvl}.name`) }),
         fresh: false, open: () => setTreeFor({ name: student.full_name, look: lookOf(student), level: lvl, percents: prog.allPercents }),
         view: (back, inner) => (
           <StrokeMap embedded onInner={inner} studentName={student.full_name} look={lookOf(student)} currentLevel={lvl} percentBySkillId={prog.allPercents} onClose={back} />
@@ -2976,7 +3036,14 @@ export default function DashboardPage() {
       const levelId = st?.current_level ? levelIdMap[String(st.current_level)] : undefined
       const allLevelSkills = levelId ? (levelSkillsMap[levelId] || []) : []
 
+      // Each skill's score before each lesson, so a record can say what this
+      // lesson moved (owner, 2026-12-01, 決定 15).
+      const asc = [...hists].sort((a, b) => a.session_date.localeCompare(b.session_date) || String(a.reviewed_at || '').localeCompare(String(b.reviewed_at || '')))
+      const running: Record<string, number> = {}
+      const prevOf = new Map<(typeof hists)[number], Record<string, number>>()
+      for (const h of asc) { prevOf.set(h, { ...running }); for (const [k, v] of Object.entries(h.snapshot)) running[k] = Number(v) }
       const records: ProgressRecord[] = hists.map(hist => {
+        const before = prevOf.get(hist) || {}
         /* A record is shown against the level it was scored at (found
            2026-10-08). Laying every lesson over the swimmer's CURRENT level
            turned each lesson before a level-up into the new level's skills,
@@ -2996,6 +3063,7 @@ export default function DashboardPage() {
               skill_name: sk.name,
               progress_percent: hist.snapshot[sk.id] ?? 0,
               sort_order: sk.sort_order,
+              prev: before[sk.id],
             }))
           : ids.map(id => ({ id, sk: skillInfo[id] }))
               .sort((a, b) => (a.sk && b.sk ? byStage(a.sk, b.sk) : a.sk ? -1 : b.sk ? 1 : 0))
@@ -3004,6 +3072,7 @@ export default function DashboardPage() {
                 skill_name: sk?.name || id,
                 progress_percent: hist.snapshot[id],
                 sort_order: sk?.sort_order ?? 999,
+                prev: before[id],
               }))
         const info = hist.class_session_id ? lessonInfo[hist.class_session_id] : null
         const isTrial = !!hist.class_session_id && trialLesson.has(`${sid}|${hist.class_session_id}`)
@@ -3255,7 +3324,8 @@ export default function DashboardPage() {
   const hasPlans = fixedClasses.length > 0 || vouchers.length > 0 || teamMemberships.length > 0
   const teamBad = (m: any) => (!viewer && !m.is_prepaid && m.status === 'past_due')
     || (!!m.is_prepaid && (m.status === 'expired' || (!!m.expires_at && new Date(m.expires_at).getTime() < Date.now())))
-  const plansAttention = fixedClasses.filter(f => f.renewOpen).length + teamMemberships.filter(teamBad).length
+  // A view-only member can act on none of it (20-role test).
+  const plansAttention = viewer ? 0 : fixedClasses.filter(f => f.renewOpen).length + teamMemberships.filter(teamBad).length
   const firstVoucher = vouchers.map(v => v.expiresOn).sort()[0]
   const planParts: string[] = []
   if (fixedClasses.length) planParts.push(t(fixedClasses.length === 1 ? 'dash.plans.sumFixedOne' : 'dash.plans.sumFixed', { n: fixedClasses.length }))
@@ -3416,7 +3486,7 @@ export default function DashboardPage() {
           </span>}
           {!booking._group && (
             <span className="msa-lesson-pill" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', whiteSpace: 'nowrap', color: statusColor, background: `${statusColor}18`, border: `1px solid ${statusColor}30`, borderRadius: '20px', padding: '3px 10px' }}>
-              {(booking.pending_action === 'reschedule' || booking.pending_action === 'reschedule_initiator') ? t('dash.up.pendingReschedule') : isInviteToMe(booking) ? t('dash.up.awaitingYou') : t('dash.status.' + booking.status)}
+              {(booking.pending_action === 'reschedule' || booking.pending_action === 'reschedule_initiator') ? t('dash.up.pendingReschedule') : isInviteToMe(booking) ? (viewer ? t('dash.up.awaitingMain', { name: mainName }) : t('dash.up.awaitingYou')) : t('dash.status.' + booking.status)}
             </span>
           )}
         </div>
@@ -3700,6 +3770,14 @@ export default function DashboardPage() {
                 treats the move as a regular lesson, and the swimmer has no
                 level yet), so its row offers one "message us" button below.
                 A checked-in lesson is happening: nothing to move. */}
+            {/* A fixed-class lesson has no 改期: say how to change the day, and
+                the way to its class page (20-role test, 2026-12-01). */}
+            {booking.fixed_class_id && !booking.voucher_id && !booking.checked_in && !lessonStarted(booking) && (
+              <div className="msa-fc-note" style={{ flexBasis: '100%', fontSize: '12.5px', color: '#56647d', lineHeight: 1.5 }}>
+                {t('dash.up.fixedNoMove')}{' '}
+                <a href={`/dashboard/fixed-class/${booking.fixed_class_id}`} style={{ color: GOLD, fontWeight: 700, whiteSpace: 'nowrap' }}>{t('dash.up.toFixedClass')} ›</a>
+              </div>
+            )}
             {!booking.is_trial && !booking.checked_in && !booking.fixed_class_id && !booking.voucher_id && !isInviteToMe(booking) && !lessonStarted(booking) && (
             <button
               onClick={() => {
@@ -4172,22 +4250,25 @@ export default function DashboardPage() {
                     </button>}
                   </div>
 
-                  {!hasLevel && (
+                  {!hasLevel && (() => {
+                    // Taken, level not confirmed yet (20-role test, 2026-12-01).
+                    const taken = pastBookings.some(b => b.student_id === student.id)
+                    return (
                     <>
-                      <span className="msa-mcard-lv"><i />{t('dash.pendingAssessment')}</span>
+                      <span className="msa-mcard-lv"><i />{t(taken ? 'dash.assessConfirming' : 'dash.pendingAssessment')}</span>
                       {/* Waiting for the assessment, laid out like the other
                           cards (owner, 2026-11-04, 問題 4 選項 A: the card was
                           half empty beside its brothers and sisters): what the
                           assessment is, the next lesson or "none booked yet",
                           and the book button at the bottom with theirs. */}
-                      <p className="msa-mcard-hint">{t(nextLine() ? 'dash.assess.hintBooked' : 'dash.assess.hint', { name: student.full_name })}</p>
+                      <p className="msa-mcard-hint">{t(taken ? 'dash.assessConfirmingHint' : nextLine() ? 'dash.assess.hintBooked' : 'dash.assess.hint', { name: student.full_name })}</p>
                       {nextLine() || (
                         <div className="msa-mcard-next msa-mcard-none">
                           <span className="ic" aria-hidden="true"><Icon name="calendar" /></span>
                           <span className="tx"><span className="k">{t('dash.next.lesson')}</span><span className="v">{t('dash.next.none')}</span></span>
                         </div>
                       )}
-                      {!nextLine() && !viewer && (
+                      {!nextLine() && !viewer && !taken && (
                         <div className="msa-mcard-btns msa-mcard-end">
                           <button className="tap-auto msa-mcard-book" onClick={() => router.push('/booking?student=' + student.id)}><Icon name="calendar" /> {t('assess.cta.button')}</button>
                         </div>
@@ -4201,7 +4282,8 @@ export default function DashboardPage() {
                         </div>
                       )}
                     </>
-                  )}
+                    )
+                  })()}
 
                   {hasLevel && (() => {
                     const prog: StudentProgress = studentProgressMap[student.id] || { student_id: student.id, records: [], stages: [], stageSkills: [], allPercents: {} }
@@ -4223,7 +4305,7 @@ export default function DashboardPage() {
                           <b>{curPct}%</b>
                         </div>
                         {nextLine()}
-                        {report && creditLive(report) && (
+                        {!viewer && report && creditLive(report) && (
                           <div className="msa-mcard-credit">
                             <Icon name="gift" /> {t(report.credit.daysLeft === 1 ? 'assess.credit.cardLineOne' : 'assess.credit.cardLine', { done: report.credit.lessons, n: report.credit.needed, days: report.credit.daysLeft })}
                           </div>
@@ -4286,7 +4368,7 @@ export default function DashboardPage() {
                   <div className="msa-mcard-name">{student.full_name}</div>
                   <span className="msa-mcard-lv"><i />{hasLevel
                     ? <>{t('level.badge', { n: lvl, name: t(`level.${lvl}.name`) })} · {t('dash.stageN', { n: curStage })}</>
-                    : t('dash.pendingAssessment')}</span>
+                    : t(pastBookings.some(b => b.student_id === student.id) ? 'dash.assessConfirming' : 'dash.pendingAssessment')}</span>
                 </div>
               )
             }
@@ -4356,7 +4438,12 @@ export default function DashboardPage() {
                       {!viewer && <button type="button" className="tap-auto" onClick={() => router.push('/booking?student=' + student.id)}>{t('assess.cta.button')} →</button>}
                     </div>
                   )}
-                  {hasLevel && report && creditLive(report) && (
+                  {/* Assessment taken, level not confirmed yet: said, so it does
+                      not read as "book the assessment again" (20-role test). */}
+                  {!hasLevel && hasPast && (
+                    <div className="msa-mcard-first"><p>{t('dash.assessConfirmingHint')}</p></div>
+                  )}
+                  {!viewer && hasLevel && report && creditLive(report) && (
                     <div className="msa-mcard-credit">
                       <Icon name="gift" /> {t(report.credit.daysLeft === 1 ? 'assess.credit.cardLineOne' : 'assess.credit.cardLine', { done: report.credit.lessons, n: report.credit.needed, days: report.credit.daysLeft })}
                     </div>
@@ -4441,9 +4528,16 @@ export default function DashboardPage() {
             if (bookingsErr) return <div className="msa-nextline"><LoadFailed compact onRetry={() => fetchAll({ progress: false })} /></div>
             // Checked in today: the line says so until the lesson ends, then
             // moves on to the next one (14-role test 2, J112).
-            const done = upcomingBookings.find(b => b.status === 'confirmed' && b.session_date === today && !over(b) && b.checked_in)
+            // Several children today (owner, 2026-12-01, 決定 3 選項 A): the line
+            // stays on whoever is not checked in yet, with "CC 已報到" beside;
+            // green only once everyone today is in.
+            const seatsOf = (b: Booking) => (b._group ? b._group.filter(m => m.status !== 'cancelled') : [b])
+            const todays = upcomingBookings.filter(b => b.status === 'confirmed' && b.session_date === today && !over(b))
+            const inToday = [...new Set(todays.flatMap(seatsOf).filter(m => m.checked_in).map(m => m.student_name).filter(Boolean))]
+            const allIn = todays.length > 0 && todays.every(b => seatsOf(b).every(m => m.checked_in))
+            const done = allIn ? todays[0] : undefined
             if (done) {
-              const dNames = [...new Set((done._group ? done._group.filter(m => m.status !== 'cancelled') : [done]).map(m => m.student_name).filter(Boolean))].join(' & ')
+              const dNames = inToday.join(' & ')
               return (
                 <div className="msa-nextline done">
                   <div className="msa-nextline-row">
@@ -4456,10 +4550,12 @@ export default function DashboardPage() {
                 </div>
               )
             }
-            const next = upcomingBookings.find(b => b.status !== 'cancelled' && !over(b) && !b.checked_in)
+            const next = upcomingBookings.find(b => b.status !== 'cancelled' && !over(b) && seatsOf(b).some(m => !m.checked_in))
             if (!next) return null
-            const seats = next._group ? next._group.filter(m => m.status !== 'cancelled') : [next]
-            const names = [...new Set(seats.map(m => m.student_name).filter(Boolean))].join(' & ')
+            const seats = seatsOf(next)
+            // Who still has to check in: the ones already in are said apart.
+            const names = [...new Set(seats.filter(m => !m.checked_in).map(m => m.student_name).filter(Boolean))].join(' & ')
+            const alsoIn = next.session_date === today ? inToday.filter(n => !seats.some(m => !m.checked_in && m.student_name === n)) : []
             const firstIn = seats.find(m => !m.checked_in) || seats[0]
             const who = students.find(s => s.id === firstIn?.student_id)
             const isToday = next.session_date === today
@@ -4469,14 +4565,18 @@ export default function DashboardPage() {
             const left = mins(next.start_time) - nowMin
             // Whose lesson and how soon come first, so large text cuts the coach,
             // not those (50-role test, 2026-11-05).
-            const sub = [hot ? (left > 0 ? (left <= 120 ? t('dash.nextLine.inMin', { n: left }) : null) : t('dash.nextLine.now')) : null,
-              hot ? null : next.is_trial ? t('common.assessment') : t('dash.next.lesson'), next.coach_name ? t('dash.up.coach', { name: next.coach_name }) : null].filter(Boolean).join(' · ')
+            // With large text the coach goes (.co), never the rest (20-role
+            // test: the whole line was hidden, 已報到 with it).
+            const sub = [alsoIn.length ? t('dash.nextLine.alsoIn', { names: alsoIn.join(' & ') }) : null,
+              hot ? (left > 0 ? (left <= 120 ? t('dash.nextLine.inMin', { n: left }) : null) : t('dash.nextLine.now')) : null,
+              hot ? null : next.is_trial ? t('common.assessment') : t('dash.next.lesson')].filter(Boolean).join(' · ')
+            const coachPart = next.coach_name ? t('dash.up.coach', { name: next.coach_name }) : ''
             return (
               <div className={'msa-nextline' + (hot ? ' hot' : '')}>
                 <div className="msa-nextline-row">
                   <button type="button" className="tap-auto msa-nextline-main" onClick={() => openLesson(next)}>
                     <span className="ic" aria-hidden="true"><Icon name={hot ? 'pin' : 'calendar'} /></span>
-                    <span className="tx"><b><span>{names} ·</span> <span className="nw">{when} {formatTime(next.start_time)}</span></b><small>{sub}</small></span>
+                    <span className="tx"><b><span>{names} ·</span> <span className="nw">{when} {formatTime(next.start_time)}</span></b><small>{sub}{coachPart && <span className="co">{sub ? ' · ' : ''}{coachPart}</span>}</small></span>
                     {!hot && <span className="go" aria-hidden="true">›</span>}
                   </button>
                   {hot && who && (
@@ -4942,7 +5042,7 @@ export default function DashboardPage() {
             const past = !!(b.session_date && b.session_date < getTodayLA())
             const dateStr = b.session_date ? fmtDate(new Date(b.session_date + 'T00:00:00'), intlOf(locale), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : ''
             const statusLabel = past ? (b.checked_in ? t('status.attended') : t('status.absent')) : b.checked_in ? t('status.checkedIn')
-              : b.status === 'pending_partner' ? t(isInviteToMe(b) ? 'dash.up.awaitingYou' : 'dash.status.pending_partner') : t('status.confirmed')
+              : b.status === 'pending_partner' ? (isInviteToMe(b) ? (viewer ? t('dash.up.awaitingMain', { name: mainName }) : t('dash.up.awaitingYou')) : t('dash.status.pending_partner')) : t('status.confirmed')
             const statusColor = past ? (b.checked_in ? '#1f7a57' : '#c0392b') : b.checked_in ? '#1f7a57' : GOLD
             // A merged 60-minute card carries the first half's row only; both halves
             // are charged alike, so the lesson cost is twice that (found

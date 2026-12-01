@@ -561,15 +561,28 @@ export default function PlansContent() {
           {pays && balance != null && <p className="p-app-have">{t('points.app.have', { n: num(balance.bought) })}{balance.gift > 0 && <> <span className="p-app-gift">{t('dash.pointsGift', { n: num(balance.gift) })}</span></>}</p>}
         </div>
         {/* Only the children still to be assessed, by name (the assessment is paid by card, not points). */}
-        {toAssess.length > 0 && (
-          <div className="p-toassess">
-            <div>
-              <b>{t('points.toAssess.title', { names: toAssess.map(k => k.name).join(locale === 'en' ? ' & ' : '、') })}</b>
-              <span>{viewer ? t('viewer.bookByMain') : t('points.toAssess.body', { price: money(TRIAL_PRICE_CENTS / 100) })}</span>
+        {/* Still to book it; already booked; taken, level on its way --
+            three different things (20-role test, 2026-12-01). */}
+        {toAssess.filter(k => !k.state).length > 0 && (() => {
+          const open = toAssess.filter(k => !k.state)
+          return (
+            <div className="p-toassess">
+              <div>
+                <b>{t('points.toAssess.title', { names: open.map(k => k.name).join(locale === 'en' ? ' & ' : '、') })}</b>
+                <span>{viewer ? t('viewer.bookByMain') : t('points.toAssess.body', { price: money(TRIAL_PRICE_CENTS / 100) })}</span>
+              </div>
+              {!viewer && <Link href={'/booking?student=' + open[0].id} className="p-toassess-go">{t('points.toAssess.cta')} →</Link>}
             </div>
-            {!viewer && <Link href={'/booking?student=' + toAssess[0].id} className="p-toassess-go">{t('points.toAssess.cta')} →</Link>}
+          )
+        })()}
+        {toAssess.filter(k => k.state).map(k => (
+          <div key={k.id} className="p-toassess">
+            <div>
+              <b>{t(k.state === 'taken' ? 'points.toAssess.taken' : 'points.toAssess.booked', { name: k.name })}</b>
+              <span>{t(k.state === 'taken' ? 'points.toAssess.takenBody' : 'points.toAssess.bookedBody')}</span>
+            </div>
           </div>
-        )}
+        ))}
         <TopUp signedIn={signedIn} anyAssessed={anyAssessed} app locked={signedIn === true && !anyAssessed && toAssess.length > 0} />
         <p className="p-fine p-app-note">{t('points.price.hour')}</p>
       </div>

@@ -156,7 +156,8 @@ export default function StrokeMap({ studentName, look, currentLevel, percentBySk
   const levelOf = useMemo(() => Object.fromEntries((skills || []).map(s => [s.id, s.level])) as Record<string, number>, [skills])
   const byId = useMemo(() => Object.fromEntries((skills || []).map(s => [s.id, s])) as Record<string, SkillRow>, [skills])
   const rows = useMemo(() => skills ? trackRows(levelOf, percentBySkillId, currentLevel) : null, [skills, levelOf, percentBySkillId, currentLevel])
-  const pct = (id: string) => percentBySkillId[id] ?? ((levelOf[id] ?? 99) < currentLevel ? 100 : 0)
+  // Below the swimmer's level is passed, whatever is on file (決定 2, lib/stroke-map trackRows).
+  const pct = (id: string) => ((levelOf[id] ?? 99) < currentLevel ? 100 : percentBySkillId[id] ?? 0)
 
   const name = (id: TrackId) => t('smap.track.' + id)
   const noun = (id: TrackId, i: number) => t(`smap.noun.${id}.${i + 1}`)

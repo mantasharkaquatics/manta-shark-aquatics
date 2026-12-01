@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { masteryOf, masteryKey, MASTERY_COLOR } from '@/lib/mastery'
 import { useLocale, useT, useTFor } from '@/lib/i18n/provider'
 import { tDb, type Locale } from '@/lib/i18n'
@@ -64,9 +64,12 @@ const FbIcon = ({ kind, size = 30 }: { kind: 'up' | 'down'; size?: number }) => 
 /* The family's answer is "clear" or "I have a question" -- the owner swapped the
    thumbs-down for a question on 2026-09-30, so a family with a doubt says so
    instead of grading us. Stored as 'up' / 'down'. */
-export default function MonthlyReportSheet({ studentName, reports, initialId, onClose, onFeedback, previewLang, embedded = false }: {
+export default function MonthlyReportSheet({ studentName, reports, initialId, onClose, onFeedback, previewLang, embedded = false, onKeep }: {
   /** Inside the app's 「的學習」 (owner, 2026-11-19): only the content; that sheet has the title, ‹ and ✕. */
   embedded?: boolean
+  /** Embedded: tells 「的學習」 a comment is being written, so a tap on its
+      dim area or a pull does not close it (20-role test). */
+  onKeep?: (on: boolean) => void
   studentName: string
   reports: MonthlyReport[]
   initialId: string
@@ -86,6 +89,13 @@ export default function MonthlyReportSheet({ studentName, reports, initialId, on
   const [fb, setFb] = useState<'up' | 'down' | null>(null)
   const [comment, setComment] = useState('')
   const [fbState, setFbState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
+  const keepNow = !!comment.trim() && fbState !== 'done'
+  useEffect(() => { onKeep?.(keepNow) }, [keepNow, onKeep])
+  useEffect(() => () => onKeep?.(false), [onKeep])
+  // The thanks takes the focus once sent, so it is read out (20-role test:
+  // the focus fell to the page and nothing was said).
+  const thanksRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (fbState === 'done') thanksRef.current?.focus() }, [fbState])
   useEffect(() => {
     if (embedded) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -263,7 +273,7 @@ export default function MonthlyReportSheet({ studentName, reports, initialId, on
 
           <div style={{ ...card, textAlign: 'center' }}>
             {answered ? (
-              <p style={{ margin: 0, fontSize: '13.5px', color: '#1f7a57', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+              <p ref={thanksRef} tabIndex={-1} role="status" style={{ margin: 0, fontSize: '13.5px', color: '#1f7a57', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', outline: 'none' }}>
                 <FbIcon kind={(fbState === 'done' ? fb : r.feedback) === 'up' ? 'up' : 'down'} size={22} />{t('monthly.fb.thanks')}
               </p>
             ) : (<>
@@ -280,11 +290,11 @@ export default function MonthlyReportSheet({ studentName, reports, initialId, on
                 <textarea value={comment} onChange={e => setComment(e.target.value.slice(0, 1000))} rows={3}
                   placeholder={t(fb === 'down' ? 'monthly.fb.placeholderQ' : 'monthly.fb.placeholder')} aria-label={t(fb === 'down' ? 'monthly.fb.placeholderQ' : 'monthly.fb.placeholder')}
                   style={{ width: '100%', marginTop: '12px', borderRadius: '10px', border: '1px solid #d5deeb', padding: '10px 12px', fontSize: '16px', fontFamily: 'inherit', color: '#16294a', resize: 'vertical', boxSizing: 'border-box' }} />
-                <button onClick={send} disabled={fbState === 'sending'}
+                <button onClick={() => { if (fbState !== 'sending') send() }} aria-disabled={fbState === 'sending'}
                   style={{ marginTop: '10px', border: 0, borderRadius: '10px', padding: '11px 22px', background: AMBER, color: NAVY, fontWeight: 800, fontSize: '14px', cursor: 'pointer', fontFamily: 'inherit' }}>
                   {t('monthly.fb.send')}
                 </button>
-                {fbState === 'error' && <p style={{ margin: '8px 0 0', fontSize: '12.5px', color: '#c0563f' }}>{t('monthly.fb.error')}</p>}
+                {fbState === 'error' && <p role="alert" style={{ margin: '8px 0 0', fontSize: '12.5px', color: '#c0563f' }}>{t('monthly.fb.error')}</p>}
               </>)}
               <p style={{ margin: '10px 0 0', fontSize: '11.5px', color: '#8592a8' }}>{t('monthly.fb.note')}</p>
             </>)}

@@ -2998,5 +2998,22 @@
   "success.backToRenew": "回到續報",
   "fixedPage.renew.st.full": "額滿",
   "fixedPage.renew.st.conflict": "已有課",
-  "fixedPage.renew.st.noClass": "沒開班"
+  "fixedPage.renew.st.noClass": "沒開班",
+  "dash.up.fixedNoMove": "固定班不能直接改期：開課 24 小時前請假，會換成補課券，再用券約別天。",
+  "dash.up.toFixedClass": "看這個固定班",
+  "dash.up.awaitingMain": "等待 {name} 回覆",
+  "dash.nextLine.alsoIn": "{names} 已報到",
+  "dash.assessConfirming": "評估結果確認中",
+  "dash.assessConfirmingHint": "教練正在整理評估報告，確認等級後就能預約一般課程。",
+  "booking.afterLevel": "等級確認後就能預約",
+  "points.toAssess.booked": "{name} 的游泳評估已預約",
+  "points.toAssess.bookedBody": "評估確認等級後就能儲值。",
+  "points.toAssess.taken": "{name} 的評估結果確認中",
+  "points.toAssess.takenBody": "評估結果確認後就能儲值。",
+  "hub.monthly.title": "月報",
+  "assess.report.goalsThen": "當時建議的目標",
+  "assess.report.asOf": "這是 {date} 的評估紀錄",
+  "wait.min60": "（60 分鐘）",
+  "dash.rec.moved": "這堂進步的技能",
+  "dash.rec.others": "其他技能（{n}）"
 }

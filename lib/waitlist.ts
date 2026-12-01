@@ -166,7 +166,8 @@ async function describe(svc: SupabaseClient, e: WaitEntry) {
   const SITE = 'https://www.mantasharkaquatics.net'
   if (e.kind === 'team') {
     const { data: tier } = await svc.from('team_tiers').select('name').eq('id', e.team_tier_id).maybeSingle()
-    return { kid: kid?.full_name || '', parent, what: tier?.name || 'Swim Team', date: undefined as string | undefined, time: undefined as string | undefined, coach: '', course: tier?.name || 'Swim Team', link: `${SITE}/checkout?plan=team` }
+    return { kid: kid?.full_name || '', parent, what: tier?.name || 'Swim Team', date: undefined as string | undefined, time: undefined as string | undefined, coach: '', course: tier?.name || 'Swim Team', link: `${SITE}/checkout?plan=team`,
+      table: 'team_tiers' as const, refId: e.team_tier_id || null, courseName: tier?.name || 'Swim Team', hour: false }
   }
   let coachId = e.coach_id, date = e.slot_date, start = e.slot_start, minutes = e.minutes || 30, courseId = e.course_type_id
   if (e.kind === 'group') {
@@ -186,6 +187,8 @@ async function describe(svc: SupabaseClient, e: WaitEntry) {
     kid: kid?.full_name || '', parent, what: ct?.name || '', date: date || undefined,
     time: `${formatTime12h(hm)} – ${formatTime12h(end)}`, coach: coach ? `${coach.first_name || ''} ${coach.last_name || ''}`.trim() : '',
     course: `${ct?.name || ''}${minutes >= 55 ? ' (60 min)' : ''}`, link,
+    // For the family's page, which translates (the email keeps `course`).
+    table: 'course_types' as const, refId: courseId || null, courseName: ct?.name || '', hour: minutes >= 55,
   }
 }
 
@@ -287,6 +290,7 @@ export async function familyWaitlist(svc: SupabaseClient, parentId: string) {
       .match(e.kind === 'team' ? { team_tier_id: e.team_tier_id } : e.kind === 'group' ? { class_session_id: e.class_session_id } : { coach_id: e.coach_id, slot_date: e.slot_date, slot_start: e.slot_start })
     out.push({
       id: e.id, kind: e.kind, status: live(e) ? 'offered' : 'waiting', studentName: d.kid, course: d.course, coach: d.coach,
+      courseTable: d.table, courseRef: d.refId, courseName: d.courseName, hour: d.hour,
       date: d.date || null, time: d.time || null, link: d.link, until: live(e) ? e.offer_expires_at : null, position: (count || 0) + 1,
     })
   }

@@ -58,7 +58,10 @@ export default function SheetSwipe() {
       const speed = now > from.t ? (endY - from.y) / (now - from.t) : 0
       const far = dy >= Math.max(FAR_MIN, h * FAR_SHARE)
       const flick = dy >= FLICK_MIN && speed >= FLICK_SPEED
-      if (!cancelled && (far || flick)) {
+      // A sheet keeping something unsent (data-keep: a comment being
+      // written) springs back; its ✕ still closes it (20-role test).
+      const keep = sheet.hasAttribute('data-keep')
+      if (!cancelled && !keep && (far || flick)) {
         sheet.style.transition = 'transform .2s ease-out'
         sheet.style.transform = 'translateY(100%)'
         const x = sheet.querySelector<HTMLElement>('.msa-sheet-x')

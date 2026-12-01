@@ -3277,7 +3277,9 @@ export default function BookingPage() {
                     </> : t('booking.notice.booked'))
                   : trialReason === 'school_cancelled'
                   ? t('booking.notice.schoolCancelled')
-                  : t('booking.notice.done')}
+                  // Taken but the level is not confirmed yet: what happens next,
+                  // not "done" over a page of locked cards (20-role test).
+                  : needsAssessment ? t('dash.assessConfirmingHint') : t('booking.notice.done')}
               </div>
             )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -3320,7 +3322,7 @@ export default function BookingPage() {
                             {t(ct.max_students > 1 ? 'booking.courseMeta' : 'booking.courseMetaOne', { n: ct.duration_minutes, max: ct.max_students })}
                           </div>
                           {needsAssessment && (
-                            <div style={{ marginTop: '5px', fontSize: '12px', fontWeight: 700, color: '#9a5b00' }}>{t('booking.afterAssessment')}</div>
+                            <div style={{ marginTop: '5px', fontSize: '12px', fontWeight: 700, color: '#9a5b00' }}>{t(trialReason === 'done' ? 'booking.afterLevel' : 'booking.afterAssessment')}</div>
                           )}
                           {ct.slug === '1on4' && myGroupBand && (
                             <div style={{ maxWidth: '100%', marginTop: '5px', display: 'inline-block', padding: '2px 9px', borderRadius: '10px', fontSize: '12px', fontWeight: 700, color: myBandColor, background: myBandColor + '1f', border: `1px solid ${myBandColor}44` }}>

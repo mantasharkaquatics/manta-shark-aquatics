@@ -14,7 +14,9 @@ export type FamilyStatus = {
    *  (owner, 2026-10-13), and so what shows the Zelle details (2026-10-21). */
   anyAssessed: boolean
   /** The active swimmers still to be assessed (id and name). Empty while unknown. */
-  toAssess?: { id: string; name: string }[]
+  /** Children with no level. state: their Swim Assessment is booked, or
+   *  taken and its level not confirmed yet (20-role test, 2026-12-01). */
+  toAssess?: { id: string; name: string; state?: 'booked' | 'taken' }[]
 }
 
 /**
@@ -43,7 +45,21 @@ export function useFamilyStatus(): FamilyStatus {
         const { data: kids } = await supabase.from('students').select('id, full_name, current_level').eq('parent_id', p.id).eq('is_active', true)
         type K = { id: string; full_name: string; current_level: number | null }
         const levelled = (kids || []).filter((k: K) => k.current_level != null).length
-        const toAssess = (kids || []).filter((k: K) => k.current_level == null).map((k: K) => ({ id: k.id, name: k.full_name }))
+        const noLevel = (kids || []).filter((k: K) => k.current_level == null)
+        // Whose assessment is booked or already taken: they are not "still
+        // to be assessed" (they were told to book it again).
+        const trials: Record<string, 'booked' | 'taken'> = {}
+        if (noLevel.length) {
+          const { data: tb } = await supabase.from('bookings').select('student_id, status, class_sessions(session_date)')
+            .in('student_id', noLevel.map((k: K) => k.id)).eq('is_trial', true).neq('status', 'cancelled')
+          const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+          for (const b of (tb || []) as { student_id: string; class_sessions: { session_date?: string } | { session_date?: string }[] | null }[]) {
+            const cs = Array.isArray(b.class_sessions) ? b.class_sessions[0] : b.class_sessions
+            const st = cs?.session_date && cs.session_date < today ? 'taken' : 'booked'
+            if (trials[b.student_id] !== 'taken') trials[b.student_id] = st
+          }
+        }
+        const toAssess = noLevel.map((k: K) => ({ id: k.id, name: k.full_name, state: trials[k.id] }))
         if (live && kids) {
           setStatus({ signedIn: true, allAssessed: kids.length > 0 && levelled === kids.length, anyAssessed: levelled > 0, toAssess })
         }

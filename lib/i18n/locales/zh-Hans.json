@@ -2998,5 +2998,22 @@
   "success.backToRenew": "回到续报",
   "fixedPage.renew.st.full": "额满",
   "fixedPage.renew.st.conflict": "已有课",
-  "fixedPage.renew.st.noClass": "没开班"
+  "fixedPage.renew.st.noClass": "没开班",
+  "dash.up.fixedNoMove": "固定班不能直接改期：开课 24 小时前请假，会换成补课券，再用券约别天。",
+  "dash.up.toFixedClass": "看这个固定班",
+  "dash.up.awaitingMain": "等待 {name} 回复",
+  "dash.nextLine.alsoIn": "{names} 已报到",
+  "dash.assessConfirming": "评估结果确认中",
+  "dash.assessConfirmingHint": "教练正在整理评估报告，确认等级后就能预约一般课程。",
+  "booking.afterLevel": "等级确认后就能预约",
+  "points.toAssess.booked": "{name} 的游泳评估已预约",
+  "points.toAssess.bookedBody": "评估确认等级后就能储值。",
+  "points.toAssess.taken": "{name} 的评估结果确认中",
+  "points.toAssess.takenBody": "评估结果确认后就能储值。",
+  "hub.monthly.title": "月报",
+  "assess.report.goalsThen": "当时建议的目标",
+  "assess.report.asOf": "这是 {date} 的评估记录",
+  "wait.min60": "（60 分钟）",
+  "dash.rec.moved": "这堂进步的技能",
+  "dash.rec.others": "其他技能（{n}）"
 }

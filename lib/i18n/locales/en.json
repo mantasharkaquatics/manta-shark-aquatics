@@ -2998,5 +2998,22 @@
   "success.backToRenew": "Back to renewing",
   "fixedPage.renew.st.full": "Full",
   "fixedPage.renew.st.conflict": "Has a lesson",
-  "fixedPage.renew.st.noClass": "No class"
+  "fixedPage.renew.st.noClass": "No class",
+  "dash.up.fixedNoMove": "A fixed-class lesson can't be moved directly: take leave at least 24 hours ahead for a make-up voucher, then book another day with it.",
+  "dash.up.toFixedClass": "See this fixed class",
+  "dash.up.awaitingMain": "Waiting for {name} to reply",
+  "dash.nextLine.alsoIn": "{names} checked in",
+  "dash.assessConfirming": "Assessment result coming",
+  "dash.assessConfirmingHint": "The coach is preparing the assessment report. Once the level is confirmed you can book regular lessons.",
+  "booking.afterLevel": "Can be booked once the level is confirmed",
+  "points.toAssess.booked": "{name}'s Swim Assessment is booked",
+  "points.toAssess.bookedBody": "Points can be bought once the assessment has set a level.",
+  "points.toAssess.taken": "{name}'s assessment result is coming",
+  "points.toAssess.takenBody": "Points can be bought once the level is confirmed.",
+  "hub.monthly.title": "Monthly reports",
+  "assess.report.goalsThen": "The goals set at the assessment",
+  "assess.report.asOf": "From the assessment on {date}",
+  "wait.min60": " (60 min)",
+  "dash.rec.moved": "Moved up this lesson",
+  "dash.rec.others": "Other skills ({n})"
 }
