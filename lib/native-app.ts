@@ -109,6 +109,19 @@ export function rememberToken(token: string | null) {
    APP_UA to its user agent (mobile/capacitor.config.json, appendUserAgent);
    builds made before that are known by Capacitor's bridge instead. */
 export const APP_UA = 'MantaSharkApp'
+
+/** Which build of the app this is: "MantaSharkApp/2" in the user agent from
+ *  the 2026-12-01 build on (Stripe in the app's own sheet, the location
+ *  permission); 1 before it; 0 outside the app. */
+export function appBuild(): number {
+  if (!isNativeApp()) return 0
+  const m = typeof navigator !== 'undefined' ? navigator.userAgent.match(/MantaSharkApp\/(\d+)/) : null
+  return m ? Number(m[1]) : 1
+}
+/** The phone's location can be asked for: any browser, and app builds that
+ *  declare the permission (owner, 2026-12-01, 決定 5: older builds keep the
+ *  QR and never show 我到了 -- iOS refuses without asking). */
+export const canAskLocation = () => !isNativeApp() || appBuild() >= 2
 export const APP_CLASS = 'msa-app'
 /* Inside the app the page also runs under the iPhone's home indicator (owner,
    2026-10-28: the white band under the tabs had to go), so the viewport is

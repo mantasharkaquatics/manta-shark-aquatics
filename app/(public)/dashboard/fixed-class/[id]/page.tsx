@@ -22,6 +22,7 @@ import { myFamilyRole } from '@/lib/my-parent'
 import { fmtDate } from '@/lib/fmt-date'
 import { openChat } from '@/lib/chat-open'
 import Icon from '@/components/ui/Icon'
+import LoadFailed from '@/components/LoadFailed'
 import { useFamilyRole } from '@/lib/use-viewer'
 
 type FC = {
@@ -161,9 +162,14 @@ export default function FixedClassPage() {
       // server refuse that (OUTCOME_CHANGED); load() below then drops the
       // button (found 2026-10-07).
       body: JSON.stringify({ booking_id: leaveFor.bookingId, expected_outcome: 'leave' }),
+      signal: AbortSignal.timeout(25000),
     }).catch(() => null)
     const j = res ? await res.json().catch(() => ({})) : {}
-    if (!res || !res.ok) {
+    // No answer or a server failure cannot say whether the leave went
+    // through: look at the dates first (20-role test, 2026-12-01).
+    if (!res || res.status >= 500) {
+      setMsg({ ok: false, text: t('dash.cancelUnsure') })
+    } else if (!res.ok) {
       setMsg({ ok: false, text: tErr((j as any).error, 'dash.cancelFailed') })
     } else if ((j as any).voucher_expires) {
       const from = (j as any).voucher_from as string | null
@@ -178,9 +184,14 @@ export default function FixedClassPage() {
     await load()
   }
 
+  // A read that did not arrive is not "this class is gone" (20-role test,
+  // 2026-12-01): what is on screen stays, and with nothing yet it says so.
+  const [loadErr, setLoadErr] = useState(false)
   const load = useCallback(async () => {
-    const r = await fetch('/api/parent/fixed-classes').then(x => x.ok ? x.json() : null).catch(() => null)
-    setFc((r?.classes || []).find((c: FC) => c.id === id) || null)
+    const r = await fetch('/api/parent/fixed-classes', { signal: AbortSignal.timeout(20000) }).then(x => x.ok ? x.json() : null).catch(() => null)
+    if (!r || !Array.isArray(r.classes)) { setLoadErr(true); setLoading(false); return }
+    setLoadErr(false)
+    setFc(r.classes.find((c: FC) => c.id === id) || null)
     setLoading(false)
   }, [id])
   useEffect(() => { load() }, [load])
@@ -475,7 +486,9 @@ export default function FixedClassPage() {
           </div>
         )}
 
-        {!fc ? (
+        {!fc && loadErr ? (
+          <section className="ac-card"><LoadFailed onRetry={() => { setLoadErr(false); load() }} /></section>
+        ) : !fc ? (
           <section className="ac-card ac-empty"><b>{t('fixedPage.notFound')}</b></section>
         ) : (
           <div className="ac-stack">

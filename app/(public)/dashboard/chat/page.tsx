@@ -9,7 +9,7 @@ import { useLocale, useT } from '@/lib/i18n/provider'
 import { dateTag } from '@/lib/i18n'
 import ChatWidget, { type ChatEvent } from '@/components/ChatWidget'
 import { closureText, type Closure } from '@/components/ClosureBanner'
-import { myParentId } from '@/lib/my-parent'
+import { findFamily, signedInUser } from '@/lib/my-parent'
 import { isNativeApp } from '@/lib/native-app'
 import { BRAND, FONT_BODY } from '@/lib/brand'
 import { fmtDate } from '@/lib/fmt-date'
@@ -101,13 +101,19 @@ export default function ChatPage() {
 
   useEffect(() => {
     let live = true
-    ;(async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) { router.replace('/login?next=/dashboard/chat'); return }
-      const pid = await myParentId(supabase, user.id)
-      if (live) setParentId(pid)
-    })().catch(() => { if (live) setParentId(null) })
-    return () => { live = false }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // No connection is not "signed out" (20-role test, 2026-12-01): asked
+    // again every few seconds until it answers.
+    const go = async () => {
+      const who = await signedInUser(supabase)
+      const fam = who.user ? await findFamily(supabase, who.user.id) : null
+      if (!live) return
+      if (who.failed || fam?.failed) { timer = setTimeout(() => { go().catch(() => {}) }, 5000); return }
+      if (!who.user) { router.replace('/login?next=/dashboard/chat'); return }
+      setParentId(fam?.id ?? null)
+    }
+    go().catch(() => { if (live) setParentId(null) })
+    return () => { live = false; clearTimeout(timer) }
   }, [supabase, router])
 
   const openRef = useRef(false)

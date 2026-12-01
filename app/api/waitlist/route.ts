@@ -56,9 +56,13 @@ export async function POST(req: NextRequest) {
     const tier = b.team_tier_id ? (tiers || []).find((t: any) => t.id === b.team_tier_id) : tierFor(tiers || [], kid.current_level, kid.current_stage)
     if (!tier) return bad('not_found', 'Squad not found', 404)
     if (tierFor(tiers || [], kid.current_level, kid.current_stage)?.id !== tier.id) return bad('wrong_level', 'This squad is not for this swimmer\'s level')
+    // A desk prepayment that has run out stays 'active' with a past
+    // expires_at: not on the team (counted as the checkout and team/tiers
+    // count it), so the family can wait for a place (20-role test).
     const { count: member } = await svc.from('team_memberships').select('id', { count: 'exact', head: true })
       .eq('student_id', kid.id).in('status', ['active', 'past_due'])
-    if ((member || 0) > 0) return bad('already_in', 'This swimmer is already on the team')
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+    if ((member || 0) > 0) return bad('already_team', 'This swimmer is already on the team')
     row.team_tier_id = tier.id
   } else if (b.kind === 'group') {
     const { data: s } = await svc.from('class_sessions')

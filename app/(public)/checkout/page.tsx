@@ -9,7 +9,9 @@ import { localePath } from '@/lib/i18n/paths'
 import { errorKey } from '@/lib/i18n/errors'
 import { BRAND } from '@/lib/brand'
 import BrandRoot from '@/components/brand/BrandRoot'
-import { myParentId, myFamilyRole } from '@/lib/my-parent'
+import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
+import { openPayment, usePayReturn } from '@/lib/pay-redirect'
+import LoadFailed from '@/components/LoadFailed'
 import Icon from '@/components/ui/Icon'
 
 // Swim Team is the only thing still bought as a plan: a monthly membership per
@@ -79,6 +81,9 @@ function CheckoutContent() {
   const [students, setStudents] = useState<{ id: string; full_name: string; current_level: number | null }[]>([])
   const [selectedStudentId, setSelectedStudentId] = useState('')
   const [teamPrice, setTeamPrice] = useState<{ cents: number; varies: boolean } | null>(null)
+  const [tiersErr, setTiersErr] = useState(false)
+  const [loadErr, setLoadErr] = useState(false)
+  const [loadTry, setLoadTry] = useState(0)
   // The squad is full: offer its waitlist (lib/waitlist.ts, owner 2026-10-22).
   const [squadFull, setSquadFull] = useState(false)
   const [waitMsg, setWaitMsg] = useState<string | null>(null)
@@ -87,7 +92,7 @@ function CheckoutContent() {
     const r = await fetch('/api/waitlist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'team', student_id: selectedStudentId }) }).catch(() => null)
     const d = r ? await r.json().catch(() => null) : null
     const code = r?.ok ? 'ok' : (d?.code || 'error')
-    setWaitMsg(t(['ok', 'not_full', 'already_waiting', 'too_many', 'wrong_level', 'already_in'].includes(code) ? `wait.${code}` : 'wait.error'))
+    setWaitMsg(t(['ok', 'not_full', 'already_waiting', 'too_many', 'wrong_level', 'already_in', 'already_team'].includes(code) ? `wait.${code}` : 'wait.error'))
     if (r?.ok) setSquadFull(false)
   }
 
@@ -100,31 +105,48 @@ function CheckoutContent() {
   useEffect(() => {
     if (!isTeam) return
     async function load() {
-      const { data: { user } } = await supabase.auth.getUser()
+      // No connection is not "signed out" (20-role test, 2026-12-01).
+      const failed = () => { setLoadErr(true); setLoading(false) }
+      const who = await signedInUser(supabase)
+      if (who.failed) { failed(); return }
+      const user = who.user
       // ?next= is what the login page reads (found 2026-10-05: ?redirect= was ignored).
       if (!user) { router.push('/login?next=' + encodeURIComponent('/checkout?plan=team')); return }
-      const [familyId, role] = await Promise.all([myParentId(supabase, user.id), myFamilyRole(supabase)])
+      const [fam, role] = await Promise.all([findFamily(supabase, user.id), myFamilyRole(supabase)])
+      if (fam.failed) { failed(); return }
+      const familyId = fam.id
       // A view-only family member pays for nothing (owner, 2026-10-23).
       if (role === 'viewer') { router.replace('/dashboard'); return }
-      const { data: parent } = familyId
+      const { data: parent, error: pErr } = familyId
         ? await supabase.from('parents').select('id, first_name, last_name').eq('id', familyId).single()
-        : { data: null }
+        : { data: null, error: null }
+      if (pErr) { failed(); return }
       if (!parent) { router.push('/login'); return }
+      setLoadErr(false)
       setParentName(`${parent.first_name} ${parent.last_name}`)
       const { data: studs } = await supabase
         .from('students').select('id, full_name, current_level')
         .eq('parent_id', (parent as any).id).eq('is_active', true).order('sort_order')
       setStudents(studs || [])
-      try {
-        const r = await fetch('/api/team/tiers')
-        const j = r.ok ? await r.json() : null
-        const cents = (j?.tiers || []).map((x: any) => x.monthly_price_cents).filter(Boolean)
-        if (cents.length) setTeamPrice({ cents: Math.min(...cents), varies: new Set(cents).size > 1 })
-      } catch {}
+      await loadTiers()
       setLoading(false)
     }
     load()
-  }, [isTeam])
+  }, [isTeam, loadTry])
+
+  // The price, read again by 再試一次 when it did not arrive (20-role test).
+  async function loadTiers() {
+    setTiersErr(false)
+    try {
+      const r = await fetch('/api/team/tiers', { signal: AbortSignal.timeout(15000) })
+      const j = r.ok ? await r.json() : null
+      const cents = (j?.tiers || []).map((x: any) => x.monthly_price_cents).filter(Boolean)
+      if (cents.length) setTeamPrice({ cents: Math.min(...cents), varies: new Set(cents).size > 1 })
+      else setTiersErr(true)
+    } catch { setTiersErr(true) }
+  }
+  // Back from the payment page (the app's sheet, or Safari): the button works again.
+  usePayReturn(() => setPaying(false))
 
   async function handleCheckout() {
     if (!selectedStudentId) { setError(t('checkout.err.selectStudent')); return }
@@ -146,7 +168,7 @@ function CheckoutContent() {
       data = {}
     }
     if (data.url) {
-      window.location.href = data.url
+      if (await openPayment(data.url) === 'sheet') setPaying(false)
     } else {
       const k = errorKey(data.error)
       setError(k ? t(k) : (data.error || t('checkout.err.payment')))
@@ -172,7 +194,9 @@ function CheckoutContent() {
 
       <section className="b-sec b-paper" style={{ paddingTop: 16 }}>
         <div className="b-wrap">
-          {!isTeam || loading ? (
+          {loadErr ? (
+            <LoadFailed onRetry={() => { setLoadErr(false); setLoading(true); setLoadTry(n => n + 1) }} />
+          ) : !isTeam || loading ? (
             <div className="co-loading">{t('checkout.loading')}</div>
           ) : (
             <div className="co-grid">
@@ -249,6 +273,7 @@ function CheckoutContent() {
                   {teamPrice
                     ? <p className="co-note" style={{ textAlign: 'left', lineHeight: 1.6 }}>{t('checkout.renewNote', { price: priceLabel })}{' '}
                         <a href="/terms" target="_blank" rel="noopener" style={{ color: BRAND.blue, fontWeight: 700 }}>{t('checkout.terms')}</a></p>
+                    : tiersErr ? <LoadFailed compact onRetry={loadTiers} />
                     : <p className="co-note">{t('checkout.priceMissing')}</p>}
                   <button type="button" className="b-btn gold co-pay" onClick={handleCheckout} disabled={paying || !selectedStudentId || !teamPrice}>
                     {paying ? t('checkout.redirecting') : t('checkout.subscribe', { price: priceLabel })}

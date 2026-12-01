@@ -65,3 +65,21 @@ export async function isSignedInNow(): Promise<boolean> {
     return false
   }
 }
+
+/** Only whether someone is signed in (this browser's own session, no
+ *  network): null until known. For links that differ, like the Swim Team's. */
+export function useSignedIn(): boolean | null {
+  const [v, setV] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    createClient().auth.getSession().then(({ data }) => { if (live) setV(!!data.session) }).catch(() => { if (live) setV(false) })
+    return () => { live = false }
+  }, [])
+  return v
+}
+
+/* Where "join the Swim Team" goes (20-role test, 2026-12-01): a signed-in
+   family's /plans is the top-up screen (owner, 2026-11-04) and has no Swim
+   Team part, so it goes straight to the team's checkout, which shows the
+   monthly fee. Visitors keep /plans#team. */
+export const TEAM_CHECKOUT = '/checkout?plan=team'

@@ -2974,5 +2974,16 @@
   "smap.short.fr": "自由式",
   "smap.short.bk": "仰式",
   "smap.short.br": "蛙式",
-  "smap.short.fl": "蝶式"
+  "smap.short.fl": "蝶式",
+  "appReturn.paid.title": "付款完成",
+  "appReturn.paid.body": "請回到 Manta Shark App 查看。",
+  "appReturn.cancel.title": "沒有付款",
+  "appReturn.cancel.body": "您離開了付款頁。請回到 App，之後再付款或重新選擇。",
+  "appReturn.portal.title": "完成了",
+  "appReturn.portal.body": "請回到 Manta Shark App。",
+  "appReturn.hint": "沒反應？按上方的「完成」，或直接切回 App。",
+  "points.buy.short": "這次預約還差 {n} 點。",
+  "dash.cancelUnsure": "不確定有沒有取消成功。請看課表上這堂課還在不在，還在的話再試一次。",
+  "dash.cancelling": "正在取消這堂課…",
+  "wait.already_team": "這位學員已經在泳隊裡了。"
 }

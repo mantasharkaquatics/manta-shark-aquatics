@@ -19,7 +19,7 @@ import Sheet from '@/components/ui/Sheet'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { clearAccountData } from '@/lib/local-account-data'
 import { formatPhone, medicalToStore, type MedicalAnswer } from '@/lib/safety-info'
-import { myParentId, myFamilyRole } from '@/lib/my-parent'
+import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
 import { fmtDate } from '@/lib/fmt-date'
 
 interface Parent {
@@ -47,6 +47,7 @@ export default function AccountPage() {
   const [parent, setParent] = useState<Parent | null>(null)
   const [students, setStudents] = useState<Student[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadErr, setLoadErr] = useState(false)
   const [newsletterSaving, setNewsletterSaving] = useState(false)
   const [newsletterError, setNewsletterError] = useState<string | null>(null)
   const [showAddForm, setShowAddForm] = useState(false)
@@ -91,29 +92,38 @@ export default function AccountPage() {
   }, [])
 
   async function fetchAll() {
-    const { data: { user } } = await supabase.auth.getUser()
+    // No connection is not "signed out" (20-role test, 2026-12-01).
+    const failed = () => { setLoadErr(true); setLoading(false) }
+    const who = await signedInUser(supabase)
+    if (who.failed) { failed(); return }
+    const user = who.user
     // Both of these were a bare `return`, which left a coach, an admin, an
     // orphan account or an expired session on "Loading…" for ever (found
     // 2026-10-05). Send them where dashboard/page.tsx sends them.
     if (!user) { router.replace('/login'); return }
-    const [familyId, role] = await Promise.all([myParentId(supabase, user.id), myFamilyRole(supabase)])
+    const [fam, role] = await Promise.all([findFamily(supabase, user.id), myFamilyRole(supabase)])
+    if (fam.failed) { failed(); return }
+    const familyId = fam.id
     setViewOnly(role === 'viewer')
     if (role !== 'viewer') loadSafety()
-    const { data: parentData } = familyId
+    const { data: parentData, error: pErr } = familyId
       ? await supabase.from('parents').select('id, auth_user_id, first_name, last_name, email, phone, registered_at, newsletter_subscribed, preferred_language').eq('id', familyId).single()
-      : { data: null }
+      : { data: null, error: null }
+    if (pErr) { failed(); return }
     if (!parentData) {
-      const { data: admin } = await supabase
+      const { data: admin, error: aErr } = await supabase
         .from('admins').select('id').eq('auth_user_id', user.id).maybeSingle()
       if (admin) { router.replace('/admin'); return }
-      const { data: coach } = await supabase
+      const { data: coach, error: cErr } = await supabase
         .from('coaches').select('id, is_active').eq('auth_user_id', user.id).maybeSingle()
       // An inactive coach goes to the PIN page (which signs them out), not
       // to /coach, which sends them back here.
       if (coach) { router.replace(coach.is_active ? '/coach' : '/coach-login?inactive=1'); return }
+      if (aErr || cErr) { failed(); return }
       router.replace('/login')
       return
     }
+    setLoadErr(false)
     setParent(parentData)
     setIsGuardian(!!parentData.auth_user_id && parentData.auth_user_id !== user.id)
     // is_account_holder exists once docs/migration-account-holder-swimmer.sql
@@ -208,6 +218,12 @@ export default function AccountPage() {
     <div className="ac-root ac-loading">
       <style>{ACCT_CSS}</style>
       {t('account.loading')}
+    </div>
+  )
+
+  if (loadErr && !parent) return (
+    <div className="ac-root"><style>{ACCT_CSS}</style>
+      <LoadFailed onRetry={() => { setLoadErr(false); setLoading(true); fetchAll() }} />
     </div>
   )
 

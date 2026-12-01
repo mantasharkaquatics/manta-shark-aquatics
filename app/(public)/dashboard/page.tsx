@@ -42,8 +42,9 @@ import { openChat, ACCOUNT_CHANGED_EVENT, chatIsOpen, onChatStateChange } from '
 import { useDialogFocus } from '@/lib/use-dialog-focus'
 import QRModal, { warmQr } from './CheckinQr'
 import { DEFAULT_LOCATION_ID, lessonPoolShown, locationMapUrl, poolHasDetails, type Location } from '@/lib/locations'
-import { myParentId, myFamilyRole } from '@/lib/my-parent'
-import { appLook } from '@/lib/native-app'
+import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
+import { openPayment, PAY_RETURN_EVENT } from '@/lib/pay-redirect'
+import { appLook, canAskLocation } from '@/lib/native-app'
 import { SuggestionSheet, PointsCard, ReferralCard, type WalletSummary } from './FamilySheets'
 import AddToCalendar from '@/components/AddToCalendar'
 import { lookOf, type SwimmerLook } from '@/lib/swimmer-look'
@@ -314,6 +315,7 @@ html.msa-app[data-text-size] [data-view="home"] .msa-hello h1 { font-size: 17px 
 .msa-mcard-tiles .msa-new-dot { position: absolute; top: 4px; right: 4px; margin: 0 }
 .msa-mcard-tiles button:focus-visible { outline: 2px solid #f7b733; outline-offset: 2px }
 @media (hover: hover) { .msa-mcard-tiles button:hover { background: rgba(255,255,255,0.2) } }
+.msa-busy-line { position: fixed; z-index: 70; left: 50%; transform: translateX(-50%); top: calc(var(--nav-space, 0px) + 10px); background: #12254a; color: #fff; font-size: 14px; font-weight: 700; padding: 9px 18px; border-radius: 999px; box-shadow: 0 6px 18px rgba(18,37,74,.25); white-space: nowrap }
 /* The family's next lesson, one line under the cards; amber with 報到 on the day. */
 .msa-nextline { margin-top: 10px; background: #fff; border: 1px solid #d3deec; border-radius: 16px }
 .msa-nextline.hot { background: #fff8ec; border: 2px solid #f09800 }
@@ -1346,7 +1348,7 @@ function TeamCard({ memberships, viewer = false }: { viewer?: boolean; membershi
     try {
       const r = await fetch('/api/team/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ membership_id: id }) })
       const j = await r.json()
-      if (r.ok && j.url) { window.location.href = j.url; return }
+      if (r.ok && j.url) { await openPayment(j.url); return }
       const k = errorKey(j.error)
       setNotice(k ? t(k) : (j.error || t('team.portalError')))
     } finally { setPortalLoading(null) }
@@ -1662,6 +1664,9 @@ export default function DashboardPage() {
   const [hereMsg, setHereMsg] = useState<{ id: string; text: string } | null>(null)
   useEffect(() => {
     let alive = true
+    // An app build without the location permission cannot do 我到了 (iOS
+    // refuses without asking): it keeps the QR (owner, 2026-12-01, 決定 5).
+    if (!canAskLocation()) return
     // A school with no check-in venue set up answers enabled: false, and that
     // does not change while the page is open: asking every minute anyway was
     // a request a minute for nothing (found 2026-10-08).
@@ -2260,6 +2265,8 @@ export default function DashboardPage() {
   // (14-role test 2, J33).
   const [trialUnpaid, setTrialUnpaid] = useState<Booking | null>(null)
   const [bookingsErr, setBookingsErr] = useState(false)
+  // The family itself could not be read (no connection): see fetchAll.
+  const [familyErr, setFamilyErr] = useState(false)
   const [trialPayErr, setTrialPayErr] = useState('')
   useEffect(() => {
     const how = trialReturn.current
@@ -2280,12 +2287,20 @@ export default function DashboardPage() {
     }) : t('dash.trial.paidPlain'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, upcomingBookings])
+  // Back from a payment page opened over the page (the app's browser sheet):
+  // the held assessment, the points and the Swim Team read again.
+  useEffect(() => {
+    const on = () => { fetchAll({ progress: false }) }
+    window.addEventListener(PAY_RETURN_EVENT, on)
+    return () => window.removeEventListener(PAY_RETURN_EVENT, on)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   /** Opens Stripe for an assessment held for payment; the error to show if it cannot. */
   async function payPending(id: string): Promise<string> {
     try {
       const res = await fetch('/api/bookings/pending-payment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'link', booking_id: id }) })
       const j = await res.json().catch(() => ({}))
-      if (res.ok && j.url) { window.location.assign(j.url); return '' }
+      if (res.ok && j.url) { await openPayment(j.url); return '' }
       return errText(j.error, 'dash.pend.linkFailed')
     } catch { return t('dash.pend.network') }
   }
@@ -2454,29 +2469,39 @@ export default function DashboardPage() {
     // again on every load, on top of the bar and the chat asking (found
     // 2026-10-08). The proxy has already checked the sign-in for /dashboard,
     // and the database limits every read below to this family either way.
-    const { data: { session } } = await supabase.auth.getSession()
-    const user = session?.user
+    const who = await signedInUser(supabase)
+    const user = who.user
+    // A read that did not arrive is not "signed out" (20-role test,
+    // 2026-12-01: a weak signal sent a signed-in family to the login page).
+    // What the page already shows stays; with nothing yet it says so.
+    const unreachable = () => { setFamilyErr(true); setLoading(false) }
+    if (who.failed) { unreachable(); return }
     // Both of these used to be a bare `return`, which left loading at true and
     // the page on its spinner for ever. A coach or an admin who follows a link
     // here -- or anyone whose session has expired -- just watched it turn.
     if (!user) { router.replace('/login'); return }
 
-    const [familyId, role] = await Promise.all([myParentId(supabase, user.id), myFamilyRole(supabase)])
-    const { data: parentData } = familyId
+    const [fam, role] = await Promise.all([findFamily(supabase, user.id), myFamilyRole(supabase)])
+    if (fam.failed) { unreachable(); return }
+    const familyId = fam.id
+    const { data: parentData, error: parentErr } = familyId
       ? await supabase.from('parents').select(PARENT_COLS).eq('id', familyId).single()
-      : { data: null }
+      : { data: null, error: null }
+    if (parentErr) { unreachable(); return }
     if (!parentData) {
-      const { data: admin } = await supabase
+      const { data: admin, error: aErr } = await supabase
         .from('admins').select('id').eq('auth_user_id', user.id).maybeSingle()
       if (admin) { router.replace('/admin'); return }
-      const { data: coach } = await supabase
+      const { data: coach, error: cErr } = await supabase
         .from('coaches').select('id, is_active').eq('auth_user_id', user.id).maybeSingle()
       // An inactive coach goes to the PIN page (which signs them out), not
       // to /coach, which sends them back here.
       if (coach) { router.replace(coach.is_active ? '/coach' : '/coach-login?inactive=1'); return }
+      if (aErr || cErr) { unreachable(); return }
       router.replace('/login')
       return
     }
+    setFamilyErr(false)
     // A second guardian (owner, 2026-10-22) is greeted by their own name,
     // kept on their login; everything else on the page is the family's.
     const familyFirst = String(parentData.first_name || '')
@@ -3094,10 +3119,14 @@ export default function DashboardPage() {
         // What the dialog promised. If the lesson has crossed the 24-hour line
         // since it opened, the server refuses rather than doing something else
         // (found 2026-10-07), and the dialog comes back with the new outcome.
-        body: JSON.stringify({ booking_id: bookingId, ...(shown?.kind && EXPECT_OF[shown.kind] ? { expected_outcome: EXPECT_OF[shown.kind] } : {}) })
+        body: JSON.stringify({ booking_id: bookingId, ...(shown?.kind && EXPECT_OF[shown.kind] ? { expected_outcome: EXPECT_OF[shown.kind] } : {}) }),
+        signal: AbortSignal.timeout(25000),
       })
       const j = await res.json().catch(() => ({}))
-      if (res.status === 409 && j.error === 'OUTCOME_CHANGED' && shown?.src && KIND_OF[j.outcome_now]) {
+      // A server failure cannot say whether it was cancelled: look first
+      // (20-role test, 2026-12-01); the list below is read again either way.
+      if (res.status >= 500) setNotice(t('dash.cancelUnsure'))
+      else if (res.status === 409 && j.error === 'OUTCOME_CHANGED' && shown?.src && KIND_OF[j.outcome_now]) {
         const kind = KIND_OF[j.outcome_now]
         openCancel(shown.src, kind === 'grace' || kind === 'makeupLose', kind, shown.points ?? 0, true)
       } else if (!res.ok) {
@@ -3114,7 +3143,7 @@ export default function DashboardPage() {
         const back = Number(j.refunded ?? j.points_refunded ?? shown?.points ?? 0)
         setDoneMsg(back > 0 ? t('dash.cancelDone.points', { n: back.toLocaleString() }) : t('dash.cancelDone.plain'))
       }
-    } catch { setNotice(t('dash.pend.network')) }
+    } catch { setNotice(t('dash.cancelUnsure')) }
     await fetchAll({ progress: false })
     await Promise.all([loadVouchers(), loadFixedClasses(), walletReq.current])
     setCancellingId(null)
@@ -3149,6 +3178,14 @@ export default function DashboardPage() {
           style={{ display: 'block', margin: '0 auto 16px', borderRadius: '50%', objectFit: 'cover', animation: 'msaPulse 1.6s ease-in-out infinite' }} />
         <div style={{ fontSize: '14px', color: '#56647d' }}>{t('common.loading')}</div>
       </div>
+    </div>
+  )
+
+  // Nothing could be read at all (no connection) and nothing is on screen
+  // yet: say so, never the login page (20-role test, 2026-12-01).
+  if (familyErr && !parent) return (
+    <div className="msa-fill" style={{ minHeight: '70dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 16px' }}>
+      <LoadFailed onRetry={() => { setFamilyErr(false); setLoading(true); fetchAll() }} />
     </div>
   )
 
@@ -3600,8 +3637,8 @@ export default function DashboardPage() {
                   try {
                     const res = await fetch('/api/bookings/pending-payment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'link', booking_id: booking.id }) })
                     const j = await res.json().catch(() => ({}))
-                    if (res.ok && j.url) { window.location.href = j.url; return }
-                    setPendingPayMsg(errText(j.error, 'dash.pend.linkFailed'))
+                    if (res.ok && j.url) { if (await openPayment(j.url) === 'page') return }
+                    else setPendingPayMsg(errText(j.error, 'dash.pend.linkFailed'))
                   } catch { setPendingPayMsg(t('dash.pend.network')) }
                   setPendingPayBusy(null)
                 }}
@@ -3787,6 +3824,10 @@ export default function DashboardPage() {
   return (
     <PoolsCtx.Provider value={pools}>
     <div className={'msa-root msa-fill' + (viewer ? ' msa-viewer' : '')} data-view={view} style={{ fontFamily: FONT_BODY, background: 'linear-gradient(180deg, #f4f7fb 0, #e9eff7 640px)', marginTop: 'calc(-1 * var(--nav-space, 0px))', paddingTop: 'var(--nav-space, 0px)', minHeight: '100vh' }}>
+      {/* A cancel in progress (20-role test, 2026-12-01): in the app the
+          lesson's own buttons are hidden and its sheet has closed, so nothing
+          showed for the seconds it took. */}
+      {cancellingId && <div className="msa-busy-line" role="status">{t('dash.cancelling')}</div>}
       {/* QR Modal */}
       {qrStudent && (() => {
         // Today's lesson for this swimmer, and the others who need their own code.

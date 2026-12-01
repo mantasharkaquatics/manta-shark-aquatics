@@ -11,6 +11,7 @@ import { formatTime12h } from '@/lib/date'
 import { tierBandLabel } from '@/lib/team-tiers'
 import { createClient } from '@/lib/supabase/client'
 import { openChat } from '@/lib/chat-open'
+import { TEAM_CHECKOUT } from '@/lib/use-family-status'
 
 /* The next seven days of one kind of lesson, for the public programme pages
    (owner, 2026-09-28). It only SHOWS what is open -- the data comes from
@@ -142,7 +143,7 @@ export default function WeekPreview({ kind }: { kind: 'private' | 'group' | 'tea
   // The pool on screen, for the switch and for the links into booking.
   const here = pools.length > 1 ? (loc ?? (data && data !== 'error' ? data.location : null) ?? null) : null
   const target = kind === 'team'
-    ? localePath('/plans', locale) + '#team'
+    ? (signedIn ? TEAM_CHECKOUT : localePath('/plans', locale) + '#team')
     : signedIn ? '/booking' + (here ? '?location=' + encodeURIComponent(here) : '') : localePath('/assessment', locale)
   /* A signed-in family's tap on a time opens the booking page on that day
      with that time chosen (owner, 2026-10-08; it used to be the same bare

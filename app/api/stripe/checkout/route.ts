@@ -8,6 +8,7 @@ import { teamSeatsHeld } from '@/lib/waitlist'
 import { FIRST_TOPUP_BANK_CAP_DOLLARS, MIN_TOPUP_DOLLARS, MAX_TOPUP_DOLLARS, TOPUP_PRESETS } from '@/lib/points'
 import { familyOf } from '@/lib/api-auth'
 import { familyCustomer, checkoutCustomer } from '@/lib/stripe-customer'
+import { appReturnUrl, fromApp } from '@/lib/app-return'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-05-27.dahlia' as any })
 
@@ -146,8 +147,9 @@ export async function POST(req: NextRequest) {
         }],
         metadata: subMeta,
         subscription_data: { metadata: subMeta, ...(trialEnd ? { trial_end: trialEnd } : {}) },
-        success_url: `${process.env.NEXT_PUBLIC_APP_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}&team=1`,
-        cancel_url: `${process.env.NEXT_PUBLIC_APP_URL}/plans`,
+        // From the app: /api/app-return opens the app again (lib/app-return.ts).
+        success_url: fromApp(req) ? appReturnUrl(req, 'team', 'paid') : `${process.env.NEXT_PUBLIC_APP_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}&team=1`,
+        cancel_url: fromApp(req) ? appReturnUrl(req, 'team', 'cancel') : `${process.env.NEXT_PUBLIC_APP_URL}/plans`,
       })
       return NextResponse.json({ url: session.url })
     }
@@ -270,11 +272,15 @@ export async function POST(req: NextRequest) {
     // The family's Stripe customer, so a card they chose to remember is
     // offered and a new one can be saved (lib/stripe-customer.ts).
     const customerId = await familyCustomer(stripe, famSvc, parent)
-    const session = await createPointsCheckout(parent, dollars, bankDebitOk, customerId)
+    // From the app: /api/app-return opens the app again (lib/app-return.ts).
+    const back = fromApp(req)
+      ? { success: appReturnUrl(req, 'points', 'paid'), cancel: appReturnUrl(req, 'points', 'cancel') }
+      : { success: `${process.env.NEXT_PUBLIC_APP_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`, cancel: `${process.env.NEXT_PUBLIC_APP_URL}/plans` }
+    const session = await createPointsCheckout(parent, dollars, bankDebitOk, customerId, back)
     if (bankDebitOk && capApplies && !(await keepOnlyNewestBankDebit(parent.id, session))) {
       // A newer bank-debit checkout for this family appeared while ours was
       // being made. Ours has been closed; the parent gets a card checkout.
-      const cardOnly = await createPointsCheckout(parent, dollars, false, customerId)
+      const cardOnly = await createPointsCheckout(parent, dollars, false, customerId, back)
       return NextResponse.json({ url: cardOnly.url })
     }
 
@@ -291,6 +297,7 @@ function createPointsCheckout(
   dollars: number,
   bankDebitOk: boolean,
   customerId: string | null,
+  back: { success: string; cancel: string },
 ): Promise<Stripe.Checkout.Session> {
   return stripe.checkout.sessions.create({
     locale: 'en',
@@ -317,8 +324,8 @@ function createPointsCheckout(
     // so one the parent walked away from should not hold it for Stripe's
     // default 24 hours. An hour is plenty to finish paying.
     ...(bankDebitOk ? { expires_at: Math.floor(Date.now() / 1000) + 60 * 60 } : {}),
-    success_url: `${process.env.NEXT_PUBLIC_APP_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${process.env.NEXT_PUBLIC_APP_URL}/plans`,
+    success_url: back.success,
+    cancel_url: back.cancel,
   })
 }
 

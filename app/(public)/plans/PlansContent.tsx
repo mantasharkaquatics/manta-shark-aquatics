@@ -23,6 +23,7 @@ import { myFamilyRole } from '@/lib/my-parent'
 import { useFamilyRole } from '@/lib/use-viewer'
 import ZellePay from '@/components/ZellePay'
 import { appLook } from '@/lib/native-app'
+import { openPayment, usePayReturn } from '@/lib/pay-redirect'
 
 const noSubscribe = () => () => {}
 
@@ -50,6 +51,7 @@ const css = `
   .p-app-have { font-size: 15px; font-weight: 800; color: ${BRAND.navy}; margin: 0; min-width: 0; }
   .p-app .p-card { padding: 16px; border-radius: 16px; }
   .p-app .p-seg { display: grid; width: 100%; margin-bottom: 12px; }
+  .p-seg button:disabled, .p-count:disabled { opacity: .6; cursor: default; }
   .p-app .p-seg button { padding: 8px 4px; line-height: 1.3; }
   .p-app .p-seg button small { display: block; font-size: 12px; font-weight: 700; opacity: .75; }
   .p-app .p-counts { margin-bottom: 8px; gap: 10px; }
@@ -248,6 +250,16 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedI
      Opens on 1-on-1, 10 lessons (owner, 2026-09-28). */
   const [course, setCourse] = useState<TopUpCourse>('1on1')
   const [lessons, setLessons] = useState<number>(TOPUP_LESSON_COUNTS[0])
+  // From the booking page's "not enough points": that class, and how many
+  // points the booking still needs (20-role test, 2026-12-01).
+  const [short, setShort] = useState(0)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    const c = q.get('course')
+    if ((TOPUP_COURSES as readonly string[]).includes(c || '')) setCourse(c as TopUpCourse)
+    const n = Math.floor(Number(q.get('short')))
+    if (n > 0 && n < 100000) setShort(n)
+  }, [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [needsAssessment, setNeedsAssessment] = useState(false)
@@ -256,6 +268,8 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedI
   // A click that landed before useFamilyStatus answered, and found nobody
   // signed in: show the same signed-out block as signedIn === false.
   const [guestClicked, setGuestClicked] = useState(false)
+  // Back from the payment page or a bank app: the button works again.
+  usePayReturn(() => setBusy(false))
   const signedOut = signedIn === false || guestClicked
   // A signed-in family in arrears sees what it owes and can pay exactly that
   // (owner, 2026-10-08). Asked only once we know someone is signed in (found
@@ -288,7 +302,13 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedI
     setError(null)
     setNeedsAssessment(false)
     setAssessmentPending(false)
-    const { data: { user } } = await supabase.auth.getUser()
+    // The page already knows someone is signed in: a dropped connection here
+    // is not "signed out" (20-role test: the family saw the new-family
+    // block and lost the button).
+    const { data: { user }, error: authErr } = signedIn === true
+      ? { data: { user: true }, error: null }
+      : await supabase.auth.getUser()
+    if (authErr) { setError(t('points.buy.err.generic')); setBusy(false); return }
     if (!user) {
       // Not to the login page (found 2026-10-08): a new family has no account,
       // and after signing up they still could not buy -- the checkout answers
@@ -311,7 +331,11 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedI
         signal: AbortSignal.timeout(20000),
       })
       const data = await res.json()
-      if (data.url) { window.location.href = data.url; return }
+      if (data.url) {
+        // In the app it opens over this page: the button comes back at once.
+        if (await openPayment(data.url) === 'sheet') setBusy(false)
+        return
+      }
       if (data.error === 'NEEDS_ASSESSMENT') setNeedsAssessment(true)
       else if (data.error === 'ASSESSMENT_PENDING') setAssessmentPending(true)
       else if (data.error === 'INVALID_AMOUNT') setError(t('points.buy.err.amount', { min: money(MIN_TOPUP_DOLLARS), max: money(MAX_TOPUP_DOLLARS) }))
@@ -367,7 +391,7 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedI
       {!app && <p className="p-label" id="plans-pick-course">{t('points.buy.pickCourse')}</p>}
       <div className="p-seg" role="group" {...(app ? { 'aria-label': t('points.buy.pickCourse') } : { 'aria-labelledby': 'plans-pick-course' })}>
         {TOPUP_COURSES.map(c => (
-          <button key={c} type="button" aria-pressed={course === c} onClick={() => setCourse(c)}>
+          <button key={c} type="button" aria-pressed={course === c} disabled={busy} onClick={() => setCourse(c)}>
             {t('home.program.' + ({ '1on1': 'private', '1on2': 'semi', '1on4': 'group' } as const)[c] + '.name')}
             {/* In the app the price list lives here, one price per class. */}
             {app && <small>{t('points.unit', { n: BASE_POINTS[c] })}</small>}
@@ -382,7 +406,7 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedI
         {TOPUP_LESSON_COUNTS.map(n => {
           const price = topUpAmount(course, n)
           return (
-            <button key={n} type="button" className="p-count" aria-pressed={lessons === n} onClick={() => setLessons(n)}>
+            <button key={n} type="button" className="p-count" aria-pressed={lessons === n} disabled={busy} onClick={() => setLessons(n)}>
               <b>{t('points.buy.presetCount', { n })}</b>
               <span>{money(price)} · <span style={{ display: 'inline', whiteSpace: 'nowrap', margin: 0, fontSize: 'inherit' }}>{t('points.unit', { n: num(price) })}</span></span>
             </button>
@@ -394,6 +418,7 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedI
           does not exist, so this has to say the points are shared. */}
       <p className="p-fine">{t('points.buy.countsNote')}</p>
 
+      {short > 0 && <p className="p-fine" role="status" style={{ color: '#a35a00', fontWeight: 700 }}>{t('points.buy.short', { n: num(short) })}</p>}
       <div className="p-total">
         <span>{t('points.buy.youGet')}</span>
         <strong>{valid ? t('points.buy.pointsFor', { n: num(chosen), price: money(chosen) }) : '—'}</strong>
@@ -524,6 +549,8 @@ export default function PlansContent() {
         setBalance({ bought: typeof j.balancePurchased === 'number' ? j.balancePurchased : j.balance - gift, gift })
       })
   }, [compact, signedIn, pays, balTry])
+  // Back from paying or from a bank app (Zelle): read the balance again.
+  usePayReturn(() => setBalTry(n => n + 1))
   if (compact) return (
     <BrandRoot>
       <style>{css}</style>

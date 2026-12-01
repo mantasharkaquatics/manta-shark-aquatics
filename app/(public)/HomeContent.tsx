@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useT, useLocale } from '@/lib/i18n/provider'
 import { localePath } from '@/lib/i18n/paths'
-import { useFamilyStatus, isSignedInNow } from '@/lib/use-family-status'
+import { useFamilyStatus, isSignedInNow, TEAM_CHECKOUT } from '@/lib/use-family-status'
 import { BRAND, HERO_GRADIENT, FONT_DISPLAY, FONT_BODY, wakeImage } from '@/lib/brand'
 import FitChips, { HAS_FIT } from '@/components/programs/FitChips'
 import { activeLocations, showLocations, type Location } from '@/lib/locations'
@@ -274,7 +274,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
                       the way there is a button on every card (owner, 2026-11-04,
                       問題 10 選項 A), straight to the price list. */}
                   <div className="pr">
-                    <Link href={localePath('/plans', locale) + (p.slug === 'team' ? '#team' : '#buy')}>{t('programs.card.seePrice')} →</Link>
+                    <Link href={p.slug === 'team' && signedIn ? TEAM_CHECKOUT : localePath('/plans', locale) + (p.slug === 'team' ? '#team' : '#buy')}>{t('programs.card.seePrice')} →</Link>
                   </div>
                 </div>
               ))}

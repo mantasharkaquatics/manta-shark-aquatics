@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { appReturnUrl, fromApp } from '@/lib/app-return'
 import Stripe from 'stripe'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
@@ -55,7 +56,8 @@ export async function POST(req: NextRequest) {
     // the parent chooses to cancel themselves - no direct deep-link into the cancel flow.
     const session = await stripe.billingPortal.sessions.create({
       customer: customerId,
-      return_url: `${req.nextUrl.origin}/dashboard`,
+      // From the app: a page that opens the app again (lib/app-return.ts).
+      return_url: fromApp(req) ? appReturnUrl(req, 'portal', 'cancel') : `${req.nextUrl.origin}/dashboard`,
     })
     return NextResponse.json({ url: session.url })
   } catch (e: any) {

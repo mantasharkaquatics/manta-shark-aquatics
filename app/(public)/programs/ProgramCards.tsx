@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useT, useLocale } from '@/lib/i18n/provider'
 import { localePath } from '@/lib/i18n/paths'
 import { BRAND } from '@/lib/brand'
+import { TEAM_CHECKOUT, useSignedIn } from '@/lib/use-family-status'
 
 /* The four programmes as link cards, in the order of the Programs menu. The
    overview page shows all four; each programme page shows the other three. */
@@ -41,6 +42,7 @@ const css = `
 `
 
 export default function ProgramCards({ except }: { except?: ProgramKey }) {
+  const signedIn = useSignedIn()
   const t = useT()
   const locale = useLocale()
   const list = PROGRAMS.filter(p => p.key !== except)
@@ -55,7 +57,7 @@ export default function ProgramCards({ except }: { except?: ProgramKey }) {
             <p>{t(`programs.${p.key}.sub`)}</p>
             <div className="pc-foot">
               <span className="go" aria-hidden="true">{t(p.key === 'adaptive' ? 'programs.card.more' : 'programs.card.cta')} →</span>
-              <Link className="pc-price" href={localePath('/plans', locale) + (p.key === 'team' ? '#team' : '#buy')}>{t('programs.card.seePrice')} →</Link>
+              <Link className="pc-price" href={p.key === 'team' && signedIn ? TEAM_CHECKOUT : localePath('/plans', locale) + (p.key === 'team' ? '#team' : '#buy')}>{t('programs.card.seePrice')} →</Link>
             </div>
           </div>
         ))}

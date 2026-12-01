@@ -5,10 +5,39 @@
    not exist, and the old lookup by parents.auth_user_id answers instead. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function myParentId(supabase: any, userId: string): Promise<string | null> {
+  return (await findFamily(supabase, userId)).id
+}
+
+/* The same, saying whether the answer could be read at all (20-role test,
+   2026-12-01: on a weak signal "no answer" was taken for "no family" and the
+   family was sent to the login page while still signed in). failed: neither
+   the function nor the table answered -- the page says so and offers to try
+   again, never the login page. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function findFamily(supabase: any, userId: string): Promise<{ id: string | null; failed: boolean }> {
   const { data, error } = await supabase.rpc('my_parent_id')
-  if (!error) return (data as string | null) || null
-  const { data: p } = await supabase.from('parents').select('id').eq('auth_user_id', userId).maybeSingle()
-  return p?.id || null
+  if (!error) return { id: (data as string | null) || null, failed: false }
+  const { data: p, error: e2 } = await supabase.from('parents').select('id').eq('auth_user_id', userId).maybeSingle()
+  return { id: p?.id || null, failed: !!e2 }
+}
+
+/* Who is signed in, from this browser's own session (no trip to the auth
+   server, which on a weak signal answers "nobody" -- auth-js returns
+   user: null with the network error and keeps the session). failed: the
+   session could not be refreshed for lack of a connection; not signed out. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function signedInUser(supabase: any): Promise<{ user: { id: string; user_metadata?: Record<string, unknown> } | null; failed: boolean }> {
+  try {
+    const { data, error } = await supabase.auth.getSession()
+    const user = data?.session?.user || null
+    if (user) return { user, failed: false }
+    // An answer from the auth server (a refresh token it refused) is signed
+    // out; anything else -- fetch failed, timed out -- is not known.
+    const status = Number((error as { status?: number } | null)?.status) || 0
+    return { user: null, failed: !!error && !(status >= 400 && status < 500) }
+  } catch {
+    return { user: null, failed: true }
+  }
 }
 
 /* How the signed-in person belongs to the family (owner, 2026-10-23):

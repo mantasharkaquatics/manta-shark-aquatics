@@ -7,6 +7,7 @@ import { BRAND } from '@/lib/brand'
 import BrandRoot from '@/components/brand/BrandRoot'
 import WeekPreview from '@/components/programs/WeekPreview'
 import ProgramCards from './ProgramCards'
+import { TEAM_CHECKOUT, useSignedIn } from '@/lib/use-family-status'
 import FitChips from '@/components/programs/FitChips'
 
 /* One page per programme (owner, 2026-09-28): what the lesson is, what it
@@ -38,6 +39,7 @@ const css = `
 `
 
 export default function ProgramDetail({ kind }: { kind: DetailKind }) {
+  const signedIn = useSignedIn()
   const t = useT()
   const locale = useLocale()
   const P = `programs.${kind}`
@@ -75,7 +77,7 @@ export default function ProgramDetail({ kind }: { kind: DetailKind }) {
           </div>
           <div className="b-ctas">
             {kind === 'team'
-              ? <Link className="b-btn gold" href={localePath('/plans', locale) + '#team'}>{t('programs.team.join')} →</Link>
+              ? <Link className="b-btn gold" href={signedIn ? TEAM_CHECKOUT : localePath('/plans', locale) + '#team'}>{t('programs.team.join')} →</Link>
               : <Link className="b-btn gold" href={localePath('/assessment', locale)}>{t('assess.hero.cta')} →</Link>}
             <a className="b-btn ghost" href="#times">{t('programs.week.jump')}</a>
           </div>

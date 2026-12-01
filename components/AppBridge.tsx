@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { handleAppBack } from '@/lib/app-back'
 import { createClient } from '@/lib/supabase/client'
 import { useLocale } from '@/lib/i18n/provider'
+import { browserPlugin, PAY_RETURN_EVENT } from '@/lib/pay-redirect'
 import { APP_CLASS, TEXT_SIZE_FN, applyPhoneTextSize, appPlatform, appPlugin, pushPlugin, rememberToken, rememberedToken, type NativeListenable } from '@/lib/native-app'
 import { clearAccountData } from '@/lib/local-account-data'
 
@@ -57,6 +58,36 @@ export default function AppBridge() {
     } catch { /* no listener: the build's own back stays */ }
     return () => {
       Promise.resolve(handle).then(h => { try { (h as { remove?: () => unknown } | null)?.remove?.() } catch { /* gone */ } }).catch(() => {})
+    }
+  }, [router])
+
+  // Back from paying (lib/pay-redirect.ts, lib/app-return.ts): the browser
+  // sheet closed by hand, or /api/app-return opened mantashark://open?next=…
+  // -- then the sheet is closed here and the page to show is opened. Builds
+  // that paid in Safari come back the same way, minus the sheet.
+  useEffect(() => {
+    const app = appPlugin()
+    if (!app) return
+    const handles: unknown[] = []
+    const back = () => window.dispatchEvent(new Event(PAY_RETURN_EVENT))
+    const on = (p: NativeListenable | null, ev: string, fn: (e: unknown) => void) => {
+      if (!p) return
+      try { handles.push(p.addListener(ev, fn)) } catch { /* older build */ }
+    }
+    on(app, 'appUrlOpen', e => {
+      const url = (e as { url?: string } | null)?.url || ''
+      if (!url.startsWith('mantashark://')) return
+      const b = browserPlugin()
+      if (b) b.close().catch(() => {})
+      let next: string | null = null
+      try { next = new URL(url.replace('mantashark://', 'https://x/')).searchParams.get('next') } catch { /* bad link */ }
+      // Our own pages only.
+      if (next && next.startsWith('/') && !next.startsWith('//')) router.push(next)
+      back()
+    })
+    on(browserPlugin() as NativeListenable | null, 'browserFinished', back)
+    return () => {
+      handles.forEach(h => Promise.resolve(h).then(x => { try { (x as { remove?: () => unknown } | null)?.remove?.() } catch { /* gone */ } }).catch(() => {}))
     }
   }, [router])
 

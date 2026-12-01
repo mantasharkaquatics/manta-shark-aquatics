@@ -12,10 +12,12 @@ import { renewalHoldsInWay, renewalHoldRefusal } from '@/lib/bookings/desk-check
 import { sessionsHeldByInvites } from '@/lib/bookings/invite-holds'
 import { sessionLocationLine } from '@/lib/locations'
 import { isSessionFull, sessionFullBody } from '@/lib/bookings/session-full'
+import { appReturnUrl, fromApp } from '@/lib/app-return'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-05-27.dahlia' as any })
 
 export async function POST(req: NextRequest) {
+  const inApp = fromApp(req)
   try {
     const { studentId, coachId, date, time, sendPaymentEmail, override_holds } = await req.json()
 
@@ -269,10 +271,14 @@ export async function POST(req: NextRequest) {
         // from the email, often on a phone that is not signed in, which then
         // showed only the login page (found 2026-10-08). Leaving the payment
         // page goes to the dashboard, where the hold can be paid or cancelled.
+        // From the app, both go to /api/app-return, which opens the app again
+        // (lib/app-return.ts; the payment page is not signed in).
         success_url: isParentFlow && sendPaymentEmail !== true
-          ? `${process.env.NEXT_PUBLIC_APP_URL}/dashboard?trial=success`
+          ? (inApp ? appReturnUrl(req, 'trial', 'paid') : `${process.env.NEXT_PUBLIC_APP_URL}/dashboard?trial=success`)
           : `${process.env.NEXT_PUBLIC_APP_URL}/checkout/success?assessment=1&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard?trial=cancelled`,
+        cancel_url: inApp && isParentFlow && sendPaymentEmail !== true
+          ? appReturnUrl(req, 'trial', 'cancel')
+          : `${process.env.NEXT_PUBLIC_APP_URL}/dashboard?trial=cancelled`,
       })
     } catch (stripeErr) {
       await releaseTrialHold(svc, booking.id, sessId, 'checkout_failed').catch(e =>

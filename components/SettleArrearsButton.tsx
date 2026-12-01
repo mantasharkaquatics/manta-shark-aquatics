@@ -3,6 +3,7 @@
 import { useState, type CSSProperties } from 'react'
 import { useT } from '@/lib/i18n/provider'
 import { MIN_TOPUP_DOLLARS } from '@/lib/points'
+import { openPayment, usePayReturn } from '@/lib/pay-redirect'
 
 /* Pay off arrears by card (owner, 2026-10-08): exactly what is owed, or the
    minimum top-up when less is owed -- the rest stays as purchased points.
@@ -14,6 +15,8 @@ export default function SettleArrearsButton({ owed, style, className }: { owed: 
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const pay = Math.max(Math.ceil(owed), MIN_TOPUP_DOLLARS)
+  // Back from the payment page: the button works again.
+  usePayReturn(() => setBusy(false))
 
   async function settle() {
     setBusy(true); setErr('')
@@ -25,7 +28,7 @@ export default function SettleArrearsButton({ owed, style, className }: { owed: 
         signal: AbortSignal.timeout(20000),
       })
       const j = await res.json().catch(() => ({}))
-      if (j.url) { window.location.href = j.url; return }
+      if (j.url) { if (await openPayment(j.url) === 'sheet') setBusy(false); return }
       setErr(t('points.buy.err.generic'))
     } catch {
       setErr(t('points.buy.err.generic'))

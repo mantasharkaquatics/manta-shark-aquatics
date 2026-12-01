@@ -2974,5 +2974,16 @@
   "smap.short.fr": "Free",
   "smap.short.bk": "Back",
   "smap.short.br": "Breast",
-  "smap.short.fl": "Fly"
+  "smap.short.fl": "Fly",
+  "appReturn.paid.title": "Payment complete",
+  "appReturn.paid.body": "Go back to the Manta Shark app to see it there.",
+  "appReturn.cancel.title": "Nothing was paid",
+  "appReturn.cancel.body": "You left the payment page. Go back to the app to pay later or choose again.",
+  "appReturn.portal.title": "All done",
+  "appReturn.portal.body": "Go back to the Manta Shark app.",
+  "appReturn.hint": "Nothing happened? Tap Done at the top, or switch back to the app.",
+  "points.buy.short": "This booking still needs {n} more points.",
+  "dash.cancelUnsure": "Not sure whether it went through. Check your schedule: if the lesson is still there, try again.",
+  "dash.cancelling": "Cancelling the lesson…",
+  "wait.already_team": "This swimmer is already on the Swim Team."
 }

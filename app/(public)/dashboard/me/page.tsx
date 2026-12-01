@@ -11,7 +11,7 @@ import { ACCT_CSS } from '@/components/brand/AcctStyles'
 import { appLook } from '@/lib/native-app'
 import { REPORT_SHEET_CSS } from '../report-sheet-css'
 import { SuggestionSheet, PointsCard, ReferralCard, type WalletSummary } from '../FamilySheets'
-import { myParentId, myFamilyRole } from '@/lib/my-parent'
+import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
 import { BRAND } from '@/lib/brand'
 import { fmtDate } from '@/lib/fmt-date'
 import { getTodayLA, getNowMinutesLA, formatTime12h } from '@/lib/date'
@@ -21,6 +21,7 @@ import { useFamilyRole } from '@/lib/use-viewer'
 import Sheet from '@/components/ui/Sheet'
 import Icon from '@/components/ui/Icon'
 import LoadFailed from '@/components/LoadFailed'
+import { usePayReturn } from '@/lib/pay-redirect'
 import { lookOf } from '@/lib/swimmer-look'
 
 /* 我的, the app's last tab (owner, 2026-10-27): everything about the family
@@ -148,6 +149,9 @@ export default function MePage() {
   const supabase = useMemo(() => createClient(), [])
   const app = useSyncExternalStore(noSubscribe, appLook, () => false)
   const [me, setMe] = useState<{ name: string; email: string; family?: string } | null>(null)
+  // The family could not be read (no connection): said, with 再試一次.
+  const [meErr, setMeErr] = useState(false)
+  const [meTry, setMeTry] = useState(0)
   const [role, setRole] = useState<'main' | 'full' | 'viewer' | null>(null)
   const [wallet, setWallet] = useState<Wallet | null>(null)
   // The balance did not arrive: say so on the card, tap to try again (50-role
@@ -184,6 +188,8 @@ export default function MePage() {
   const panel = useTabPanel()
   const again = useRef<() => void>(() => {})
   useEffect(() => { again.current = () => { if (wallet || walletErr) reloadWallet(); if (plans || plansErr) loadPlans() } })
+  // Back from paying, or from a bank app after a Zelle: the card's points again.
+  usePayReturn(() => again.current())
   const wasActive = useRef(panel?.active ?? true)
   useEffect(() => {
     const now = panel?.active ?? true
@@ -194,9 +200,15 @@ export default function MePage() {
   useEffect(() => {
     let live = true
     ;(async () => {
-      const { data: { user } } = await supabase.auth.getUser()
+      // No connection is not "signed out" (20-role test, 2026-12-01).
+      const who = await signedInUser(supabase)
+      const user = who.user
+      if (who.failed) { if (live) setMeErr(true); return }
       if (!user) { router.replace('/login?next=/dashboard/me'); return }
-      const [pid, r] = await Promise.all([myParentId(supabase, user.id), myFamilyRole(supabase)])
+      const [fam, r] = await Promise.all([findFamily(supabase, user.id), myFamilyRole(supabase)])
+      if (fam.failed) { if (live) setMeErr(true); return }
+      if (live) setMeErr(false)
+      const pid = fam.id
       let name = ''
       let familyFirst = ''
       let ks: Kid[] = []
@@ -217,7 +229,7 @@ export default function MePage() {
       setRole(r)
       setKids(ks)
       if (ks.length) warmQr(ks.map(k => k.id))
-      setMe({ name, email: user.email || '', family: familyFirst })
+      setMe({ name, email: String((user as { email?: string }).email || ''), family: familyFirst })
       const get = (u: string) => fetch(u, { cache: 'no-store' }).then(x => (x.ok ? x.json() : null)).catch(() => null)
       const [w, f, v, tm] = await Promise.all([r === 'viewer' ? null : get('/api/parent/wallet'), get('/api/parent/fixed-classes'),
         get('/api/parent/vouchers'), get('/api/parent/team-memberships')])
@@ -229,7 +241,7 @@ export default function MePage() {
       setPlans({ fixed: f?.classes || [], vouchers: v?.vouchers || [], team: tm?.memberships || [], at: Date.now() })
     })().catch(() => {})
     return () => { live = false }
-  }, [supabase, router])
+  }, [supabase, router, meTry])
 
   // The role remembered for the tab answers at once; this page's own read
   // confirms it. The points and the top-up row wait until it is known to be
@@ -335,6 +347,12 @@ export default function MePage() {
 
   const owe = !!wallet && (wallet.arrears > 0 || wallet.balance < 0)
   const name = me ? (me.name || me.email) : t('common.loading')
+
+  if (meErr && !me) return (
+    <div className="ac-root" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60dvh', padding: '0 16px' }}>
+      <LoadFailed onRetry={() => { setMeErr(false); setMeTry(n => n + 1) }} />
+    </div>
+  )
 
   return (
     <div className="ac-root">

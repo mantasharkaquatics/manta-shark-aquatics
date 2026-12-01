@@ -1,7 +1,8 @@
 'use client'
 import { pageScrollTo, pageOffsetTop, pageScrollHeight } from '@/lib/tab-panel'
 
-import { openChat } from '@/lib/chat-open'
+import { openChat, ACCOUNT_CHANGED_EVENT } from '@/lib/chat-open'
+import { useTabPanel } from '@/lib/tab-panel'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { meetsLeadTime, isWithin24Hours, singleMaxDate, FIXED_CLASS_MIN_LESSONS, SINGLE_BOOKING_DAYS } from '@/lib/booking-time'
 import { BASE_POINTS, OFF_PEAK_DISCOUNT, OFF_PEAK_ENABLED, priceLesson, type PriceBreakdown, ASSESSMENT_POINTS, ASSESSMENT_CREDIT_LESSONS, ASSESSMENT_CREDIT_DAYS } from '@/lib/points'
@@ -30,9 +31,10 @@ import FamilyBooking, { peekFamilyResume } from './FamilyBooking'
 import { SectionTitle, DoneRow, SelectCard, StepBar, COURSE_COLORS, CourseIcon, AmPmColumns, hh12, TimeLabel, useRovingDays } from './parts'
 import Sheet from '@/components/ui/Sheet'
 import Icon from '@/components/ui/Icon'
-import { myParentId, myFamilyRole } from '@/lib/my-parent'
+import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
 import { MascotEmpty, MascotLoading, MascotTip } from '@/components/MascotHelper'
 import LoadFailed from '@/components/LoadFailed'
+import { openPayment, PAY_RETURN_EVENT } from '@/lib/pay-redirect'
 import { appLook } from '@/lib/native-app'
 import SwimmerFace from '@/components/swimmer/SwimmerFace'
 import { lookOf } from '@/lib/swimmer-look'
@@ -277,6 +279,24 @@ export default function BookingPage() {
       .then(d => { if (d) setMyVouchers(d.vouchers || []) }).catch(() => {})
   }
   useEffect(reloadWallet, [])
+  // In the app this tab stays loaded beside the others: back on screen (a
+  // lesson cancelled on 課表 meanwhile), or told the account changed (the
+  // chat cancelled one), it reads the points and vouchers again (20-role
+  // test: "not enough points" after a cancel).
+  const panel = useTabPanel()
+  const wasOn = useRef(panel?.active ?? true)
+  useEffect(() => {
+    const on = panel?.active ?? true
+    if (on && !wasOn.current) reloadWallet()
+    wasOn.current = on
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel?.active])
+  useEffect(() => {
+    const on = () => reloadWallet()
+    window.addEventListener(ACCOUNT_CHANGED_EVENT, on)
+    return () => window.removeEventListener(ACCOUNT_CHANGED_EVENT, on)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const savedResumeRef = useRef(false)
   // Coming back to this tab (from topping up in another one, say) re-reads the
   // balance: it was read once on load, so the page kept saying "not enough
@@ -285,20 +305,31 @@ export default function BookingPage() {
   useEffect(() => {
     // A snapshot saved by this page while it stayed open (the top-up went to
     // another tab) is not needed: everything is still on screen.
+    // Back from the assessment's payment page. In the app the page never
+    // left (the app's sheet, or Safari for older builds), so this runs on
+    // the sheet closing or the app coming back too, not only from the back
+    // cache (20-role test, 2026-12-01: stuck on 正在前往付款…): the held
+    // time shows with 付款／取消.
+    const backFromStripe = () => {
+      setSubmitting(false)
+      if (toStripeRef.current) { toStripeRef.current = false; setIsTrial(false); setStep(1); setTrialRefresh(n => n + 1) }
+    }
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return
       reloadWallet()
       if (savedResumeRef.current) { savedResumeRef.current = false; dropResume() }
+      if (toStripeRef.current) backFromStripe()
     }
     const onShow = (e: PageTransitionEvent) => {
       if (!e.persisted) return
       reloadWallet(); dropResume()
-      setSubmitting(false)
-      if (toStripeRef.current) { toStripeRef.current = false; setIsTrial(false); setStep(1); setTrialRefresh(n => n + 1) }
+      backFromStripe()
     }
+    const onPay = () => { reloadWallet(); if (toStripeRef.current) backFromStripe() }
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('pageshow', onShow)
-    return () => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('pageshow', onShow) }
+    window.addEventListener(PAY_RETURN_EVENT, onPay)
+    return () => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('pageshow', onShow); window.removeEventListener(PAY_RETURN_EVENT, onPay) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const [partnerStudents, setPartnerStudents] = useState<PartnerStudent[]>([])
@@ -696,12 +727,21 @@ export default function BookingPage() {
   const coachRestoredRef = useRef(false)
   const slotLinkRef = useRef<{ course: string; date: string; time: string; coursePicked: boolean; coach?: string } | null>(null)
 
+  const [initErr, setInitErr] = useState(false)
+  const [initTry, setInitTry] = useState(0)
   useEffect(() => {
     async function init() {
-      const { data: { user } } = await supabase.auth.getUser()
+      // A read that did not arrive is not "signed out" or "no children"
+      // (20-role test, 2026-12-01): say so, with 再試一次.
+      const failed = () => { setInitErr(true); setLoading(false) }
+      const who = await signedInUser(supabase)
+      if (who.failed) { failed(); return }
+      const user = who.user
       if (!user) { router.push('/login'); return }
 
-      const [familyId, role] = await Promise.all([myParentId(supabase, user.id), myFamilyRole(supabase)])
+      const [fam, role] = await Promise.all([findFamily(supabase, user.id), myFamilyRole(supabase)])
+      if (fam.failed) { failed(); return }
+      const familyId = fam.id
       // A view-only family member books nothing (owner, 2026-10-23); their
       // dashboard says who does.
       if (!familyId || role === 'viewer') { router.push('/dashboard'); return }
@@ -724,11 +764,13 @@ export default function BookingPage() {
       }).catch(() => {})
 
 
-      const [{ data: studs }, { data: cts }, { data: coachs }] = await Promise.all([
+      const [{ data: studs, error: e1 }, { data: cts, error: e2 }, { data: coachs, error: e3 }] = await Promise.all([
         supabase.from('students').select('id, full_name, current_level, gender, avatar_look').eq('parent_id', parent.id).eq('is_active', true).order('sort_order'),
         supabase.from('course_types').select('*').eq('is_active', true).order('sort_order'),
         supabase.from('coaches').select('id, first_name, last_name').eq('is_active', true),
       ])
+      if (e1 || e2 || e3) { failed(); return }
+      setInitErr(false)
 
       setStudents(studs || [])
       setCourseTypes(cts || [])
@@ -852,8 +894,10 @@ export default function BookingPage() {
       setLoading(false)
     }
     init()
-  }, [])
+  }, [initTry])
 
+  // A booking made: 首頁, 課表 and 我的 (kept loaded in the app) read again.
+  useEffect(() => { if (success) window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT)) }, [success])
   useEffect(() => {
     if (!success) return
     // The confirm button sits low on a long page; the success card rendered
@@ -2371,8 +2415,20 @@ export default function BookingPage() {
   }
 
   // Every "you cannot pay for this" notice offers the same way out.
+  // It names the class and how many points are missing, so the top-up opens
+  // on that class and says so (20-role test: always 1-on-1 × 10).
+  const buyHref = () => {
+    const slug = selectedCourse?.slug
+    const cost = recurPlan.length > 0 ? recurTotal : (bookingCost || cheapestFor(slug, paidSeats, isHourLesson ? 60 : 30))
+    const short = Math.max(0, Math.ceil(cost - balance))
+    const q = new URLSearchParams()
+    if (slug === '1on1' || slug === '1on2' || slug === '1on4') q.set('course', slug)
+    if (short > 0) q.set('short', String(short))
+    const qs = q.toString()
+    return '/plans' + (qs ? '?' + qs : '') + '#buy'
+  }
   const BuyPointsLink = ({ label }: { label: string }) => (
-    <a href="/plans#buy" onClick={saveResume}
+    <a href={buyHref()} onClick={saveResume}
       style={{ display: 'inline-block', marginTop: '10px', padding: '9px 18px', borderRadius: '8px', background: AMBER, color: NAVY, fontSize: '13px', fontWeight: 700, textDecoration: 'none' }}>
       {label}
     </a>
@@ -2501,12 +2557,20 @@ export default function BookingPage() {
     if (arrearsBlocks) return
     try {
       await confirmBooking()
-    } catch {
-      setNotice(t('booking.err.networkCheck')); setNoticeCheck(true)
-      setSubmitting(false)
-      reloadWallet()
+    } catch (e) {
+      // Given up after 30 seconds, or no answer: it may have gone through.
+      unsureBooked((e as Error)?.name === 'TimeoutError' ? 'booking.err.timeoutUnsure' : 'booking.err.networkCheck')
     }
   }
+  /* A server failure (5xx) or no answer cannot say whether the lesson was
+     booked or moved: look at the schedule first, never "failed, try again"
+     (20-role test, 2026-12-01: the single, hour, move and assessment paths
+     still said so; the weekly path already did this). */
+  function unsureBooked(key = 'booking.err.unsureCheck') {
+    setNotice(t(key)); setNoticeCheck(true); setSubmitting(false)
+    reloadWallet(); setSlotsRefresh(n => n + 1)
+  }
+  const WAIT = () => AbortSignal.timeout(30000)
 
   async function confirmBooking() {
     if (recurPlan.length > 0) return confirmRecurring()
@@ -2520,6 +2584,7 @@ export default function BookingPage() {
       const res = await fetch('/api/bookings/trial-credit-book', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: WAIT(),
         body: JSON.stringify({
           studentId: selectedStudent.id,
           coachId: selectedCoach.id,
@@ -2527,6 +2592,7 @@ export default function BookingPage() {
           time: startTime,
         }),
       })
+      if (res.status >= 500) { unsureBooked(); return }
       const j = await res.json().catch(() => ({}))
       if (!res.ok) {
         setNotice(tErr(j.error, 'booking.err.couldNotBook'))
@@ -2554,7 +2620,7 @@ export default function BookingPage() {
         return
       }
       toStripeRef.current = true
-      window.location.href = j.url
+      await openPayment(j.url)
       return
     }
     const rbId = rescheduleBookingIdRef.current || rescheduleBookingId
@@ -2565,6 +2631,7 @@ export default function BookingPage() {
       const r = await fetch('/api/bookings/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: WAIT(),
         body: JSON.stringify({
           partner_reschedule: true,
           course_type_id: selectedCourse.id,
@@ -2578,8 +2645,10 @@ export default function BookingPage() {
       const res = await fetch('/api/bookings/reschedule-partner', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: WAIT(),
         body: JSON.stringify({ booking_id: rbId, new_session_id: rj.session_id }),
       })
+      if (res.status >= 500) { unsureBooked(); return }
       if (!res.ok) { const ej = await res.json().catch(() => ({})); setNotice(tErr(ej.error, 'booking.err.rescheduleFailed')); setSubmitting(false); return }
       setIsPartnerBookingSuccess(true)
       setSuccess(true)
@@ -2591,6 +2660,7 @@ export default function BookingPage() {
       const rGroup = rescheduleGroupIdRef.current
       const hr = await fetch('/api/bookings/hour', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
+        signal: WAIT(),
         body: JSON.stringify(rGroup
           ? { action: 'reschedule', course_slug: selectedCourse?.slug, lesson_group_id: rGroup, student_id: selectedStudent.id, session_date: dateStr,
               start_time: selectedHour.start_time, coach1_id: selectedHour.coach1_id, coach2_id: selectedHour.coach2_id }
@@ -2608,6 +2678,7 @@ export default function BookingPage() {
               session_date: dateStr,
               start_time: selectedHour.start_time, coach1_id: selectedHour.coach1_id, coach2_id: selectedHour.coach2_id }),
       })
+      if (hr.status >= 500) { unsureBooked(); return }
       const hj = await hr.json().catch(() => ({}))
       if (!hr.ok) { setNotice(tErr(hj.error, 'booking.err.bookingFailed')); setSubmitting(false); return }
       setSubmitting(false)
@@ -2624,6 +2695,7 @@ export default function BookingPage() {
     const res = await fetch('/api/bookings/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: WAIT(),
       body: JSON.stringify({
         course_type_id: selectedCourse.id,
         coach_id: selectedCoach.id,
@@ -2640,6 +2712,7 @@ export default function BookingPage() {
         reschedule_booking_id: rbId || null,
       }),
     })
+    if (res.status >= 500) { unsureBooked(); return }
     const j = await res.json().catch(() => ({}))
     if (!res.ok) {
       setNotice(tErrOf(j, 'booking.err.bookingFailed'))
@@ -2792,6 +2865,12 @@ export default function BookingPage() {
       <div style={{ textAlign: 'center' }}>
         <MascotLoading text={t('booking.loading')} />
       </div>
+    </div>
+  )
+
+  if (initErr) return (
+    <div className="msa-fill" style={{ minHeight: 'calc(100dvh - var(--nav-space, 0px))', ...PAGE_BG, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 16px' }}>
+      <LoadFailed onRetry={() => { setInitErr(false); setLoading(true); setInitTry(n => n + 1) }} />
     </div>
   )
 
@@ -3689,7 +3768,7 @@ export default function BookingPage() {
                         <div style={{ background: '#eef4fc', border: '1px solid #c9d8ee', borderRadius: '10px', padding: '14px 16px', marginBottom: '12px' }}>
                           <div style={{ fontSize: '14px', fontWeight: 700, color: GOLD, marginBottom: '4px' }}>{t('booking.short.title')}</div>
                           <div style={{ fontSize: '13px', color: '#56647d', lineHeight: 1.5 }}>
-                            {t('booking.short.body', { have: hourBalance, need: cheapest })}
+                            {t('booking.short.body', { have: nf(hourBalance), need: nf(cheapest) })}
                           </div>
                           <BuyPointsLink label={t('booking.short.cta')} />
                         </div>
@@ -4841,7 +4920,7 @@ export default function BookingPage() {
             </div>
             {!isTrial && !isReschedule && !makeUp && !arrearsBlocks && (recurPlan.length > 0 ? recurTotal > balance : bookingCost > balance) && (
               <div style={{ background: '#fdecea', border: '1px solid #f5c2bd', borderRadius: '10px', padding: '14px 18px', marginBottom: '20px', fontSize: '14px', color: '#c0392b' }}>
-                <Icon name="warn" /> {t('booking.short.body', { have: balance, need: recurPlan.length > 0 ? recurTotal : bookingCost })}
+                <Icon name="warn" /> {t('booking.short.body', { have: nf(balance), need: nf(recurPlan.length > 0 ? recurTotal : bookingCost) })}
                 <div><BuyPointsLink label={t('booking.short.cta')} /></div>
               </div>
             )}
