@@ -6,7 +6,7 @@
    went to 首頁 to show this, and closing it stayed there -- the owner wants
    我的's sheets over 我的, 2026-11-04). */
 
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useLocale, useT } from '@/lib/i18n/provider'
 import { tDb, dateTag } from '@/lib/i18n'
@@ -192,12 +192,15 @@ export default function TeamCard({ memberships, viewer = false, mainName = '', p
  *  "泳隊，格子一個就好了，點進去左右滑動可以顯示所有有資料"). The heading names
  *  the swimmer on screen; the dots under it jump to the others. One swimmer:
  *  just the card. Native scroll-snap, so the finger feels like the phone's own. */
-export function TeamSwipe({ ids, names, start, title, card }: { ids: string[]; names: string[]; start: string
-  title: (name: string) => React.ReactNode; card: (id: string) => React.ReactNode }) {
+export function TeamSwipe({ ids, names, start, title, card, onAt }: { ids: string[]; names: string[]; start: string
+  title: (name: string) => React.ReactNode; card: (id: string) => React.ReactNode
+  /** The swimmer on screen, for a sheet that draws its own heading (我的). */
+  onAt?: (name: string) => void }) {
   const t = useT()
   const row = useRef<HTMLDivElement>(null)
   const first = Math.max(0, ids.indexOf(start))
   const [at, setAt] = useState(first)
+  useEffect(() => { onAt?.(names[at] || '') }, [at, names, onAt])
   // Opens on the swimmer that was tapped, without a visible slide to it.
   useLayoutEffect(() => {
     const el = row.current

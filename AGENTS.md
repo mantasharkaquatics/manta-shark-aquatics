@@ -1626,7 +1626,10 @@ confirmed and fixed. The rules that came out of it:
   (週一至週五) or "每位的時間不同" when the swimmers differ. It opens one
   sheet with every swimmer's team card a sideways swipe apart (`TeamSwipe`
   in TeamCard.tsx; 我的方案's row and ?team= open the same sheet on that
-  swimmer). Today in the month view is a filled blue circle in a framed day.
+  swimmer). 我的方案 has one Swim Team card too ("N 位隊員", the names;
+  a failed payment or a lapsed place is what it says, with whose, and the
+  sheet opens on that swimmer). Today in the month view is a filled blue
+  circle in a framed day.
 - **A 課表 that fits the screen does not move**: its last section has no
   bottom margin in the app (`.msa-sched-last`), so the page is exactly
   content + the tabs' room. Don't add margin under the last block of a tab.

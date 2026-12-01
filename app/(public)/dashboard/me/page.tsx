@@ -11,7 +11,7 @@ import { ACCT_CSS } from '@/components/brand/AcctStyles'
 import { appLook } from '@/lib/native-app'
 import { REPORT_SHEET_CSS } from '../report-sheet-css'
 import { SuggestionSheet, PointsCard, ReferralCard, VoucherListSheet, type WalletSummary } from '../FamilySheets'
-import TeamCard from '../TeamCard'
+import TeamCard, { TeamSwipe } from '../TeamCard'
 import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
 import { BRAND } from '@/lib/brand'
 import { fmtDate } from '@/lib/fmt-date'
@@ -293,18 +293,18 @@ export default function MePage() {
         list: vs.length > 1 ? vs : undefined,
       })
     }
-    for (const m of plans.team) {
+    // Swim Team is one card however many swimmers (owner, 2026-12-01, as on
+    // 課表): the swimmers a swipe apart inside. A problem with any of them
+    // (failed payment, run out) is what the card says, with whose it is.
+    const teamLines = plans.team.map(m => {
       const exp = m.is_prepaid && m.expires_at ? new Date(m.expires_at) : null
       // A view-only member is told lapsed or failed too, without dates (決定 11).
       const lapsed = viewer ? m.state === 'lapsed' : !!m.is_prepaid && (m.status === 'expired' || (!!exp && exp.getTime() < plans.at))
       const failed = viewer ? m.state === 'past_due' : !m.is_prepaid && m.status === 'past_due'
       const fmt = (d: Date) => fmtDate(d, locale === 'en' ? 'en-US' : locale, { month: 'short', day: 'numeric' })
       const ask = me?.family || t('team.viewer.main')
-      cards.push({
-        // Opens over 我的 (20-role test: it went to 首頁 and stayed there).
-        key: 't' + m.id, href: `/dashboard?team=${m.student_id}`, kind: t('team.title'), team: m,
-        title: m.tier_name ? (m.team_tier_id ? tDb(locale, 'team_tiers', m.team_tier_id, m.tier_name) : m.tier_name) : t('team.title'),
-        who: m.student_name || '',
+      return {
+        m, bad: failed || lapsed, soon: !viewer && !!m.cancels_at,
         sub: viewer && (lapsed || failed) ? t(lapsed ? 'team.viewer.lapsed' : 'team.viewer.pastDue', { name: ask })
           : failed ? t('dash.plan.teamPastDue') : exp ? t(lapsed ? 'team.expired' : 'team.paidThru', { date: fmt(exp) })
           // Cancelled: when it ends (20-role test: it read "active").
@@ -312,10 +312,28 @@ export default function MePage() {
           // A monthly place: when it is next charged (J20).
           : !viewer && m.invoices?.[0]?.period_end ? t('team.nextCharge', { date: fmt(new Date(m.invoices[0].period_end)) })
           : t('team.active'),
-        subCls: failed || lapsed ? 'bad' : !viewer && m.cancels_at ? 'soon' : undefined,
         // What the button does: look (view-only, or a prepaid place still
         // running), renew (a prepaid place run out), or manage (monthly).
         act: t(viewer ? 'voucher.lineLink' : m.is_prepaid ? (lapsed ? 'team.renew' : 'voucher.lineLink') : 'team.manage'),
+      }
+    })
+    if (teamLines.length === 1) {
+      const { m, bad, soon, sub, act } = teamLines[0]
+      cards.push({
+        // Opens over 我的 (20-role test: it went to 首頁 and stayed there).
+        key: 't' + m.id, href: `/dashboard?team=${m.student_id}`, kind: t('team.title'), team: m,
+        title: m.tier_name ? (m.team_tier_id ? tDb(locale, 'team_tiers', m.team_tier_id, m.tier_name) : m.tier_name) : t('team.title'),
+        who: m.student_name || '', sub, subCls: bad ? 'bad' : soon ? 'soon' : undefined, act,
+      })
+    } else if (teamLines.length > 1) {
+      const lead = teamLines.find(x => x.bad) || teamLines.find(x => x.soon)
+      const names = [...new Set(teamLines.map(x => x.m.student_name || '').filter(Boolean))]
+      cards.push({
+        key: 'team', href: `/dashboard?team=${(lead || teamLines[0]).m.student_id}`, kind: t('team.title'), team: (lead || teamLines[0]).m,
+        title: t('me.plan.teamN', { n: names.length || teamLines.length }), who: joinList(locale, names),
+        sub: lead ? (lead.m.student_name ? lead.m.student_name + (locale === 'en' ? ': ' : '：') : '') + lead.sub : t('team.active'),
+        subCls: lead ? (lead.bad ? 'bad' : 'soon') : undefined,
+        act: lead ? lead.act : t('voucher.lineLink'),
       })
     }
   }
@@ -326,6 +344,7 @@ export default function MePage() {
   const [qrKid, setQrKid] = useState<Kid | null>(null)
   const [voucherList, setVoucherList] = useState<Voucher[] | null>(null)
   const [teamOpen, setTeamOpen] = useState<Team | null>(null)
+  const [teamName, setTeamName] = useState('')
   // Who has a lesson today, and when: those come first in the picker, and one
   // alone opens at once (50-role test, 2026-11-05: the desk scanned swimmers
   // with nothing booked). Read when the QR is asked for.
@@ -523,12 +542,19 @@ export default function MePage() {
       )}
       {sheet === 'suggest' && <SuggestionSheet onClose={() => setSheet(null)} />}
       {voucherList && <VoucherListSheet vouchers={voucherList} onClose={() => setVoucherList(null)} />}
-      {teamOpen && (
-        <Sheet title={t('team.title')} onClose={() => setTeamOpen(null)}>
-          <TeamCard memberships={[{ ...teamOpen, student_name: teamOpen.student_name || '', tier_name: teamOpen.tier_name || '', team_tier_id: teamOpen.team_tier_id || undefined, status: teamOpen.status || 'active' }]}
-            viewer={viewer} mainName={me?.family || ''} openAll />
-        </Sheet>
-      )}
+      {teamOpen && plans && (() => {
+        const asCard = (m: Team) => ({ ...m, student_name: m.student_name || '', tier_name: m.tier_name || '', team_tier_id: m.team_tier_id || undefined, status: m.status || 'active' })
+        const ids = [...new Set(plans.team.map(m => m.student_id))]
+        const names = ids.map(id => plans.team.find(m => m.student_id === id)?.student_name || '')
+        return (
+          // Every swimmer's card a swipe apart, opened on the one the card
+          // names (owner, 2026-12-01; TeamSwipe, as on 課表).
+          <Sheet title={t('team.title') + (ids.length > 1 && teamName ? ' · ' + teamName : '')} onClose={() => setTeamOpen(null)}>
+            <TeamSwipe ids={ids} names={names} start={teamOpen.student_id} title={() => null} onAt={setTeamName}
+              card={id => <TeamCard memberships={plans.team.filter(m => m.student_id === id).map(asCard)} viewer={viewer} mainName={me?.family || ''} openAll />} />
+          </Sheet>
+        )
+      })()}
       {/* A decision: kind ② (決定 9), the way out left, 登出 right. */}
       {qrKid && <QRModal key={qrKid.id} student={qrKid} onClose={() => setQrKid(null)} lesson={lessonOf(qrKid.id)} look={lookOf(qrKid)}
         status={qrStatus(qrKid.id)} openAt={openAtOf(qrKid.id)}
