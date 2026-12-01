@@ -25,9 +25,10 @@ export const BRAND = {
 export const HERO_GRADIENT = `linear-gradient(160deg, ${BRAND.navy} 0%, ${BRAND.navyMid} 100%)`
 
 /** Font stacks. The Latin faces come from next/font in the root layout; Chinese
- *  falls through to the system's own (PingFang on Apple, JhengHei on Windows). */
-export const FONT_DISPLAY = "var(--font-display), 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', serif"
-export const FONT_BODY = "var(--font-body), 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif"
+ *  falls through to the system's own (PingFang on Apple, JhengHei/YaHei on
+ *  Windows), TC or SC by the page's language: --cjk in app/globals.css. */
+export const FONT_DISPLAY = "var(--font-display), var(--cjk), serif"
+export const FONT_BODY = "var(--font-body), var(--cjk), sans-serif"
 
 /* The two marks of the site (owner, 2026-09-26, "A + B"):
  *

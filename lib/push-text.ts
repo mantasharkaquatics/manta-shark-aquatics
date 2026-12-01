@@ -3,6 +3,7 @@ import type { EmailPayload, EmailType } from '@/lib/email'
 import { getT } from '@/lib/i18n/all'
 import { dateTag, type Locale } from '@/lib/i18n'
 import { getTodayLA } from '@/lib/date'
+import { fmtDate } from '@/lib/fmt-date'
 import { courseIn, holdUntil, VIEWER_COPY } from '@/lib/email-family'
 import { logFamily, pushFamily, type PushCategory, type PushMessage } from '@/lib/push'
 
@@ -36,14 +37,14 @@ const PUSHED: Partial<Record<EmailType, PushCategory>> = {
   partner_booking_rejected: 'bookings',
 }
 
-/** "today", "tomorrow" or "on Fri, Oct 30" / "10/30（週五）". */
+/** "today", "tomorrow" or "on Fri, Oct 30" / "10/30（五）" -- fmtDate, the one way dates are written (20-role test). */
 function dayText(L: Locale, t: T, d?: string): string {
   if (!d) return ''
   const today = getTodayLA()
   if (d === today) return t('push.today')
   const tomorrow = new Date(Date.parse(today + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10)
   if (d === tomorrow) return t('push.tomorrow')
-  return t('push.onDate', { date: new Date(d + 'T12:00:00Z').toLocaleDateString(dateTag(L), {
+  return t('push.onDate', { date: fmtDate(new Date(d + 'T12:00:00Z'), dateTag(L), {
     month: L === 'en' ? 'short' : 'numeric', day: 'numeric', weekday: 'short', timeZone: 'UTC',
   }) })
 }

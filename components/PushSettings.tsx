@@ -19,7 +19,7 @@ const SOON_CSS = `
 .ps-soon { display: flex; flex-direction: column; gap: 8px; margin: -2px 0 2px; padding: 10px 12px; border-radius: 12px; background: #f3f6fb; }
 .ps-soon b { font-size: 14px; color: #12254a; }
 .ps-seg { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: #e3e9f2; }
-.ps-seg button { flex: 1; min-height: 36px; padding: 6px 4px; border: 0; border-radius: 8px; background: transparent;
+.ps-seg button { flex: 1; min-height: 44px; padding: 6px 4px; border: 0; border-radius: 8px; background: transparent;
   font: inherit; font-size: 14px; font-weight: 700; color: #56647d; cursor: pointer; }
 .ps-seg button[aria-pressed="true"] { background: #fff; color: #12254a; box-shadow: 0 1px 3px rgba(18,37,74,.14); }
 `
@@ -50,6 +50,17 @@ export default function PushSettings() {
       })
       .catch(() => setLoadFailed(true))
   }, [tries])
+  // Back from the phone's settings: the "notifications are off" line follows
+  // what the phone says now (20-role test: it stayed until the page changed).
+  useEffect(() => {
+    if (!isNativeApp()) return
+    const again = () => {
+      if (document.visibilityState !== 'visible') return
+      Promise.resolve().then(() => pushPlugin()?.checkPermissions()).then(p => setPhoneOff(p?.receive === 'denied')).catch(() => {})
+    }
+    document.addEventListener('visibilitychange', again)
+    return () => document.removeEventListener('visibilitychange', again)
+  }, [])
 
   if (!on && loadFailed) return (
     <section className="ac-card">

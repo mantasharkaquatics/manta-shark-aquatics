@@ -7,7 +7,7 @@ export const REPORT_SHEET_CSS = `
    app/globals.css now: every information sheet uses them (決定 9). */
 .msa-report-hero { background: linear-gradient(135deg, #12254a, #1d3f7a); border-radius: 16px; padding: 18px; color: #fff }
 .msa-report-eyebrow { font-size: 10.5px; font-weight: 800; letter-spacing: 2px; color: #9fb8e6; text-transform: uppercase }
-.msa-report-name { font-family: var(--font-display), 'PingFang TC', serif; font-size: 26px; font-weight: 900; margin-top: 8px; line-height: 1.15 }
+.msa-report-name { font-family: var(--font-display), var(--cjk), serif; font-size: 26px; font-weight: 900; margin-top: 8px; line-height: 1.15 }
 .msa-report-meta { font-size: 13px; color: rgba(255,255,255,0.75); margin-top: 4px }
 .msa-report-result { margin-top: 14px; background: rgba(255,255,255,0.1); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px }
 .msa-report-result b { font-size: 19px; font-weight: 900; color: #f7b733 }

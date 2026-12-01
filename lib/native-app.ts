@@ -149,9 +149,16 @@ export function coverViewport() {
    later run (on load, on return to the app) read the enlarged font and
    enlarged it again -- one step up on the phone went to the 140% cap
    (owner, 2026-11-05). Nothing is painted in between.
+   Android: the WebView grows the text itself from the phone's font size, so
+   nothing is set there -- a 16px span is only measured, and data-text-size
+   marks large text so the same large-text layout rules apply (20-role test).
    Plain strings joined at run time -- see APP_DETECT_SCRIPT for why. */
 export const TEXT_SIZE_FN = [
-  "function(){try{var h=document.documentElement;if(!/iPhone|iPad|iPod/.test(navigator.userAgent)&&!(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1))return;",
+  "function(){try{var h=document.documentElement;",
+  "if(/Android/.test(navigator.userAgent)){var a=document.createElement('span');a.style.fontSize='16px';a.style.position='absolute';a.style.visibility='hidden';a.textContent='x';",
+  "(document.body||h).appendChild(a);var r=parseFloat(getComputedStyle(a).fontSize)/16;a.remove();",
+  "if(r>1.02)h.setAttribute('data-text-size',Math.round(Math.min(r,2)*100)+'%');else h.removeAttribute('data-text-size');return}",
+  "if(!/iPhone|iPad|iPod/.test(navigator.userAgent)&&!(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1))return;",
   "var sp=document.createElement('span');sp.style.font='-apple-system-body';sp.style.position='absolute';sp.style.visibility='hidden';sp.textContent='x';",
   "h.style.webkitTextSizeAdjust='';h.style.textSizeAdjust='';(document.body||h).appendChild(sp);var px=parseFloat(getComputedStyle(sp).fontSize);sp.remove();",
   "if(!(px>0))return;var k=Math.min(1.4,Math.max(1,px/17));var v=k>1.02?Math.round(k*100)+'%':'';",

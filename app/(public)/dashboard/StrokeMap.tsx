@@ -56,10 +56,10 @@ button.smp-card, .smp-row { cursor: pointer; -webkit-tap-highlight-color: transp
 .smp-sh span { display: flex; align-items: center; gap: 5px }
 .smp-sh em { font-style: normal; font-size: 12px; color: #56647d; font-weight: 700; text-align: right }
 .smp-g5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px }
-.smp-g5.l { margin-top: 4px; font-size: 10px; font-weight: 800; color: #8f9ab0; text-align: center; line-height: 1.2 }
+.smp-g5.l { margin-top: 4px; font-size: 11px; font-weight: 800; color: #56647d; text-align: center; line-height: 1.2 }
 .smp-hdr, .smp-cells { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px }
 .smp-hdr span { white-space: nowrap; letter-spacing: -.02em }
-.smp-hdr { margin-left: 69px; font-size: 9px; font-weight: 800; color: #8f9ab0; text-align: center; margin-bottom: 2px; line-height: 1.2 }
+.smp-hdr { margin-left: 69px; font-size: 11px; font-weight: 800; color: #56647d; text-align: center; margin-bottom: 2px; line-height: 1.2 }
 .smp-row { display: grid; grid-template-columns: 66px 1fr; column-gap: 3px; align-items: center; width: 100%; padding: 8px 0 7px;
   border: 0; border-top: 1px solid #eef2f7; background: none; font: inherit; color: inherit; text-align: left }
 /* icon over the name, so a long name or large text never runs into the boxes */
@@ -75,7 +75,7 @@ button.smp-card, .smp-row { cursor: pointer; -webkit-tap-highlight-color: transp
   display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #7c879c }
 .smp-lg { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; font-size: 11.5px; color: #6b7690; font-weight: 700; margin-top: 8px }
 .smp-lg i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; vertical-align: -2px; margin-right: 4px }
-.smp-hint { text-align: center; font-size: 12px; color: #8f9ab0; font-weight: 700 }
+.smp-hint { text-align: center; font-size: 12px; color: #56647d; font-weight: 700 }
 /* one stroke */
 .smp-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; border: 0; background: #e8eef7; color: #2050a0;
   font: inherit; font-size: 14px; font-weight: 800; border-radius: 999px; min-height: 40px; padding: 8px 16px 8px 10px; cursor: pointer }
@@ -95,7 +95,7 @@ button.smp-card, .smp-row { cursor: pointer; -webkit-tap-highlight-color: transp
 .smp-sk { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; font-size: 12.5px; color: #3b4a66; margin-top: 4px; line-height: 1.4 }
 .smp-sk em { font-style: normal; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 1px 6px; white-space: nowrap }
 .smp-sk .key::before { content: '★'; color: #e0a800; margin-right: 2px; font-size: 11px }
-.smp-note { font-size: 11.5px; color: #8f9ab0; font-weight: 700 }
+.smp-note { font-size: 11.5px; color: #56647d; font-weight: 700 }
 @media (prefers-reduced-motion: no-preference) { .smp-c.now { transition: box-shadow .2s } }
 `
 

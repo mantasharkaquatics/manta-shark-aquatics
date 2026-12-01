@@ -21,17 +21,16 @@ type Props = { name: string; level: number; stage: number; onClose: () => void }
 export default function Celebration({ name, level, stage, onClose }: Props) {
   const t = useT()
   const fx = useRef<HTMLCanvasElement | null>(null)
-  const box = useDialogFocus(true)
+  const box = useDialogFocus(true, onClose)
   const [card, setCard] = useState<string | null>(null)
   const what = `${t('levels.levelN', { n: level })} ${t(levelNameKey(level))} · ${t(stageNameKey(level, stage))}`
 
   useEffect(() => {
     const html = document.documentElement, was = html.style.overflow
     html.style.overflow = 'hidden'
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => { html.style.overflow = was; window.removeEventListener('keydown', onKey) }
-  }, [onClose])
+    // Esc is handled by useDialogFocus, so a sheet above this one closes first.
+    return () => { html.style.overflow = was }
+  }, [])
 
   // Falling ribbons, for six seconds; none with reduced motion.
   useEffect(() => {
@@ -112,7 +111,7 @@ const CSS = `
 .msa-cele .rib { display: flex; justify-content: center; opacity: 0; transform: scale(.4); animation: msaPop .7s cubic-bezier(.2,1.6,.4,1) .9s forwards }
 @keyframes msaPop { to { opacity: 1; transform: none } }
 .msa-cele .t1 { font-size: 16px; font-weight: 800; color: #ffd27a; letter-spacing: .06em; margin-top: 14px }
-.msa-cele .t2 { font-family: var(--font-display), 'PingFang TC', serif; font-size: 34px; font-weight: 900; line-height: 1.15; margin: 6px 0 }
+.msa-cele .t2 { font-family: var(--font-display), var(--cjk), serif; font-size: 34px; font-weight: 900; line-height: 1.15; margin: 6px 0 }
 .msa-cele .t3 { font-size: 17px; color: #d8e3f5; line-height: 1.5 }
 .msa-cele .t1, .msa-cele .t2, .msa-cele .t3, .msa-cele .btns { opacity: 0; animation: msaUp .6s ease-out forwards }
 .msa-cele .t1 { animation-delay: 1.3s } .msa-cele .t2 { animation-delay: 1.45s } .msa-cele .t3 { animation-delay: 1.6s } .msa-cele .btns { animation-delay: 2s }

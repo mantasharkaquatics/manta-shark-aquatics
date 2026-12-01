@@ -22,7 +22,7 @@ import { useT } from '@/lib/i18n/provider'
 import { useDialogFocus } from '@/lib/use-dialog-focus'
 import Icon from '@/components/ui/Icon'
 import {
-  GEAR_COLORS, HAIR_COLORS, NEUTRAL_LOOK, SKINS, SUIT_COLORS, type SwimmerLook,
+  COLOR_NAMES, GEAR_COLORS, HAIR_COLORS, NEUTRAL_LOOK, SKINS, SUIT_COLORS, type SwimmerLook,
 } from '@/lib/swimmer-look'
 import type { Character, Engine } from './engine'
 
@@ -83,6 +83,8 @@ const CSS = `
   background: rgba(255,255,255,.8); border-radius: 999px; padding: 4px 10px; transition: opacity .4s; pointer-events: none }
 /* On a short phone the picture is short too: the hint would sit on the swimmer. */
 @container (max-height: 250px) { .sw-hint { display: none } }
+/* With large text the hint would run into the 換造型 button: drop it below. */
+html[data-text-size] .sw-hint { top: 56px; left: 12px; right: auto; white-space: normal; max-width: calc(100% - 24px) }
 .sw-dress .sw-dot { position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 50%; background: #e5484d;
   box-shadow: 0 0 0 2px #fff }
 /* The dots, and the small "add a swimmer" link at their right. */
@@ -93,6 +95,10 @@ const CSS = `
 .sw-dots button { width: 8px; height: 8px; min-height: 0; padding: 0; border: 0; border-radius: 99px; background: #b7c5da; cursor: pointer;
   transition: width .25s, background .25s }
 .sw-dots button[aria-current="true"] { width: 26px; background: #2050a0 }
+/* The dot stays small, but a finger can hit 44px of height, and the gap's
+   width each side (not a 44px square: those overlapped the next dot). */
+.sw-dots button { position: relative }
+.sw-dots button::before { content: ''; position: absolute; left: -3px; right: -3px; top: -18px; bottom: -18px }
 .sw-scrim { position: fixed; inset: 0; z-index: 1000; background: rgba(18,37,74,.25); opacity: 0; pointer-events: none; transition: opacity .25s }
 .sw-scrim.on { opacity: 1; pointer-events: auto }
 .sw-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1001; max-width: 520px; margin: 0 auto; background: #fff;
@@ -448,10 +454,11 @@ export default function SwimmerDeck({ items, renderCard, renderOverlay, onLook, 
   )
   const colors = <K extends keyof SwimmerLook>(label: string, k: K, list: readonly string[]) => (
     <>
-      <div className="sw-lab">{label}</div>
-      <div className="sw-swatches">
+      <div className="sw-lab" aria-hidden="true">{label}</div>
+      <div className="sw-swatches" role="group" aria-label={label}>
         {list.map((c, j) => (
-          <button key={c} type="button" className="tap-auto" aria-label={t('swimmer.colorN', { n: j + 1 })} aria-pressed={draft?.[k] === c}
+          <button key={c} type="button" className="tap-auto" aria-pressed={draft?.[k] === c}
+            aria-label={k === 'skin' ? t('swimmer.skin.' + (j + 1)) : COLOR_NAMES[c] ? t('swimmer.c.' + COLOR_NAMES[c]) : t('swimmer.colorN', { n: j + 1 })}
             style={{ background: c }} onClick={() => set(k, c as SwimmerLook[K])} />
         ))}
       </div>

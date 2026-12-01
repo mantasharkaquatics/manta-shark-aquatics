@@ -97,6 +97,8 @@ const css = `
     border: 1px solid rgba(227,235,246,.9); box-shadow: 0 8px 28px rgba(10,22,48,.18);
     transition: left .22s ease, right .22s ease, height .22s ease, bottom .22s ease; }
   html.msa-tabs-small .msa-tb { left: 56px; right: 56px; height: 56px; bottom: var(--app-tab-gap); }
+  /* On a narrow phone the small capsule kept 56px each side and its icons crowded (20-role test). */
+  @media (max-width: 360px) { html.msa-tabs-small .msa-tb { left: 20px; right: 20px; } }
   /* One line each, cut rather than run into the next tab at large text (50-role test, 2026-11-05). */
   /* A cap in px, not em: em stayed at the design size while the phone's large
      text grew the letters, and cut them in half (14-role test 2, J25). */
@@ -319,6 +321,31 @@ export default function AppShell() {
   useEffect(() => {
     if (app && titleKey) document.title = t('app.tab.' + titleKey) + ' · Manta Shark'
   }, [app, titleKey, t])
+
+  /* A label too long for its tab (English at large text) shrinks to fit
+     rather than ending in "…" (owner, 2026-12, 20-role test, decision 12).
+     Measured again whenever the screen or the phone's text size changes
+     (applyPhoneTextSize sends a resize). */
+  useEffect(() => {
+    if (!app || !signedIn) return
+    let raf = 0
+    const fit = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        document.querySelectorAll<HTMLElement>('.msa-tb .lb').forEach(el => {
+          el.style.fontSize = ''
+          const room = el.clientWidth, need = el.scrollWidth
+          if (room > 0 && need > room + 0.5) {
+            const px = parseFloat(getComputedStyle(el).fontSize)
+            el.style.fontSize = Math.max(8, Math.floor(px * room / need * 10) / 10) + 'px'
+          }
+        })
+      })
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', fit) }
+  }, [app, signedIn, locale])
 
   /* 訊息 has both bars like every tab (owner, 2026-11-12, 版本 1 of five):
      its page sits between them (chat/page.tsx, html.msa-app .ib), so a swipe

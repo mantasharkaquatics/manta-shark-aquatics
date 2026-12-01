@@ -37,7 +37,9 @@ export function SuggestionSheet({ onClose }: { onClose: () => void }) {
   const [state, setState] = useState<'idle' | 'confirm' | 'sending' | 'done' | 'error' | 'many'>('idle')
   useEffect(() => {
     try {
-      if (text.trim() && state !== 'done') window.sessionStorage.setItem(SUGGEST_DRAFT, text)
+      // Not while it is being sent: a sheet closed then would open again with
+      // the sent words still in it, and they went twice (20-role test).
+      if (text.trim() && state !== 'done' && state !== 'sending') window.sessionStorage.setItem(SUGGEST_DRAFT, text)
       else window.sessionStorage.removeItem(SUGGEST_DRAFT)
     } catch {}
   }, [text, state])
@@ -56,6 +58,8 @@ export function SuggestionSheet({ onClose }: { onClose: () => void }) {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: text }),
       signal: AbortSignal.timeout(20000),
     }).catch(() => null)
+    // Not sent: the words are kept, even if the sheet was closed meanwhile.
+    if (!(r && r.ok)) try { window.sessionStorage.setItem(SUGGEST_DRAFT, text) } catch {}
     setState(r && r.ok ? 'done' : r && r.status === 429 ? 'many' : 'error')
   }
   /* A tap on the dim area closes only an empty sheet (found 2026-10-15). On a

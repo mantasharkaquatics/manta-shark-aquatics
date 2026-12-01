@@ -611,17 +611,17 @@ export default function FamilyBooking({ kids, courses, location, balance, gift =
                     </div>
                     {others.length > 0 && (
                       <button type="button" className="tap-auto" aria-expanded={swap === p.kid} onClick={() => setSwap(swap === p.kid ? null : p.kid)}
-                        style={{ border: '1px solid #cfdcef', background: '#fff', borderRadius: 999, padding: '6px 12px', color: '#1f5fbf', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                        style={{ border: '1px solid #cfdcef', background: '#fff', borderRadius: 999, padding: '6px 14px', minHeight: 42, color: '#1f5fbf', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                         {t('fam.change')}
                       </button>
                     )}
                   </div>
                   {swap === p.kid && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
                       {others.map(c => (
                         <button key={c} type="button" className="tap-auto"
                           onClick={() => { setPlan(plan.map(q => q.kid === p.kid ? { ...q, coach: c } : q.coach === c ? { ...q, coach: p.coach } : q)); setSwap(null); setCands(null); tickedFor.current = '' }}
-                          style={{ border: `1.5px solid ${NAVY}`, background: '#fff', borderRadius: 999, padding: '7px 14px', color: NAVY, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                          style={{ border: `1.5px solid ${NAVY}`, background: '#fff', borderRadius: 999, padding: '7px 14px', minHeight: 42, color: NAVY, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                           {t('dash.up.coach', { name: coachName(c) })}
                         </button>
                       ))}
@@ -637,14 +637,14 @@ export default function FamilyBooking({ kids, courses, location, balance, gift =
             const orders = all.filter(q => q[0].coach === plan[0].coach)
             const coaches = [...new Set(all.filter(q => q.map(x => x.kid).join() === plan.map(x => x.kid).join()).map(q => q[0].coach))]
             return (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
                 {orders.length > 1 && (
                   <button type="button" className="tap-auto" onClick={() => { const i = orders.findIndex(q => sig(q) === sig(plan)); setPlan(orders[(i + 1) % orders.length]); setCands(null); tickedFor.current = '' }}
-                    style={{ border: '1px solid #cfdcef', background: '#fff', borderRadius: 999, padding: '6px 12px', color: '#1f5fbf', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>⇅ {t('fam.order')}</button>
+                    style={{ border: '1px solid #cfdcef', background: '#fff', borderRadius: 999, padding: '6px 14px', minHeight: 42, color: '#1f5fbf', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>⇅ {t('fam.order')}</button>
                 )}
                 {coaches.length > 1 && (
                   <button type="button" className="tap-auto" onClick={() => { const i = coaches.indexOf(plan[0].coach); const c = coaches[(i + 1) % coaches.length]; setPlan(plan.map(x => ({ ...x, coach: c }))); setCands(null); tickedFor.current = '' }}
-                    style={{ border: '1px solid #cfdcef', background: '#fff', borderRadius: 999, padding: '6px 12px', color: '#1f5fbf', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{t('fam.otherCoach')}</button>
+                    style={{ border: '1px solid #cfdcef', background: '#fff', borderRadius: 999, padding: '6px 14px', minHeight: 42, color: '#1f5fbf', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{t('fam.otherCoach')}</button>
                 )}
               </div>
             )

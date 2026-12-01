@@ -152,7 +152,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
         .h-pcard .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
         .h-pcard .eb { font-size: 10px; font-weight: 800; letter-spacing: 2px; color: rgba(255,255,255,0.6); padding-top: 2px; }
         .h-pcard .qr { background: #fff; color: ${NAVY}; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 800; white-space: nowrap; }
-        .h-pcard .nm { font-family: var(--font-display), 'PingFang TC', serif; font-size: 24px; font-weight: 900; margin-top: 4px; }
+        .h-pcard .nm { font-family: var(--font-display), var(--cjk), serif; font-size: 24px; font-weight: 900; margin-top: 4px; }
         .h-pcard .st { font-size: 12px; color: rgba(255,255,255,0.68); }
         .h-pcard .lv { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; background: rgba(255,255,255,0.12); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 800; }
         .h-pcard .lv i { width: 8px; height: 8px; border-radius: 50%; background: #f0c419; }

@@ -292,13 +292,11 @@ export default function BookingPage() {
     const on = panel?.active ?? true
     if (on && !wasOn.current) reloadWallet()
     wasOn.current = on
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panel?.active])
   useEffect(() => {
     const on = () => reloadWallet()
     window.addEventListener(ACCOUNT_CHANGED_EVENT, on)
     return () => window.removeEventListener(ACCOUNT_CHANGED_EVENT, on)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const savedResumeRef = useRef(false)
   // Coming back to this tab (from topping up in another one, say) re-reads the
@@ -333,7 +331,6 @@ export default function BookingPage() {
     window.addEventListener('pageshow', onShow)
     window.addEventListener(PAY_RETURN_EVENT, onPay)
     return () => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('pageshow', onShow); window.removeEventListener(PAY_RETURN_EVENT, onPay) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const [partnerStudents, setPartnerStudents] = useState<PartnerStudent[]>([])
   const [selectedStudent2, setSelectedStudent2] = useState<Student | PartnerStudent | null>(null)
@@ -3422,7 +3419,7 @@ export default function BookingPage() {
                       {t('booking.noOtherStudents')}
                       {/* The way to set it up (20-role test: it said "link an account" with no link). */}
                       <div style={{ marginTop: 10 }}>
-                        <a href="/dashboard/partnerships" onClick={saveResume} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 16px', borderRadius: 10, background: '#fff', border: '1px solid #d3deec', color: NAVY, fontWeight: 700, textDecoration: 'none' }}>{t('booking.setUpPartner')} ›</a>
+                        <Link href="/dashboard/partnerships" onClick={saveResume} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 16px', borderRadius: 10, background: '#fff', border: '1px solid #d3deec', color: NAVY, fontWeight: 700, textDecoration: 'none' }}>{t('booking.setUpPartner')} ›</Link>
                       </div>
                     </div>
                   )}

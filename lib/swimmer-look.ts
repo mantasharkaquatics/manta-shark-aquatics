@@ -19,6 +19,14 @@ export const SKINS = ['#f6d7bf', '#f3c9a8', '#dca27c', '#a8714d', '#7a4e33'] as 
 export const HAIR_COLORS = ['#2b1d16', '#5a3825', '#a86b3c', '#e0b467', '#1d2a44'] as const
 export const SUIT_COLORS = ['#2050a0', '#12254a', '#e5484d', '#f09800', '#16a37a', '#8a4fd8', '#ff7aa8', '#21b5d6'] as const
 export const GEAR_COLORS = ['#f09800', '#2050a0', '#e5484d', '#16a37a', '#ff7aa8', '#ffffff', '#12254a', '#21b5d6'] as const
+/** What a screen reader says for each swatch (20-role test: "colour 1, 2…"
+ *  told a blind parent nothing). i18n key swimmer.c.<name>; skin tones are
+ *  read by number and shade, swimmer.skin.1-5. */
+export const COLOR_NAMES: Record<string, string> = {
+  '#2050a0': 'blue', '#12254a': 'navy', '#e5484d': 'red', '#f09800': 'orange', '#16a37a': 'green',
+  '#8a4fd8': 'purple', '#ff7aa8': 'pink', '#21b5d6': 'aqua', '#ffffff': 'white',
+  '#2b1d16': 'black', '#5a3825': 'darkBrown', '#a86b3c': 'lightBrown', '#e0b467': 'blond', '#1d2a44': 'blueBlack',
+}
 
 export const HAIRS = ['short', 'spiky', 'bob', 'ponytail', 'buns'] as const
 export const SUITS = ['brief', 'jammer', 'onepiece'] as const

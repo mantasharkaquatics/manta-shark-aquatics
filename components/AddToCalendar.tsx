@@ -63,7 +63,9 @@ const iosBrowser = () => typeof navigator !== 'undefined' &&
   (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
 const androidBrowser = () => typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent)
 
-export default function AddToCalendar() {
+/** hasLessons: the family has lessons to come. Without any, only a family
+ *  already syncing sees the line -- so 停止同步 can still be found (決定 6). */
+export default function AddToCalendar({ hasLessons = true }: { hasLessons?: boolean } = {}) {
   const t = useT()
   const [feed, setFeed] = useState<Feed | null>(null)
   const [failed, setFailed] = useState(false)
@@ -89,6 +91,7 @@ export default function AddToCalendar() {
   const computer = client && p === null && !iosBrowser() && !androidBrowser()
   const google = client && (connect || !(p !== null || iosBrowser() || androidBrowser()))
   const [going, setGoing] = useState(false)
+  const [gErr, setGErr] = useState<string | null>(null)
   const [stopAsk, setStopAsk] = useState<string | null>(null)
   const [stopping, setStopping] = useState(false)
   const accounts = feed?.googleAccounts || []
@@ -120,6 +123,7 @@ export default function AddToCalendar() {
   // Nothing this phone can use (Android, or an iPhone app built before the
   // calendar plugin): no card at all.
   if (failed || full === null || (client && !google && !where.apple && !gLinked)) return null
+  if (!hasLessons && !gLinked && !feed?.appleSynced) return null
 
   const subscribeApple = async () => {
     const plugin = calendarAddPlugin()
@@ -128,12 +132,14 @@ export default function AddToCalendar() {
   // Off to Google's sign-in. Inside the app the web view hands Google's page
   // to Safari (Google will not sign in inside an app).
   const connectGoogle = async () => {
-    setGoing(true)
+    setGoing(true); setGErr(null)
     try {
       const r = await fetch(`/api/calendar/google/start${p ? '?app=1' : ''}`, { cache: 'no-store' })
       const j = await r.json().catch(() => ({}))
       if (j.url) { window.location.href = j.url; return }
-    } catch { /* fall through */ }
+      // Said, not just the button coming back (20-role test).
+      setGErr(t(r.status === 409 ? 'dash.sync.gFull' : 'dash.sync.gFailed'))
+    } catch { setGErr(t('dash.sync.gFailed')) }
     setGoing(false)
   }
   const stopGoogle = async (id: string) => {
@@ -206,20 +212,34 @@ export default function AddToCalendar() {
                 <GoogleG />{t('dash.sync.google')}
               </a>
             )}
-            {where.apple === 'native' && (
-              <button type="button" disabled={!feed} onClick={subscribeApple} style={{ ...btn, ...(feed?.appleSynced ? on : {}) }}>
-                <Icon name="calendar" style={{ fontSize: 18 }} />{t('dash.sync.iphone')}{feed?.appleSynced && tick}
-                {feed?.appleSynced && <span className="sr-only">{t('dash.sync.done')}</span>}
+            {/* Already on this phone: nothing to press again -- the same link
+                twice is the same calendar twice (owner, 2026-12-01, 決定 16). */}
+            {where.apple && feed?.appleSynced && (
+              <div role="status" style={{ ...btn, ...on, cursor: 'default' }}>
+                <Icon name="calendar" style={{ fontSize: 18 }} />{where.apple === 'link' && where.label !== 'iphone' ? t('dash.sync.apple') : t('dash.sync.iphone')}{tick}
+                <span className="sr-only">{t('dash.sync.done')}</span>
+              </div>
+            )}
+            {where.apple === 'native' && !feed?.appleSynced && (
+              <button type="button" disabled={!feed} onClick={subscribeApple} style={btn}>
+                <Icon name="calendar" style={{ fontSize: 18 }} />{t('dash.sync.iphone')}
               </button>
             )}
-            {where.apple === 'link' && (
+            {where.apple === 'link' && !feed?.appleSynced && (
               <a href={feed?.webcal || undefined} aria-disabled={!feed || undefined} onClick={e => { if (!feed) e.preventDefault() }}
-                style={{ ...btn, ...(feed?.appleSynced ? on : {}) }}>
-                <Icon name="calendar" style={{ fontSize: 18 }} />{where.label === 'iphone' ? t('dash.sync.iphone') : t('dash.sync.apple')}{feed?.appleSynced && tick}
-                {feed?.appleSynced && <span className="sr-only">{t('dash.sync.done')}</span>}
+                style={btn}>
+                <Icon name="calendar" style={{ fontSize: 18 }} />{where.label === 'iphone' ? t('dash.sync.iphone') : t('dash.sync.apple')}
               </a>
             )}
           </div>
+          {gErr && <p role="alert" style={{ margin: '8px 0 0', fontSize: '12.5px', color: '#c0392b' }}>{gErr}</p>}
+          {/* One way is enough: both on one phone show every lesson twice (決定 16). */}
+          {((gLinked && where.apple && !feed?.appleSynced) || (feed?.appleSynced && google && !gLinked)) && (
+            <p style={{ margin: '8px 0 0', fontSize: '12.5px', color: '#8a5300', lineHeight: 1.5 }}>{t('dash.sync.twiceWarn')}</p>
+          )}
+          {where.apple && feed?.appleSynced && (
+            <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#56647d', lineHeight: 1.5 }}>{t('dash.sync.iphoneRemove')}</p>
+          )}
           {gLinked && (
             <div style={{ marginTop: '10px', background: '#fff', border: '1px solid #dbe6f4', borderRadius: '10px', padding: '4px 12px' }}>
               {accounts.map((a, i) => (
@@ -229,19 +249,20 @@ export default function AddToCalendar() {
                   </span>
                   {stopAsk !== a.id ? (
                     <button type="button" className="tap-auto" onClick={() => setStopAsk(a.id)}
-                      style={{ border: 'none', background: 'none', padding: '4px 0', color: '#c0392b', fontSize: '13px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                      style={{ border: 'none', background: 'none', padding: '0 4px', minHeight: '44px', color: '#c0392b', fontSize: '13px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                       {t('dash.sync.gStop')}
                     </button>
                   ) : (
-                    <span style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <span style={{ flex: 1, fontSize: '12.5px', color: '#56647d', lineHeight: 1.5 }}>{t('dash.sync.gStopAsk')}</span>
-                      <button type="button" className="tap-auto" disabled={stopping} onClick={() => stopGoogle(a.id)}
-                        style={{ border: 'none', borderRadius: '8px', background: '#d93825', color: '#fff', padding: '7px 12px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: stopping ? 0.6 : 1 }}>
-                        {t('dash.sync.gStopYes')}
-                      </button>
+                    // The way out left, the red action right, apart and 44px (20-role test).
+                    <span style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+                      <span style={{ flex: '1 1 100%', fontSize: '12.5px', color: '#56647d', lineHeight: 1.5 }}>{t('dash.sync.gStopAsk')}</span>
                       <button type="button" className="tap-auto" onClick={() => setStopAsk(null)}
-                        style={{ border: 'none', background: 'none', color: '#56647d', fontSize: '13px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-                        {t('common.cancel')}
+                        style={{ border: '1px solid #d3deec', borderRadius: '8px', background: '#fff', color: '#56647d', padding: '0 16px', minHeight: '44px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                        {t('common.no')}
+                      </button>
+                      <button type="button" className="tap-auto" disabled={stopping} onClick={() => stopGoogle(a.id)}
+                        style={{ marginLeft: 'auto', border: 'none', borderRadius: '8px', background: '#d93825', color: '#fff', padding: '0 16px', minHeight: '44px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: stopping ? 0.6 : 1 }}>
+                        {t('dash.sync.gStopYes')}
                       </button>
                     </span>
                   )}
@@ -249,7 +270,7 @@ export default function AddToCalendar() {
               ))}
               {accounts.length < (feed?.googleMax || 3) && (
                 <button type="button" className="tap-auto" disabled={going} onClick={connectGoogle}
-                  style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', borderTop: '1px solid #eef2f8', background: 'none', padding: '9px 0',
+                  style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', borderTop: '1px solid #eef2f8', background: 'none', padding: '0', minHeight: '44px',
                     color: '#2050a0', fontSize: '13px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: going ? 0.6 : 1 }}>
                   {going ? t('dash.sync.gWait') : `＋ ${t('dash.sync.gMore')}`}
                 </button>

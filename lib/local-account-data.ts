@@ -7,7 +7,12 @@ import { forgetFamilyRole } from '@/lib/my-parent'
 
 const SESSION_KEYS = ['msa_chat_draft', 'msa_chat_open', 'msa_chat_about', 'msa_suggest_draft', 'msa.booking.resume', 'msa.booking.family.resume', 'msa_safety_draft']
 const SESSION_PREFIXES = ['msa_scroll:']
-const LOCAL_KEYS = ['msa_cal_device', 'msa_cal_card_seen', 'msa_celebrated', 'msa_monthly_seen']
+/* Not msa_cal_device (20-role test, 2026-12-01): the iPhone calendar's
+   device code stays with the phone. The server keeps one link per device AND
+   person (lib/calendar-feed deviceFeedToken), so someone else signing in
+   gets their own; the same parent signing in again gets the same link back
+   with its ✓ -- forgetting it made a second subscription, every lesson twice. */
+const LOCAL_KEYS = ['msa_cal_card_seen', 'msa_celebrated', 'msa_monthly_seen']
 const LOCAL_PREFIXES = ['msa_qr_v1:', 'msa_times_seen:']
 
 function sweep(store: Storage, keys: string[], prefixes: string[]) {

@@ -95,7 +95,7 @@ export default function TabHost({ children }: { children: React.ReactNode }) {
   )
 }
 
-type Swipe = { x0: number; y0: number; dx: number; dir: 'h' | 'v' | null; t: number[]; xs: number[]; y: number; prev: TabKey | null; next: TabKey | null }
+type Swipe = { x0: number; y0: number; dx: number; dir: 'h' | 'v' | null; t: number[]; xs: number[]; y: number; prev: TabKey | null; next: TabKey | null; from?: TabKey }
 
 function Stage({ here }: { here: TabKey | null }) {
   const role = useFamilyRole()
@@ -286,6 +286,7 @@ function Stage({ here }: { here: TabKey | null }) {
       if (s.next) { const p = panel(s.next); if (p) p.style.transform = `translate3d(${x + w}px,0,0)` }
     }
     const begin = (s: Swipe) => {
+      s.from = curRef.current
       s.y = liveY.current
       saved.current[curRef.current] = s.y
       s.prev = near(-1)
@@ -326,6 +327,14 @@ function Stage({ here }: { here: TabKey | null }) {
         if (done) return
         done = true
         sliding.current = false
+        /* A tab tapped while the pages were still sliding: that tap wins
+           (switchTo has already put it in place and kept its scroll); this
+           slide only lets go (20-role test). */
+        if (curRef.current !== s.from) {
+          settle()
+          window.dispatchEvent(new CustomEvent('msa:tab-swipe', { detail: { moving: false } }))
+          return
+        }
         if (go && to) {
           const was = curRef.current
           saved.current[was] = s.y
@@ -349,6 +358,15 @@ function Stage({ here }: { here: TabKey | null }) {
     }
 
     const onStart = (e: TouchEvent) => {
+      /* A second finger mid-swipe: taken as letting go, so the pages never
+         stop halfway and the page keeps its scroll (20-role test). */
+      const was = swipe.current
+      if (was?.dir === 'h') {
+        cancelAnimationFrame(raf); raf = 0
+        draw()
+        finish(was)
+        return
+      }
       swipe.current = null
       if (e.touches.length !== 1 || sliding.current || !hereRef.current) return
       if (html.classList.contains('msa-kb')) return

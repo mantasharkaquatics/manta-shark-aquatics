@@ -200,7 +200,7 @@ ${REPORT_SHEET_CSS}
    into each swimmer's card -- one navy card per child, like a membership card. */
 .msa-hello { position: relative }
 .msa-hello-in { position: relative; max-width: 1100px; margin: 0 auto; padding: 36px clamp(20px,5vw,48px) 0 }
-.msa-hello h1 { font-family: var(--font-display), 'PingFang TC', serif; font-size: clamp(28px,3vw,36px); font-weight: 900; margin: 0; color: #12254a }
+.msa-hello h1 { font-family: var(--font-display), var(--cjk), serif; font-size: clamp(28px,3vw,36px); font-weight: 900; margin: 0; color: #12254a }
 .msa-hello h1 em { color: #d98900 }
 .msa-hello-date { font-size: 11px; font-weight: 800; letter-spacing: 2.5px; text-transform: uppercase; margin-bottom: 8px }
 .msa-main { max-width: 1100px; margin: 0 auto; padding: clamp(24px,4vw,40px) clamp(20px,5vw,48px) clamp(40px,5vw,64px) }
@@ -385,7 +385,7 @@ html.msa-app [data-view="schedule"] .msa-main { padding-bottom: 0 }
 @media (hover: hover) { .msa-mcard-qr:hover { background: #fff3dc } }
 /* Always two lines tall (owner, 2026-10-26): a long name used to push its
    card's level pill a line lower than its neighbours'. A third line is cut. */
-.msa-mcard-name { font-family: var(--font-display), 'PingFang TC', serif; font-size: 26px; font-weight: 900; line-height: 1.15;
+.msa-mcard-name { font-family: var(--font-display), var(--cjk), serif; font-size: 26px; font-weight: 900; line-height: 1.15;
   margin: 0; min-width: 0; overflow-wrap: anywhere; min-height: calc(2em * 1.15);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden }
 .msa-mcard-lv { display: inline-flex; align-items: center; gap: 7px; align-self: flex-start; margin-top: 12px;
@@ -697,16 +697,6 @@ function formatTime(t: string): string {
   const h12 = h % 12 || 12
   // No break between the time and AM/PM (50-role test: 9:10 / AM at large text).
   return `${h12}:${String(m).padStart(2, '0')}\u00a0${ampm}`
-}
-
-// 08/27/2026. Purchase lines put two dates, a count and a button on one row, so
-// they use the numeric form -- "Aug 27, 2026" is half as wide again and is
-// English on a Chinese page.
-function formatDateNum(d: string | Date): string {
-  const date = typeof d === 'string' ? new Date(d) : d
-  const mm = String(date.getMonth() + 1).padStart(2, '0')
-  const dd = String(date.getDate()).padStart(2, '0')
-  return `${mm}/${dd}/${date.getFullYear()}`
 }
 
 // Dates in the parent's language: "Tue, Sep 29" in English, "9月29日 週二" in
@@ -2000,8 +1990,6 @@ export default function DashboardPage() {
     const stages: StageProgress[] = prog.stages.length === 3
       ? prog.stages
       : [1, 2, 3].map(n => ({ stage: n as 1 | 2 | 3, percent: 0, complete: false, skillCount: 0 }))
-    const curStage = resolveStage(student.current_stage, stages)
-    const curPct = stages[curStage - 1]?.percent ?? 0
     const md = (d: string) => fmtDate(new Date(d.slice(0, 10) + 'T12:00:00Z'), intlOf(locale), { month: 'numeric', day: 'numeric', timeZone: 'UTC' })
     const out: LearnItem[] = []
     if (hasLevel || hasPast) {
@@ -3141,6 +3129,19 @@ export default function DashboardPage() {
     window.location.href = `/booking?reschedule_booking_id=${rescheduleTarget.id}&reschedule_slug=${rescheduleTarget.slug}&reschedule_student_id=${rescheduleTarget.studentId}${partnerParam}${groupParam}`
   }
 
+  // Hooks stay above the early returns below.
+  // ?lesson=<booking id> (the fixed-class page's 到課表): that lesson's
+  // sheet, once the lessons are in (20-role test: it landed on the top).
+  const lessonWant = useRef<string | null>(typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('lesson') : null)
+  useEffect(() => {
+    if (!lessonWant.current || loading) return
+    const id = lessonWant.current
+    const b = upcomingBookings.find(x => x.id === id || x._group?.some(m => m.id === id))
+    lessonWant.current = null
+    try { const u = new URL(window.location.href); u.searchParams.delete('lesson'); window.history.replaceState(null, '', u.toString()) } catch {}
+    // As openLesson (below, past the early returns) would.
+    if (b) { if (inApp && b.status !== 'in_cart') setLessonSheet(b.id); else setLessonDetail(b) }
+  }, [loading, upcomingBookings, inApp])
   if (loading) return (
     // dvh: iOS 100vh includes the area behind Safari's bars (found 2026-10-15).
     <div className="msa-fill" style={{ minHeight: '100dvh', background: 'linear-gradient(180deg, #f4f7fb 0, #e9eff7 640px)', marginTop: 'calc(-1 * var(--nav-space, 0px))', paddingTop: 'var(--nav-space, 0px)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -3802,18 +3803,6 @@ export default function DashboardPage() {
     if (inApp && b.status !== 'in_cart' && upcomingBookings.some(x => x.id === b.id)) setLessonSheet(b.id)
     else setLessonDetail(b)
   }
-  // ?lesson=<booking id> (the fixed-class page's 到課表): that lesson's
-  // sheet, once the lessons are in (20-role test: it landed on the top).
-  const lessonWant = useRef<string | null>(typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('lesson') : null)
-  useEffect(() => {
-    if (!lessonWant.current || loading) return
-    const id = lessonWant.current
-    const b = upcomingBookings.find(x => x.id === id || x._group?.some(m => m.id === id))
-    lessonWant.current = null
-    try { const u = new URL(window.location.href); u.searchParams.delete('lesson'); window.history.replaceState(null, '', u.toString()) } catch {}
-    if (b) openLesson(b)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, upcomingBookings])
   const lessonSheetEl = inApp && sheetB && typeof document !== 'undefined' ? createPortal(
     <div className={'msa-lsheet-wrap' + (viewer ? ' msa-viewer' : '')} onClick={e => { if (e.target === e.currentTarget) setLessonSheet(null) }}>
       <div className="msa-lsheet" role="dialog" aria-modal="true" aria-labelledby="msa-lsheet-h" ref={lessonSheetRef} tabIndex={-1}
@@ -4735,7 +4724,7 @@ export default function DashboardPage() {
           </div>
           {/* All the family's lessons into its calendar, kept up to date
               (owner, 2026-11-02; components/AddToCalendar). */}
-          {upcomingBookings.length > 0 && <AddToCalendar />}
+          <AddToCalendar hasLessons={upcomingBookings.length > 0} />
           {/* Swim Team practice is not a booking, so it is not in the lists:
               one line per swimmer says when it is, and opens the team card
               (20-role test: a team-only family read "no lessons"). */}

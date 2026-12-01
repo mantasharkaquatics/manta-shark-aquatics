@@ -105,6 +105,8 @@ export function idClaims(idToken: string | undefined): { sub: string; email: str
 
 /** The person revoked us in their Google account, or the token expired. */
 class Revoked extends Error {}
+/** The family deleted our calendar in Google Calendar: they have stopped. */
+class Deleted extends Error {}
 
 async function accessToken(refresh: string): Promise<string> {
   const r = await fetch(TOKEN_URL, {
@@ -145,7 +147,10 @@ export async function syncLink(svc: SupabaseClient, link: GoogleLink, want: Awai
   let cal = link.calendar_id
   if (cal) {
     const got = await api(token, 'GET', `/calendars/${encodeURIComponent(cal)}`)
-    if (got.status === 404 || got.status === 410) cal = null // the family deleted it: make it again
+    // The family deleted it in Google Calendar: that is how they stop (owner,
+    // 2026-12-01, 決定 6) -- the link goes and nothing is made again. It
+    // used to come back within the hour.
+    if (got.status === 404 || got.status === 410) throw new Deleted('calendar deleted by the family')
   }
   if (!cal) {
     const made = await api(token, 'POST', '/calendars', { summary: want.name, timeZone: TZ })
@@ -218,10 +223,12 @@ export async function syncFamily(svc: SupabaseClient, parentId: string, only?: {
     const want = await familyEvents(svc, parentId)
     for (const link of links) {
       try { await syncLink(svc, link, want) } catch (e) {
-        if (e instanceof Revoked) {
-          // They took the permission back in Google: forget the link.
+        if (e instanceof Revoked || e instanceof Deleted) {
+          // They took the permission back in Google, or deleted the
+          // calendar: forget the link (a deleted one is stopping, 決定 6).
           await svc.from('google_calendar_links').delete().eq('id', link.id)
-          console.warn('google calendar link revoked; removed', link.id)
+          if (e instanceof Deleted) await fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(link.refresh_token), { method: 'POST' }).catch(() => {})
+          console.warn(e instanceof Deleted ? 'google calendar deleted by the family; link removed' : 'google calendar link revoked; removed', link.id)
         } else {
           const msg = e instanceof Error ? e.message : String(e)
           await svc.from('google_calendar_links').update({ last_error: msg.slice(0, 300) }).eq('id', link.id)

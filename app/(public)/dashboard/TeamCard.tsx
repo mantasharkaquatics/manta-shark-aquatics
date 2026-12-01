@@ -7,6 +7,7 @@
    我的's sheets over 我的, 2026-11-04). */
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useLocale, useT } from '@/lib/i18n/provider'
 import { tDb, dateTag } from '@/lib/i18n'
 import { errorKey } from '@/lib/i18n/errors'
@@ -126,7 +127,7 @@ export default function TeamCard({ memberships, viewer = false, mainName = '', p
                 {/* Ran out: how to go on (20-role test: a red date and nothing else). */}
                 {expired && <>
                   <span style={{ fontSize: '11.5px', color: '#56647d', textAlign: 'right', maxWidth: 180, lineHeight: 1.45 }}>{t('team.prepaidOver')}</span>
-                  <a href="/checkout?plan=team" style={{ fontSize: '12px', fontWeight: 800, color: GOLD, textDecoration: 'underline', minHeight: 32, display: 'inline-flex', alignItems: 'center' }}>{t('team.toMonthly')} ›</a>
+                  <Link href="/checkout?plan=team" style={{ fontSize: '12px', fontWeight: 800, color: GOLD, textDecoration: 'underline', minHeight: 32, display: 'inline-flex', alignItems: 'center' }}>{t('team.toMonthly')} ›</Link>
                 </>}
               </>
             })() : m.cancels_at ? <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: '#c2621a', background: '#fdf1e6', border: '1px solid #f3cfae', borderRadius: '20px', padding: '3px 10px' }}>{t('team.cancels', { date: fmtDate(new Date(m.cancels_at), intlOf(locale), { month: 'short', day: 'numeric' }) })}</span> : <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: m.status === 'active' ? '#1f7a57' : '#c2621a', background: m.status === 'active' ? '#e6f4ee' : '#fdf1e6', border: m.status === 'active' ? '1px solid #b7e0cc' : '1px solid #f3cfae', borderRadius: '20px', padding: '3px 10px' }}>{m.status === 'active' ? t('team.active') : t('team.pastDue')}</span>}

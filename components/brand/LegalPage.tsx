@@ -13,7 +13,7 @@ const css = `
   .lg-doc { max-width: 760px; margin: 0 auto; }
   .lg-back { display: inline-block; font-size: 14px; font-weight: 700; color: ${BRAND.blue}; text-decoration: none; margin-bottom: 8px; }
   .lg-back:hover { color: ${BRAND.navy}; }
-  .lg-doc h2 { font-family: var(--font-display), 'PingFang TC', serif; font-size: 22px; font-weight: 800; color: ${BRAND.navy};
+  .lg-doc h2 { font-family: var(--font-display), var(--cjk), serif; font-size: 22px; font-weight: 800; color: ${BRAND.navy};
                margin: 40px 0 12px; line-height: 1.3; }
   .lg-doc p, .lg-doc li { font-size: 15.5px; line-height: 1.8; color: #34435e; }
   .lg-doc p { margin: 0 0 14px; }
