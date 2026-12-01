@@ -118,9 +118,19 @@ export async function POST(req: NextRequest) {
     if (!id || !reason) return NextResponse.json({ error: 'Write why this voucher is being voided.', code: 'reason_required' }, { status: 400 })
     const { data } = await svc.from('make_up_vouchers')
       .update({ status: 'void', voided_by: admin.id, voided_at: new Date().toISOString(), void_reason: reason })
-      .eq('id', id).eq('status', 'active').select('id')
+      .eq('id', id).eq('status', 'active').select('id, reason')
     if (!data || data.length === 0)
       return NextResponse.json({ error: 'Only an unused voucher can be voided. Refresh and try again.', code: 'not_unused' }, { status: 409 })
+    // Ill, with a doctor's note: the month's late-cancel pass is given back
+    // (owner, 2026-12-01, 決定 13; docs/migration-grace-returned.sql).
+    if (body.return_grace === true && (data[0] as { reason?: string }).reason === 'grace') {
+      const { error: gErr } = await svc.from('make_up_vouchers').update({ grace_returned: true }).eq('id', id)
+      if (gErr) {
+        console.error('admin vouchers: grace not given back', gErr.message)
+        return NextResponse.json({ ok: true, graceReturned: false, code: 'grace_not_returned' })
+      }
+      return NextResponse.json({ ok: true, graceReturned: true })
+    }
     return NextResponse.json({ ok: true })
   }
 

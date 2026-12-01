@@ -198,6 +198,8 @@ export async function GET(req: NextRequest) {
       at: r.created_at,
       points: (r.delta_purchased || 0) + (r.delta_granted || 0),
       balanceAfter: (r.balance_purchased_after || 0) + (r.balance_granted_after || 0),
+      // Said apart on the statement (決定 7): what was bought, the bonus beside.
+      grantedAfter: r.balance_granted_after || 0,
       reason: r.reason,
       note: r.note,
       amountCents: r.amount_cents,
@@ -384,7 +386,42 @@ export async function GET(req: NextRequest) {
       // One lesson, one line: both halves of an hour, both seats of a sibling 1-on-2.
       lateLines = groupLesson(lateLines, (x: any) => x._key || null, combineLesson).map(({ _key, ...x }: any) => x)
     }
-    const merged = [...historyLines, ...payments, ...lateLines]
+    /* A lesson the family turned into a make-up voucher -- the month's
+       late-cancel pass, or leave from a fixed class -- moved no points either:
+       a line of its own says what became of the points booked for it
+       (20-role test, 2026-12-01: the statement showed only the booking). */
+    let vQ = ctx.svc.from('make_up_vouchers')
+      .select('id, created_at, reason, student_id, student2_id, source_booking_id')
+      .eq('parent_id', ctx.parent.id).in('reason', ['grace', 'leave']).not('source_booking_id', 'is', null)
+    if (before) vQ = vQ.lt('created_at', before)
+    const { data: vRows } = await vQ.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit)
+    if (vRows && vRows.length >= limit) full.push(vRows[vRows.length - 1].created_at)
+    let voucherLines: any[] = []
+    if ((vRows || []).length) {
+      const bIds = [...new Set((vRows || []).map((v: any) => v.source_booking_id))]
+      const sIds = [...new Set((vRows || []).flatMap((v: any) => [v.student_id, v.student2_id]).filter(Boolean))]
+      const [{ data: bs }, { data: sts }] = await Promise.all([
+        ctx.svc.from('bookings').select('id, class_session_id').in('id', bIds),
+        ctx.svc.from('students').select('id, full_name').in('id', sIds),
+      ])
+      const cIds = [...new Set((bs || []).map((b: any) => b.class_session_id).filter(Boolean))]
+      const { data: cs } = cIds.length ? await ctx.svc.from('class_sessions').select('id, session_date, start_time').in('id', cIds) : { data: [] as any[] }
+      const sess = new Map((cs || []).map((x: any) => [x.id, x]))
+      const sessOfB = new Map((bs || []).map((b: any) => [b.id, sess.get(b.class_session_id)]))
+      const nm = new Map((sts || []).map((x: any) => [x.id, x.full_name]))
+      voucherLines = (vRows || []).map((v: any) => {
+        const se: any = sessOfB.get(v.source_booking_id)
+        const who = [nm.get(v.student_id), v.student2_id ? nm.get(v.student2_id) : null].filter(Boolean).join(' & ')
+        return {
+          id: 'voucher-' + v.id, at: v.created_at, points: 0, balanceAfter: null,
+          reason: v.reason === 'grace' ? 'voucher_grace' : 'voucher_leave',
+          note: null, amountCents: null, bookingId: v.source_booking_id,
+          lesson: se ? { student: who || null, date: se.session_date, time: String(se.start_time || '').slice(0, 5) || null, count: 1 } : null,
+          invoice: null, _min: v.created_at as string,
+        }
+      })
+    }
+    const merged = [...historyLines, ...payments, ...lateLines, ...voucherLines]
       .sort((a, b) => tsMicros(b.at) - tsMicros(a.at))
 
     /* Cut the page where nothing is split. A line is only safe to show when

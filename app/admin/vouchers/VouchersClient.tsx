@@ -33,6 +33,7 @@ export default function VouchersClient() {
   const [alertMsg, setAlertMsg] = useState<string | null>(null)
   const [voiding, setVoiding] = useState<V | null>(null)
   const [voidReason, setVoidReason] = useState('')
+  const [returnGrace, setReturnGrace] = useState(false)
   const [issuing, setIssuing] = useState(false)
   const [form, setForm] = useState({ parent_id: '', student_id: '', student2_id: '', course_slug: '1on1', minutes: 30, expires_on: '', note: '' })
   const [busy, setBusy] = useState(false)
@@ -51,6 +52,8 @@ export default function VouchersClient() {
     setBusy(false)
     const j = r ? await r.json().catch(() => ({})) : {}
     if (!r || !r.ok) { setAlertMsg(t(VOUCHER_ERROR_KEYS[String((j as any).code || '')] || 'admin.vouchers.err.saveFailed')); return false }
+    // Voided, but the pass could not be given back (the SQL not run yet).
+    if ((j as any).code === 'grace_not_returned') setAlertMsg(t('admin.vouchers.graceNotReturned'))
     await load()
     return true
   }
@@ -96,7 +99,7 @@ export default function VouchersClient() {
             <div className="flex items-center gap-2">
               <span className={`px-2 py-0.5 rounded-md border text-xs ${STATUS_STYLE[v.status] || ''}`}>{STATUSES.includes(v.status) ? t(`admin.vouchers.status.${v.status}`) : v.status}</span>
               {v.status === 'active' && (
-                <button onClick={() => { setVoiding(v); setVoidReason('') }} className="px-3 py-1.5 rounded-lg text-sm border border-red-500/50 text-red-300">{t('admin.vouchers.void')}</button>
+                <button onClick={() => { setVoiding(v); setVoidReason(''); setReturnGrace(false) }} className="px-3 py-1.5 rounded-lg text-sm border border-red-500/50 text-red-300">{t('admin.vouchers.void')}</button>
               )}
             </div>
           </div>
@@ -110,9 +113,16 @@ export default function VouchersClient() {
             <p className="text-gray-400 text-sm mt-1">{voiding.family} · {voiding.swimmers.join(' & ')} · {kindOf(t, voiding)} · {t('admin.vouchers.useBy')} {voiding.expires_on}</p>
             <textarea value={voidReason} onChange={e => setVoidReason(e.target.value)} placeholder={t('admin.vouchers.whyRequired')}
               className="mt-4 w-full rounded-lg bg-[#0d1529] border border-[#1e3a6e] text-white text-sm p-3" rows={3} />
+            {/* A late-cancel voucher voided for illness gives the month's pass back (owner, 2026-12-01, 決定 13). */}
+            {voiding.reason === 'grace' && (
+              <label className="mt-3 flex items-start gap-2 text-sm text-gray-200">
+                <input type="checkbox" checked={returnGrace} onChange={e => setReturnGrace(e.target.checked)} className="mt-1" />
+                <span>{t('admin.vouchers.returnGrace')}</span>
+              </label>
+            )}
             <div className="flex gap-2 mt-4">
               <button onClick={() => setVoiding(null)} className="flex-1 px-3 py-2 rounded-lg border border-gray-600 text-gray-300 text-sm">{t('admin.vouchers.keepIt')}</button>
-              <button disabled={busy || !voidReason.trim()} onClick={async () => { if (await post({ action: 'void', id: voiding.id, reason: voidReason })) setVoiding(null) }}
+              <button disabled={busy || !voidReason.trim()} onClick={async () => { if (await post({ action: 'void', id: voiding.id, reason: voidReason, return_grace: voiding.reason === 'grace' && returnGrace })) setVoiding(null) }}
                 className="flex-1 px-3 py-2 rounded-lg bg-red-500/80 text-white text-sm font-semibold disabled:opacity-50">{t('admin.vouchers.void')}</button>
             </div>
           </div>

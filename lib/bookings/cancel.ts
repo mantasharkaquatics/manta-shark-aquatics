@@ -418,7 +418,8 @@ export async function cancelBookingWithPartner(
       // counts its second child too.
       const kids = [booking.student_id]
       for (const s of ownSeats) if (s.student_id && !kids.includes(s.student_id)) kids.push(s.student_id)
-      const used = await graceUsedThisMonth(svc, kids)
+      // The lesson's month (owner, 2026-12-01, 決定 14).
+      const used = await graceUsedThisMonth(svc, kids, sessionDate || undefined)
       if (kids.some(k => used.has(k))) {
         // Nothing to spend, so the lesson cannot be cancelled online. The
         // dashboard says so before the parent gets here; this is the server
@@ -567,6 +568,7 @@ export async function cancelBookingWithPartner(
           minutes: booking.lesson_group_id ? 60 : 30,
           reason: voucherReason,
           ...voucherWindow(voucherReason, sessionDate),
+          lessonDate: sessionDate || undefined,
           sourceBookingId: booking.id,
           fixedClassId: booking.fixed_class_id ?? null,
         })

@@ -131,12 +131,19 @@ const SYSTEM_ONLY_NOTES = new Set([
   'the invitation was already processed', 'the lessons could not be booked',
   'the other side of the booking could not pay', 'one half of the hour was already taken',
   'a session could not be created', 'a class filled up', 'the two families could not be linked',
+  // 20-role test, 2026-12-01. A new system note written to the ledger must
+  // be listed here (or translated in noteText), or a family reads English.
+  'Pool closed', 'Family booking: another swimmer could not be booked',
+  'Sibling booking: the second lesson could not be booked',
+  'the lesson could not be put back: its seat was taken while it was being moved',
 ])
 
 type LedgerRow = {
   id: string
   at: string
   points: number
+  /** The bonus part of balanceAfter. */
+  grantedAfter?: number
   /** Null on a payment line: it did not move the balance. */
   balanceAfter: number | null
   reason: string
@@ -428,12 +435,15 @@ export function PointsCard({ w, onBuy, zelle, historyFirst = false }: { w: Walle
                       <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#16294a' }}>
                         ${((row.amountCents || 0) / 100).toFixed(2)}
                       </div>
-                    ) : (
+                    ) : row.balanceAfter == null ? null : (
                       <>
                         <div style={{ fontSize: '12.5px', fontWeight: 700, color: row.points >= 0 ? '#1f7a57' : '#16294a' }}>
                           {row.points >= 0 ? '+' : '−'}{Math.abs(row.points).toLocaleString()}
                         </div>
-                        <div style={{ fontSize: '12px', color: '#56647d' }}>{(row.balanceAfter ?? 0).toLocaleString()}</div>
+                        {/* What was left, bought and bonus apart, as the card's
+                            big number reads (決定 7: the rows read the total). */}
+                        <div style={{ fontSize: '12px', color: '#56647d' }}>{Math.max(0, row.balanceAfter - (row.grantedAfter || 0)).toLocaleString()}</div>
+                        {(row.grantedAfter || 0) > 0 && <div style={{ fontSize: '11px', color: '#7a5bc4' }}>{t('dash.pointsGift', { n: (row.grantedAfter || 0).toLocaleString() })}</div>}
                       </>
                     )}
                   </div>
@@ -545,6 +555,56 @@ export function ReferralCard({ focus }: { focus: boolean }) {
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+/* One child's make-up vouchers, each with its kind, the lesson it came from,
+   its dates and its own 用券預約 (owner, 2026-12-01, 決定 8: 我的 opens this
+   when a child holds two or more; one goes straight to booking). */
+export type ListVoucher = {
+  id: string; studentNames: string[]; courseSlug: string; minutes: number; reason: string
+  expiresOn: string; usableFrom?: string | null; fromDate?: string | null; fromTime?: string | null
+}
+export function VoucherListSheet({ vouchers, onClose, canBook = true }: { vouchers: ListVoucher[]; onClose: () => void; canBook?: boolean }) {
+  const t = useT()
+  const locale = useLocale()
+  const box = useDialogFocus(true, onClose)
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+  const day = (d: string) => fmtDate(new Date(d + 'T12:00:00Z'), locale === 'en' ? 'en-US' : locale, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const time = (x: string) => { const [h, m] = x.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
+  const kind = (slug: string, minutes: number) => t('voucher.kind.' + (slug || '1on1') + (slug === '1on1' || !slug ? '.' + (minutes === 60 ? 60 : 30) : slug === '1on2' && minutes === 60 ? '.60' : ''))
+  const REASONS = new Set(['leave', 'grace', 'admin', 'end_of_term', 'moved'])
+  const list = [...vouchers].sort((a, b) => a.expiresOn.localeCompare(b.expiresOn))
+  return (
+    <div className="msa-sheet-back" onClick={onClose}>
+      <div ref={box} className="msa-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t('voucher.sheetTitle')} style={{ background: '#fff', maxWidth: 440 }}>
+        <div className="msa-sheet-head" style={{ background: '#fff', marginBottom: 6 }}>
+          <h2>{t('voucher.sheetTitle')}{list[0] ? ' · ' + list[0].studentNames.join(' & ') : ''}</h2>
+          <button type="button" className="msa-sheet-x tap-auto" onClick={onClose} aria-label={t('common.close')}><span aria-hidden="true">✕</span></button>
+        </div>
+        <p style={{ fontSize: 13, color: '#56647d', lineHeight: 1.6, margin: '0 0 16px' }}>{t('voucher.sheetHint')}</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {list.map(v => (
+            <div key={v.id} style={{ border: '1px solid #e3ebf6', borderRadius: 12, padding: '12px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#16294a' }}>{kind(v.courseSlug, v.minutes)}</div>
+                <div style={{ fontSize: 12.5, color: '#56647d', marginTop: 2 }}>{v.usableFrom && v.usableFrom > today ? t('voucher.window', { from: day(v.usableFrom), to: day(v.expiresOn) }) : t('voucher.useBy', { date: day(v.expiresOn) })}</div>
+                {REASONS.has(v.reason) && (
+                  <div style={{ fontSize: 12, color: '#68768b', marginTop: 2 }}>
+                    {v.fromDate ? t('voucher.source', { reason: t('voucher.reason.' + v.reason), when: day(v.fromDate) + (v.fromTime ? ' ' + time(v.fromTime) : '') }) : t('voucher.reason.' + v.reason)}
+                  </div>
+                )}
+              </div>
+              {canBook && (
+                <a href={`/booking?voucher=${v.id}`} style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 14px', borderRadius: 10, background: BRAND.amber, color: BRAND.navy, fontSize: 13, fontWeight: 800, textDecoration: 'none' }}>
+                  {t('voucher.book')}
+                </a>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }

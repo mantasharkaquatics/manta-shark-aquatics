@@ -251,6 +251,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       candidates: candidates.map(c => ({ ...c, points: perDate.get(c.date) ?? null, ...(alts.has(c.date) ? { alts: alts.get(c.date) } : {}) })),
       balance: wallet.balance,
+      // The bonus part, said apart on the page (決定 7).
+      balanceGranted: wallet.balanceGranted,
       // Owed from a returned payment: the renewal picker says so up front and
       // keeps its confirm off, as commit would refuse it (F114).
       arrears: wallet.arrears,

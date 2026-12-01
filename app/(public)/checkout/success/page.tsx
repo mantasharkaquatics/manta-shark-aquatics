@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { clearAfterTopUp, takeAfterTopUp } from '@/lib/after-topup'
+import { pointsText } from '@/lib/points-split'
 import { useT, useLocale } from '@/lib/i18n/provider'
 import { dateTag } from '@/lib/i18n'
 import { formatTime12h } from '@/lib/date'
@@ -48,6 +49,8 @@ function SuccessContent() {
      asks until the payment is on the books, and says "processing" until then. */
   const [phase, setPhase] = useState<Phase>(isTeam ? 'done' : 'checking')
   const [balance, setBalance] = useState<number | null>(null)
+  // Its bonus part: written "125 點＋1,800 贈送" as everywhere (決定 7).
+  const [gift, setGift] = useState(0)
   // Points still owed after this top-up (a payment that came back). Booking
   // stays paused until it is settled, so the page must not say "you can
   // start booking" (found 2026-10-08).
@@ -76,7 +79,7 @@ function SuccessContent() {
           // The total, as the dashboard and chat show it -- it read the
           // purchased points alone, so a family with granted points saw a
           // smaller number here than anywhere else (found 2026-10-12).
-          if (j.credited) { setBalance(typeof j.balance === 'number' ? j.balance : null); setOwed(Number(j.arrears) > 0 ? Number(j.arrears) : 0); setPhase('done'); return }
+          if (j.credited) { setBalance(typeof j.balance === 'number' ? j.balance : null); setGift(Number(j.balanceGranted) || 0); setOwed(Number(j.arrears) > 0 ? Number(j.arrears) : 0); setPhase('done'); return }
         }
       } catch { /* asked again below */ }
       if (!live) return
@@ -139,7 +142,7 @@ function SuccessContent() {
     // No balance line while points are owed: it would read "Balance: -650"
     // beside "you still owe 650" (2026-10-12). The owed box says it once.
     items = phase === 'done'
-      ? [t('success.points.1'), ...(balance != null && owed === 0 ? [t('success.points.balance', { n: balance.toLocaleString('en-US') })] : []), ...(owed > 0 ? [] : [t('success.points.2')]), t('success.emailSent'), t('success.points.3')]
+      ? [t('success.points.1'), ...(balance != null && owed === 0 ? [t('success.points.balance', { have: pointsText(t, balance, gift) })] : []), ...(owed > 0 ? [] : [t('success.points.2')]), t('success.emailSent'), t('success.points.3')]
       : []
   }
   const ok = phase === 'done' || phase === 'received'

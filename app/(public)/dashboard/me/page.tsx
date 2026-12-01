@@ -10,7 +10,7 @@ import { tDb, joinList } from '@/lib/i18n'
 import { ACCT_CSS } from '@/components/brand/AcctStyles'
 import { appLook } from '@/lib/native-app'
 import { REPORT_SHEET_CSS } from '../report-sheet-css'
-import { SuggestionSheet, PointsCard, ReferralCard, type WalletSummary } from '../FamilySheets'
+import { SuggestionSheet, PointsCard, ReferralCard, VoucherListSheet, type WalletSummary } from '../FamilySheets'
 import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
 import { BRAND } from '@/lib/brand'
 import { fmtDate } from '@/lib/fmt-date'
@@ -93,6 +93,8 @@ html.msa-app .ac-root:has(.mx) { background: #e9eff7; }
 .mx-pl .bar i { display: block; height: 100%; background: #2fb36b; border-radius: 3px; }
 .mx-pl .go { margin-top: auto; padding-top: 6px; font-size: 12.5px; font-weight: 800; color: ${BRAND.blue}; }
 .mx-pl .go.renew { color: #a36100; }
+.mx-pl button.mx-plc-btn { font: inherit; text-align: left; cursor: pointer; min-height: 0; }
+.mx-pl button.mx-plc-btn:focus-visible { outline: 3px solid #f7b733; outline-offset: 2px; }
 .mx-pl a.empty { width: auto; flex: 1; align-items: center; justify-content: center; text-align: center; min-height: 92px; }
 /* Four small buttons. */
 .mx-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
@@ -132,7 +134,8 @@ const QR_MARK = (
 
 type Wallet = WalletSummary
 type Fixed = { id: string; weekday: number; time: string; coachName: string; left: number; total?: number; last: string | null; renewOpen: boolean; studentNames: string[] }
-type Voucher = { id: string; studentId: string; student2Id: string | null; studentNames: string[]; expiresOn: string }
+type Voucher = { id: string; studentId: string; student2Id: string | null; studentNames: string[]; expiresOn: string
+  courseSlug: string; minutes: number; reason: string; usableFrom?: string | null; fromDate?: string | null; fromTime?: string | null }
 type Team = { id: string; student_id: string; student_name?: string; tier_name?: string; team_tier_id?: string | null; status?: string; is_prepaid?: boolean; expires_at?: string | null; cancels_at?: string | null; invoices?: { period_end: string | null }[] }
 type Kid = { id: string; full_name: string; current_level: number | null; gender?: string | null; avatar_look?: unknown }
 
@@ -254,7 +257,9 @@ export default function MePage() {
   /* 我的方案: one card per fixed class, one per child's make-up vouchers, one
      per swim-team place -- each going where it is used. */
   const shortDate = (d: string) => fmtDate(new Date(d + 'T12:00:00Z'), locale === 'en' ? 'en-US' : locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).replace(/ /g, '\u00a0')
-  type Card = { key: string; href: string; kind: string; title: string; who: string; sub: string; subCls?: string; done?: number; act: string; actCls?: string }
+  type Card = { key: string; href: string; kind: string; title: string; who: string; sub: string; subCls?: string; done?: number; act: string; actCls?: string
+    /** Opens here instead of going to href: a child's vouchers, two or more (決定 8). */
+    list?: Voucher[] }
   const cards: Card[] = []
   if (plans) {
     for (const f of plans.fixed) cards.push({
@@ -270,11 +275,17 @@ export default function MePage() {
     for (const v of plans.vouchers) { const k = [v.studentId, v.student2Id].filter(Boolean).sort().join('+'); byOwner.set(k, [...(byOwner.get(k) || []), v]) }
     for (const [k, vs] of byOwner) {
       const first = [...vs].sort((a, b) => a.expiresOn.localeCompare(b.expiresOn))[0]
+      // One voucher: straight to booking with it, its dates said (a leave
+      // voucher's window). Two or more: the list, each with its own button
+      // (owner, 2026-12-01, 決定 8: only the earliest could be reached).
+      const win = vs.length === 1 && first.usableFrom && first.usableFrom > todayLA()
       cards.push({
         key: 'v' + k, href: `/booking?voucher=${first.id}`, kind: t('me.plan.voucher'),
         title: t(vs.length === 1 ? 'me.plan.voucherOne' : 'me.plan.voucherN', { n: vs.length }), who: joinList(locale, first.studentNames),
-        sub: t(vs.length === 1 ? 'dash.plan.expires' : 'dash.plan.firstExpires', { date: shortDate(first.expiresOn) }),
-        subCls: first.expiresOn <= plusDays(todayLA(), 7) ? 'soon' : undefined, act: t('voucher.book'),
+        sub: win ? t('voucher.window', { from: shortDate(first.usableFrom!), to: shortDate(first.expiresOn) })
+          : t(vs.length === 1 ? 'dash.plan.expires' : 'dash.plan.firstExpires', { date: shortDate(first.expiresOn) }),
+        subCls: first.expiresOn <= plusDays(todayLA(), 7) ? 'soon' : undefined, act: t(vs.length === 1 ? 'voucher.book' : 'me.plan.voucherSee'),
+        list: vs.length > 1 ? vs : undefined,
       })
     }
     for (const m of plans.team) {
@@ -299,6 +310,7 @@ export default function MePage() {
   // 2026-11-04: it used to go to 首頁 first, and closing left the family
   // there); with several swimmers, which one first.
   const [qrKid, setQrKid] = useState<Kid | null>(null)
+  const [voucherList, setVoucherList] = useState<Voucher[] | null>(null)
   // Who has a lesson today, and when: those come first in the picker, and one
   // alone opens at once (50-role test, 2026-11-05: the desk scanned swimmers
   // with nothing booked). Read when the QR is asked for.
@@ -427,6 +439,14 @@ export default function MePage() {
               {c.who && <small className="who">{c.who}</small>}
               <small className={c.subCls}>{c.sub}</small>
             </span>
+          ) : c.list ? (
+            <button key={c.key} type="button" className="mx-plc mx-plc-btn tap-auto" onClick={() => setVoucherList(c.list!)}>
+              <span className="k">{c.kind}</span>
+              <b>{c.title}</b>
+              {c.who && <small className="who">{c.who}</small>}
+              <small className={c.subCls}>{c.sub}</small>
+              <span className="go">{c.act} ›</span>
+            </button>
           ) : (
             <Link key={c.key} href={c.href}>
               <span className="k">{c.kind}</span>
@@ -479,6 +499,7 @@ export default function MePage() {
         </div>
       )}
       {sheet === 'suggest' && <SuggestionSheet onClose={() => setSheet(null)} />}
+      {voucherList && <VoucherListSheet vouchers={voucherList} onClose={() => setVoucherList(null)} />}
       {/* A decision: kind ② (決定 9), the way out left, 登出 right. */}
       {qrKid && <QRModal key={qrKid.id} student={qrKid} onClose={() => setQrKid(null)} lesson={lessonOf(qrKid.id)} look={lookOf(qrKid)}
         status={qrStatus(qrKid.id)} openAt={openAtOf(qrKid.id)}

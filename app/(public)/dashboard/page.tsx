@@ -1875,16 +1875,27 @@ export default function DashboardPage() {
   /* Which child's vouchers the sheet shows -- null for all of them. Each child
      gets their own card under 我的方案 (owner, 2026-10-03). */
   const [voucherKey, setVoucherKey] = useState<string | null>(null)
+  // By the lesson's month (owner, 2026-12-01, 決定 14): 'YYYY-MM-01' -> who.
+  const [graceByMonth, setGraceByMonth] = useState<Record<string, { used: string[]; on: Record<string, { date: string; time: string | null }> }>>({})
+  // Not read (yet, or it failed): a late cancel is not offered as if the
+  // pass were there (20-role test, 2026-12-01).
+  const [vouchersState, setVouchersState] = useState<'loading' | 'ok' | 'err'>('loading')
   const loadVouchers = useCallback(async () => {
     try {
       const r = await fetch('/api/parent/vouchers')
-      if (!r.ok) return
+      if (!r.ok) { setVouchersState('err'); return }
       const j = await r.json()
       setVouchers(j.vouchers || [])
       setGraceUsed(new Set(j.graceUsed || []))
       setGraceOn(j.graceUsedOn || {})
-    } catch {}
+      setGraceByMonth(j.graceByMonth || {})
+      setVouchersState('ok')
+    } catch { setVouchersState('err') }
   }, [])
+  const monthOf = (d: string) => d.slice(0, 8) + '01'
+  /** Who has used the pass of this lesson's month. */
+  const usedFor = (date?: string | null) => (date && graceByMonth[monthOf(date)] ? new Set(graceByMonth[monthOf(date)].used) : graceUsed)
+  const onFor = (date?: string | null) => (date && graceByMonth[monthOf(date)] ? graceByMonth[monthOf(date)].on : graceOn)
   useEffect(() => { loadVouchers() }, [loadVouchers])
   // Fixed classes with lessons to come: one line each, opening the class page
   // (renew / change slot).
@@ -1994,7 +2005,8 @@ export default function DashboardPage() {
     if (b.voucher_id) return late ? 'makeupLose' : 'makeupBack'
     if (late) {
       if (b.partner_booking_id || b.points_charged == null) return 'pair'
-      if ((kids && kids.length ? kids : [b.student_id || '']).some(k => graceUsed.has(k))) return 'noGrace'
+      const used = usedFor(b.session_date)
+      if ((kids && kids.length ? kids : [b.student_id || '']).some(k => used.has(k))) return 'noGrace'
       return 'grace'
     }
     return b.fixed_class_id ? 'leave' : 'refund'
@@ -3270,7 +3282,14 @@ export default function DashboardPage() {
     b.fixed_class_id && !b.voucher_id
       ? (late ? t('dash.up.leaveLate') : t('dash.up.leave'))
       : (late ? t('dash.up.cancelLate') : t('dash.up.cancel'))
-  const openCancel = (b: Booking, late: boolean, kind: CancelKind, points: number, changed?: boolean) =>
+  const openCancel = (b: Booking, late: boolean, kind: CancelKind, points: number, changed?: boolean) => {
+    // The month's pass could not be read: not offered as if it were there
+    // (20-role test, 2026-12-01; the server would refuse after the confirm).
+    if (kind === 'grace' && vouchersState !== 'ok') {
+      loadVouchers()
+      setInfoModal({ eyebrow: t('dash.up.cancel'), title: t('dash.grace.unsureTitle'), message: t('dash.grace.unsure'), actionLabel: t('dash.up.messageUs'), onAction: () => chatAbout(b), closeLabel: t('common.close') })
+      return
+    }
     setCancelTarget({
       // src and changed: shown again with the new outcome when the server
       // says the clock has moved it (cancelBooking, OUTCOME_CHANGED).
@@ -3288,6 +3307,7 @@ export default function DashboardPage() {
       voucherFrom: b.fixed_class_id && !b.voucher_id && !late ? shortDate(laterOf(plusDays(b.session_date, -14), getTodayLA())) : undefined,
       ...(b.fixed_class_id && !b.voucher_id && !late ? { voucherBy: shortDate(plusDays(b.session_date, 14)) } : {}),
     })
+  }
   // Fixed class / make-up, shown beside the swimmer's name.
   const LessonTag = ({ b }: { b: Booking }) => (b.voucher_id || b.fixed_class_id) ? (
     <span style={{ marginLeft: '8px', fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.04em', padding: '2px 7px', borderRadius: '999px', verticalAlign: '2px',
@@ -3301,10 +3321,10 @@ export default function DashboardPage() {
   // greyed control becomes a "contact us" button carrying the real reason.
   // Which day the month's pass went on, and what not coming means (owner,
   // 2026-11-06, run-2 J87 選項 A).
-  const lateLockHelp = (b: { course_slug?: string | null; partner_booking_id?: string | null; student_name?: string; student_id?: string | null }) => {
+  const lateLockHelp = (b: { course_slug?: string | null; partner_booking_id?: string | null; student_name?: string; student_id?: string | null; session_date?: string }) => {
     if (b.partner_booking_id) return t('dash.up.cancelPairHelp')
     const name = joinList(locale, (b.student_name || '').split(',').map(x => x.trim()).filter(Boolean))
-    const on = b.student_id ? graceOn[b.student_id] : undefined
+    const on = b.student_id ? onFor(b.session_date)[b.student_id] : undefined
     const when = on ? fmtDate(new Date(on.date + 'T12:00:00Z'), intlOf(locale), { month: 'short', day: 'numeric', timeZone: 'UTC' }) + (on.time ? ' ' + formatTime(on.time) : '') : ''
     return (when ? t('dash.up.graceUsedOnHelp', { name, when }) : t('dash.up.graceUsedHelp', { name })) + '\n' + t('dash.up.noShowNote')
   }
@@ -3538,7 +3558,8 @@ export default function DashboardPage() {
               // Named in the modal and in the "grace used" note: both
               // children, or the one whose grace is already gone.
               const pairNames = pair.map(x => x.student_name).filter(Boolean).join(', ')
-              const spentName = pair.filter(x => graceUsed.has(x.student_id || '')).map(x => x.student_name).filter(Boolean).join(', ') || m.student_name
+              const usedM = usedFor(m.session_date)
+              const spentName = pair.filter(x => usedM.has(x.student_id || '')).map(x => x.student_name).filter(Boolean).join(', ') || m.student_name
               const cEnabled = ck !== 'pair' && ck !== 'noGrace' && cancellingId !== m.id && m.status !== 'pending_partner'
               // Checked in: the lesson is happening, nothing to cancel
               // (as on the single card). A sibling 1-on-2 is one
@@ -3603,8 +3624,8 @@ export default function DashboardPage() {
                         </button>
                       ) : late ? (
                         <button
-                          onClick={() => openChatOr(lateLockHelp({ ...m, student_name: spentName, student_id: pair.find(x => graceUsed.has(x.student_id || ''))?.student_id || m.student_id }), undefined, m)}
-                          title={lateLockHelp({ ...m, student_name: spentName, student_id: pair.find(x => graceUsed.has(x.student_id || ''))?.student_id || m.student_id })}
+                          onClick={() => openChatOr(lateLockHelp({ ...m, student_name: spentName, student_id: pair.find(x => usedM.has(x.student_id || ''))?.student_id || m.student_id }), undefined, m)}
+                          title={lateLockHelp({ ...m, student_name: spentName, student_id: pair.find(x => usedM.has(x.student_id || ''))?.student_id || m.student_id })}
                           style={{ padding: '4px 10px', borderRadius: '8px', border: '1px solid #e3ebf6', background: 'transparent', color: '#56647d', fontSize: '10px', fontWeight: 600, cursor: 'pointer' }}>
                           {t('dash.up.cancelLocked')}
                         </button>
@@ -3888,6 +3909,18 @@ export default function DashboardPage() {
     if (inApp && b.status !== 'in_cart' && upcomingBookings.some(x => x.id === b.id)) setLessonSheet(b.id)
     else setLessonDetail(b)
   }
+  // ?lesson=<booking id> (the fixed-class page's 到課表): that lesson's
+  // sheet, once the lessons are in (20-role test: it landed on the top).
+  const lessonWant = useRef<string | null>(typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('lesson') : null)
+  useEffect(() => {
+    if (!lessonWant.current || loading) return
+    const id = lessonWant.current
+    const b = upcomingBookings.find(x => x.id === id || x._group?.some(m => m.id === id))
+    lessonWant.current = null
+    try { const u = new URL(window.location.href); u.searchParams.delete('lesson'); window.history.replaceState(null, '', u.toString()) } catch {}
+    if (b) openLesson(b)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, upcomingBookings])
   const lessonSheetEl = inApp && sheetB && typeof document !== 'undefined' ? createPortal(
     <div className={'msa-lsheet-wrap' + (viewer ? ' msa-viewer' : '')} onClick={e => { if (e.target === e.currentTarget) setLessonSheet(null) }}>
       <div className="msa-lsheet" role="dialog" aria-modal="true" aria-labelledby="msa-lsheet-h" ref={lessonSheetRef} tabIndex={-1}
@@ -4128,9 +4161,11 @@ export default function DashboardPage() {
             </p>
             {/* Ill with a doctor's note: the desk returns the points and the
                 pass is kept -- say it before the pass is spent (決定 1). */}
-            {cancelTarget.type !== 'reject' && cancelTarget.kind === 'grace' && (
+            {/* A make-up inside 24 hours too: ill with a doctor's note, the
+                desk issues it again (20-role test; docs/fixed-class-spec.md). */}
+            {cancelTarget.type !== 'reject' && (cancelTarget.kind === 'grace' || cancelTarget.kind === 'makeupLose') && (
               <p style={{ fontSize: '13px', color: '#1f6b45', background: '#e7f6ec', borderRadius: '10px', padding: '10px 12px', lineHeight: 1.6, margin: '-12px 0 20px' }}>
-                {t('dash.cancelModal.sick')}{' '}
+                {t(cancelTarget.kind === 'makeupLose' ? 'dash.cancelModal.sickMakeup' : 'dash.cancelModal.sick')}{' '}
                 <button type="button" className="tap-auto" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', fontWeight: 800, color: '#2050a0', cursor: 'pointer', textDecoration: 'underline' }}
                   onClick={() => { const tg = cancelTarget; setCancelTarget(null); if (tg.src) { chatAbout(tg.src); return } openChat('', { about: [tg.studentName, tg.date + ' ' + tg.time, tg.courseTypeId ? tDb(locale, 'course_types', tg.courseTypeId, tg.courseName) : tg.courseName].filter(Boolean).join(' · ') }) }}>
                   {t('dash.up.messageUs')} ›

@@ -1906,5 +1906,7 @@
   "admin.times.migration": "Run docs/migration-swim-times.sql on this database first.",
   "admin.times.err.load": "The meets did not load. Try again.",
   "admin.times.err.save": "That was not saved. Try again.",
-  "admin.times.onReport": "Timed test (goes live with this report)"
+  "admin.times.onReport": "Timed test (goes live with this report)",
+  "admin.vouchers.returnGrace": "Ill, with a doctor's note: give back this month's late-cancel pass",
+  "admin.vouchers.graceNotReturned": "The voucher was voided, but the late-cancel pass could not be given back. Run docs/migration-grace-returned.sql first."
 }

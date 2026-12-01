@@ -14,6 +14,7 @@ import { openChat } from '@/lib/chat-open'
 import { APP_BACK_EVENT } from '@/lib/app-back'
 import { useTabPanel } from '@/lib/tab-panel'
 import { groupBandOf } from '@/lib/zone-colors'
+import { afterSpend, pointsText } from '@/lib/points-split'
 import { appLook } from '@/lib/native-app'
 import { SectionTitle, DoneRow, SelectCard, StepBar, COURSE_COLORS, CourseIcon, AmPmColumns, MonthCalendar, TimeLabel } from './parts'
 import { fmtDate } from '@/lib/fmt-date'
@@ -95,8 +96,10 @@ function matchCoaches(sets: string[][], taken: Set<string> = new Set()): string[
   return null
 }
 
-export default function FamilyBooking({ kids, courses, location, balance, face, onExit, onPair }: {
+export default function FamilyBooking({ kids, courses, location, balance, gift = 0, face, onExit, onPair }: {
   kids: Kid[]; courses: Course[]; location: string | null; balance: number
+  /** The bonus part of balance: points are said "125 點＋1,800 贈送" (決定 7). */
+  gift?: number
   face: (k: Kid) => React.ReactNode; onExit: () => void
   /** Two children: book them as a 1-on-2 on the booking page instead. */
   onPair?: () => void
@@ -135,7 +138,7 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
   const [done, setDone] = useState(false)
   // What was booked, kept for the done card (50-role test, 2026-11-05: it said
   // only "all booked").
-  const [booked, setBooked] = useState<{ rows: string[]; when: string; total: number; left: number } | null>(null)
+  const [booked, setBooked] = useState<{ rows: string[]; when: string; total: number; left: string } | null>(null)
   /* The family's make-up vouchers: a single lesson booked for several
      children takes each child's matching one first, as booking one child
      does (14-role test 2, J02: it charged points instead). Never for every
@@ -367,12 +370,12 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
       const when = way === 'weekly'
         ? t('fam.done.weekly', { weekday: wkName(dowOf(dts[0])), n: dts.length, from: mdOf(dts[0]), to: mdOf(dts[dts.length - 1]) })
         : dayLabel(dts[0])
-      setBooked({ rows: plan.map(p => `${kidName(p.kid)} · ${p.time ? t12(p.time) : ''}${coachName(p.coach) ? ' · ' + t('dash.up.coach', { name: coachName(p.coach) }) : ''}`), when, total, left: Math.max(0, balance - total) })
+      setBooked({ rows: plan.map(p => `${kidName(p.kid)} · ${p.time ? t12(p.time) : ''}${coachName(p.coach) ? ' · ' + t('dash.up.coach', { name: coachName(p.coach) }) : ''}`), when, total, left: (() => { const a = afterSpend(balance, gift, total); return pointsText(t, a.total, a.gift) })() })
       setDone(true); pageScrollTo(0); return
     }
     const who = typeof d.which === 'number' && plan[d.which] ? t('fam.err.who', { name: kidName(plan[d.which].kid) }) : ''
     const k = d.code === 'week_gone' ? 'fam.err.weekGoneFixed' : d.code === 'slot_gone' ? 'fam.err.slotGone' : d.error === 'NOT_ENOUGH_POINTS' ? null : errorKey(d.error)
-    setErr(who + (d.error === 'NOT_ENOUGH_POINTS' ? t('booking.short.body', { have: balance.toLocaleString(), need: total.toLocaleString() }) : k ? t(k) : t('fam.err.generic')))
+    setErr(who + (d.error === 'NOT_ENOUGH_POINTS' ? t('booking.short.body', { have: pointsText(t, balance, gift), need: total.toLocaleString() }) : k ? t(k) : t('fam.err.generic')))
     // What was there may be gone now: read it again. A single time that was
     // taken is dropped and the times are read again (20-role test).
     setRefresh(x => x + 1)
@@ -391,7 +394,7 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
         <div style={{ background: '#f6f9fd', borderRadius: 10, padding: '10px 12px', margin: '0 0 14px', fontSize: 14, lineHeight: 1.7, color: '#16294a' }}>
           <div style={{ fontWeight: 800 }}>{booked.when}</div>
           {booked.rows.map(r => <div key={r}>{r}</div>)}
-          <div style={{ marginTop: 6, color: '#56647d' }}>{t('fam.done.points', { points: booked.total.toLocaleString(), left: booked.left.toLocaleString() })}</div>
+          <div style={{ marginTop: 6, color: '#56647d' }}>{t('fam.done.points', { points: booked.total.toLocaleString(), left: booked.left })}</div>
         </div>
       )}
       <Link href="/dashboard/schedule" style={{ display: 'inline-block', padding: '12px 20px', borderRadius: 10, background: AMBER, color: NAVY, fontWeight: 800, textDecoration: 'none' }}>{t('fam.toSchedule')}</Link>
@@ -691,7 +694,7 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
             )}
             <p style={{ margin: '0 0 12px', fontWeight: 800, fontSize: 17, color: NAVY }}>{t('fam.total', { n: total.toLocaleString() })}</p>
             {enough && total > balance ? (
-              <p style={{ color: '#c0392b', margin: 0, fontSize: 14 }}>{t('booking.short.body', { have: balance.toLocaleString(), need: total.toLocaleString() })} <Link href="/plans#buy" style={{ color: '#1f5fbf', fontWeight: 700 }}>{t('booking.short.cta')}</Link></p>
+              <p style={{ color: '#c0392b', margin: 0, fontSize: 14 }}>{t('booking.short.body', { have: pointsText(t, balance, gift), need: total.toLocaleString() })} <Link href="/plans#buy" style={{ color: '#1f5fbf', fontWeight: 700 }}>{t('booking.short.cta')}</Link></p>
             ) : (
               // Too few weeks: the button stays, greyed, and says how many
               // more (14-role test 2, J44: it turned into a red line).
@@ -712,7 +715,7 @@ export default function FamilyBooking({ kids, courses, location, balance, face, 
                 {arr === 'b2b' && slug === '1on1' && plan.map(p => (
                   <span key={p.kid} style={{ display: 'block', color: '#16294a' }}>{kidName(p.kid)} · {p.time ? t12(p.time) : ''}{coachName(p.coach) ? ' · ' + t('dash.up.coach', { name: coachName(p.coach) }) : ''}</span>
                 ))}
-                <span style={{ display: 'block', margin: '8px 0' }}>{t('fam.ask.body', { n: (weekly ? ticked.size : 1) * plan.length, points: total.toLocaleString(), left: Math.max(0, balance - total).toLocaleString() })}</span>
+                <span style={{ display: 'block', margin: '8px 0' }}>{t('fam.ask.body', { n: (weekly ? ticked.size : 1) * plan.length, points: total.toLocaleString(), left: (() => { const a = afterSpend(balance, gift, total); return pointsText(t, a.total, a.gift) })() })}</span>
                 <span style={{ display: 'block', fontSize: 12.5 }}>{weekly ? t('booking.policy.fixed') + ' ' + t('booking.policy.fixedEnd') : t('booking.policy.single')}{covered.size > 0 ? ' ' + t('booking.policy.makeUp') : ''}</span>
               </ConfirmDialog>
             )}

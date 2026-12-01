@@ -35,6 +35,7 @@ import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
 import { MascotEmpty, MascotLoading, MascotTip } from '@/components/MascotHelper'
 import LoadFailed from '@/components/LoadFailed'
 import { openPayment, PAY_RETURN_EVENT } from '@/lib/pay-redirect'
+import { afterSpend, pointsText } from '@/lib/points-split'
 import { appLook } from '@/lib/native-app'
 import SwimmerFace from '@/components/swimmer/SwimmerFace'
 import { lookOf } from '@/lib/swimmer-look'
@@ -79,6 +80,8 @@ interface Coach { id: string; first_name: string; last_name: string }
 interface TimeSlot { time: string; label: string; available: boolean; enrolled: number; max: number; session_id?: string; within24h?: boolean; fill?: string; waitable?: boolean }
 type Wallet = {
   balance: number
+  /** The bonus part of balance (spent first; 決定 7: always said apart). */
+  balanceGranted?: number
   lessonsCompleted: number
   forgiveness: number
   /** Points owed after a payment came back; nothing books until settled. */
@@ -1160,6 +1163,10 @@ export default function BookingPage() {
   const singlePath = wayFlow && way === 'single'
 
   const balance = wallet?.balance ?? 0
+  const giftPts = wallet?.balanceGranted ?? 0
+  // "125 點＋1,800 贈送", now or after spending some (決定 7).
+  const have = (total = balance) => pointsText(t, total, Math.min(giftPts, total))
+  const haveAfter = (cost: number) => { const a = afterSpend(balance, giftPts, cost); return pointsText(t, a.total, a.gift) }
 
   /** The price of one lesson at a given date and time, or null if this course
    *  is not paid for with points (Swim Team) or nothing is selected yet. */
@@ -2322,11 +2329,10 @@ export default function BookingPage() {
     if ([...recurSel.values()].some(x => x.date === ds)) { setRecurMsg(t('booking.recur.err.hourSameDay')); return }
     const pts = Number(h.points) || 0
     const item = { date: ds, time: h.start_time, label: `${formatTime(h.start_time)} – ${formatTime(h.end_time)}`, points: pts, coachId: solo.coach1_id, coachName: coachName(solo.coach1_id) }
-    if (dueOf([...recurSel.values(), item], 60) > balance) { setRecurMsg(t('booking.short.body', { have: nf(balance), need: nf(dueOf([...recurSel.values(), item], 60)) })); return }
+    if (dueOf([...recurSel.values(), item], 60) > balance) { setRecurMsg(t('booking.short.body', { have: have(), need: nf(dueOf([...recurSel.values(), item], 60)) })); return }
     setRecurSel(prev => new Map(prev).set(key, item))
   }
 
-  const balanceAfter = Math.max(0, balance - bookingCost)
 
   /** Saves what is chosen so far before "Buy points" leaves the page
    *  (takeResume / restoreResume put it back). */
@@ -3004,7 +3010,7 @@ export default function BookingPage() {
 
         {/* What is left, read again after the booking (50-role test, 2026-11-05). */}
         {!isTrial && !isReschedule && !isPartnerBookingSuccess && (
-          <p style={{ fontSize: '14px', color: '#16294a', fontWeight: 700, margin: '0 0 16px' }}>{t('booking.success.left', { n: nf(balance) })}</p>
+          <p style={{ fontSize: '14px', color: '#16294a', fontWeight: 700, margin: '0 0 16px' }}>{t('booking.success.left', { have: have() })}</p>
         )}
         <Link href="/dashboard" style={{
           display: 'block', padding: '13px 32px',
@@ -3153,7 +3159,7 @@ export default function BookingPage() {
                 ))}
               </div>
             )}
-            <FamilyBooking key={location ?? 'all'} kids={students.filter(s => famTicked.includes(s.id))} courses={courseTypes} location={location ?? null} balance={balance}
+            <FamilyBooking key={location ?? 'all'} kids={students.filter(s => famTicked.includes(s.id))} courses={courseTypes} location={location ?? null} balance={balance} gift={giftPts}
               face={k => <SwimmerFace look={lookOf(students.find(s => s.id === k.id)!)} size={40} />} onExit={() => { setSiblingMode(false); pageScrollTo(0) }}
               onPair={() => {
                 /* 1-on-2 for the two ticked children (owner, 2026-11-04, 問題 5 選項 A):
@@ -3367,7 +3373,7 @@ export default function BookingPage() {
                 background: '#fdecea', border: '1px solid #f5c2bd',
                 borderRadius: '10px', fontSize: '14px', color: '#c0392b',
               }}>
-                <Icon name="warn" /> {t('booking.short.body', { have: nf(balance), need: nf(cheapestFor(selectedCourse.slug, paidSeats, isHourLesson ? 60 : 30)) })}
+                <Icon name="warn" /> {t('booking.short.body', { have: have(), need: nf(cheapestFor(selectedCourse.slug, paidSeats, isHourLesson ? 60 : 30)) })}
                 <div><BuyPointsLink label={t('booking.short.cta')} /></div>
               </div>
             )}
@@ -3423,7 +3429,7 @@ export default function BookingPage() {
                 </div>
                 {selectedStudent2 && !(selectedStudent2 as any).isPartner && balance < cheapestFor('1on2', 2, isHourLesson ? 60 : 30) && (
                   <div style={{ marginTop: '10px', padding: '10px 14px', background: '#fdecea', border: '1px solid #f5c2bd', borderRadius: '8px', fontSize: '13px', color: '#c0392b' }}>
-                    <Icon name="warn" /> {t('booking.short.twoSeats', { have: nf(balance), need: nf(cheapestFor('1on2', 2, isHourLesson ? 60 : 30)) })}
+                    <Icon name="warn" /> {t('booking.short.twoSeats', { have: have(), need: nf(cheapestFor('1on2', 2, isHourLesson ? 60 : 30)) })}
                     <div><BuyPointsLink label={t('booking.short.cta')} /></div>
                   </div>
                 )}
@@ -3783,14 +3789,14 @@ export default function BookingPage() {
                           make the family think points are taken (owner, 2026-10-03). */}
                       {!makeUp && !isReschedule && (
                         <div style={{ fontSize: '13px', color: '#56647d', marginBottom: '10px' }}>
-                          {t('booking.hour.cost')} · {t('booking.balance', { n: nf(hourBalance) })}
+                          {t('booking.hour.cost')} · {t('booking.balance', { have: have(hourBalance) })}
                         </div>
                       )}
                       {!hourLoading && rows.length > 0 && !canAffordHour && (
                         <div style={{ background: '#eef4fc', border: '1px solid #c9d8ee', borderRadius: '10px', padding: '14px 16px', marginBottom: '12px' }}>
                           <div style={{ fontSize: '14px', fontWeight: 700, color: GOLD, marginBottom: '4px' }}>{t('booking.short.title')}</div>
                           <div style={{ fontSize: '13px', color: '#56647d', lineHeight: 1.5 }}>
-                            {t('booking.short.body', { have: nf(hourBalance), need: nf(cheapest) })}
+                            {t('booking.short.body', { have: have(hourBalance), need: nf(cheapest) })}
                           </div>
                           <BuyPointsLink label={t('booking.short.cta')} />
                         </div>
@@ -4655,7 +4661,7 @@ export default function BookingPage() {
                         leaving a button that can never light up. */}
                     {tenCost > 0 && otherTotal + tenCost > balance && (
                       <div style={{ fontSize: '13px', color: '#c0392b', background: '#fdecea', border: '1px solid #f5c2bd', borderRadius: '8px', padding: '8px 10px', marginTop: '8px', lineHeight: 1.6 }}>
-                        {t('booking.recur.notEnoughFor10', { n: FIXED_CLASS_MIN_LESSONS, need: nf(tenCost), have: nf(Math.max(0, balance - otherTotal)) })}
+                        {t('booking.recur.notEnoughFor10', { n: FIXED_CLASS_MIN_LESSONS, need: nf(tenCost), have: haveAfter(otherTotal) })}
                         <div><BuyPointsLink label={t('booking.short.cta')} /></div>
                       </div>
                     )}
@@ -4742,7 +4748,7 @@ export default function BookingPage() {
                   </span>
                   {!makeUp && (
                     <span style={{ fontSize: '13px', color: '#56647d', fontVariantNumeric: 'tabular-nums' }}>
-                      {t('booking.price.after')} {t('points.unit', { n: nf(Math.max(0, balance - basketTotal)) })}
+                      {t('booking.price.after')} {haveAfter(basketTotal)}
                     </span>
                   )}
                 </div>
@@ -4892,7 +4898,7 @@ export default function BookingPage() {
                   "-4 pts, -3 pts": they are multiplied together and rounded down
                   once, so per-line whole numbers would not add up to the total
                   and a parent subtracting them would find us out. */}
-              {!isTrial && !isReschedule && (planOne ? onePrice : recurPlan.length === 0 && bookingPrice) && (() => { const bookingPrice = (planOne ? onePrice : bookingPriceSingle)!; const covered = planOne ? recurCover.has(lessonKey(planOne)) : (!!selectedHour && hourCovered); const bookingCost = planOne ? (covered ? 0 : planOne.points) : bookingCostSingle; const balanceAfter = Math.max(0, balance - bookingCost); return (
+              {!isTrial && !isReschedule && (planOne ? onePrice : recurPlan.length === 0 && bookingPrice) && (() => { const bookingPrice = (planOne ? onePrice : bookingPriceSingle)!; const covered = planOne ? recurCover.has(lessonKey(planOne)) : (!!selectedHour && hourCovered); const bookingCost = planOne ? (covered ? 0 : planOne.points) : bookingCostSingle; return (
                 <div style={{ paddingTop: '6px', marginTop: '10px', borderTop: '1px solid #e3ebf6' }}>
                   {/* The base line only when something came off it: otherwise
                       it is the same number as the total right under it. */}
@@ -4912,7 +4918,7 @@ export default function BookingPage() {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: '14px', color: '#56647d' }}>{t('booking.price.after')}</span>
-                    <span style={{ fontSize: '14px', fontWeight: 700, color: '#56647d', fontVariantNumeric: 'tabular-nums' }}>{t('points.unit', { n: nf(balanceAfter) })}</span>
+                    <span style={{ fontSize: '14px', fontWeight: 700, color: '#56647d', fontVariantNumeric: 'tabular-nums' }}>{haveAfter(bookingCost)}</span>
                   </div>
                   {/* An invitation charges nobody until it is accepted (found
                       2026-10-07: "balance after booking" read as taken now). */}
@@ -4951,14 +4957,14 @@ export default function BookingPage() {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: '14px', color: '#56647d' }}>{t('booking.price.after')}</span>
-                    <span style={{ fontSize: '14px', fontWeight: 700, color: '#56647d', fontVariantNumeric: 'tabular-nums' }}>{t('points.unit', { n: nf(Math.max(0, balance - recurTotal)) })}</span>
+                    <span style={{ fontSize: '14px', fontWeight: 700, color: '#56647d', fontVariantNumeric: 'tabular-nums' }}>{haveAfter(recurTotal)}</span>
                   </div>
                 </div>
               )}
             </div>
             {!isTrial && !isReschedule && !makeUp && !arrearsBlocks && (recurPlan.length > 0 ? recurTotal > balance : bookingCost > balance) && (
               <div style={{ background: '#fdecea', border: '1px solid #f5c2bd', borderRadius: '10px', padding: '14px 18px', marginBottom: '20px', fontSize: '14px', color: '#c0392b' }}>
-                <Icon name="warn" /> {t('booking.short.body', { have: nf(balance), need: nf(recurPlan.length > 0 ? recurTotal : bookingCost) })}
+                <Icon name="warn" /> {t('booking.short.body', { have: have(), need: nf(recurPlan.length > 0 ? recurTotal : bookingCost) })}
                 <div><BuyPointsLink label={t('booking.short.cta')} /></div>
               </div>
             )}

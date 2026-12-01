@@ -1906,5 +1906,7 @@
   "admin.times.migration": "請先在這個資料庫執行 docs/migration-swim-times.sql。",
   "admin.times.err.load": "比賽資料沒有載入，請再試一次。",
   "admin.times.err.save": "沒有存到，請再試一次。",
-  "admin.times.onReport": "測驗秒數（跟這份報告一起核准）"
+  "admin.times.onReport": "測驗秒數（跟這份報告一起核准）",
+  "admin.vouchers.returnGrace": "因病（有醫生證明），還回這個月的晚取消機會",
+  "admin.vouchers.graceNotReturned": "補課券已作廢，但晚取消機會沒有還回去。請先執行 docs/migration-grace-returned.sql。"
 }

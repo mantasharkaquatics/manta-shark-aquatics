@@ -1906,5 +1906,7 @@
   "admin.times.migration": "请先在这个资料库执行 docs/migration-swim-times.sql。",
   "admin.times.err.load": "比赛资料没有载入，请再试一次。",
   "admin.times.err.save": "没有存到，请再试一次。",
-  "admin.times.onReport": "测验秒数（跟这份报告一起核准）"
+  "admin.times.onReport": "测验秒数（跟这份报告一起核准）",
+  "admin.vouchers.returnGrace": "因病（有医生证明），还回这个月的晚取消机会",
+  "admin.vouchers.graceNotReturned": "补课券已作废，但晚取消机会没有还回去。请先执行 docs/migration-grace-returned.sql。"
 }

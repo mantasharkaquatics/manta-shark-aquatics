@@ -94,17 +94,28 @@ export function voucherFitsDate(v: { expires_on: string; usable_from?: string | 
   return date <= v.expires_on && (!v.usable_from || date >= v.usable_from)
 }
 
-/** Which children have already used this month's grace. */
-export async function graceUsedThisMonth(svc: Svc, studentIds: string[], today: string = getTodayLA()): Promise<Set<string>> {
+/* The month's pass rows of these children: a pass the desk gave back
+   (grace_returned, docs/migration-grace-returned.sql, 決定 13) does not
+   count. Before that migration runs the column is missing and every row
+   counts, as before. */
+async function graceRows(svc: Svc, cols: string, month: string, list: string) {
+  const q = () => svc.from('make_up_vouchers').select(cols).eq('grace_month', month)
+    .or(`student_id.in.(${list}),student2_id.in.(${list})`)
+  const r = await q().eq('grace_returned', false)
+  return r.error ? await q() : r
+}
+
+/** Which children have already used the grace of `day`'s month. Since
+ *  2026-12-01 (owner, 決定 14) the month is the LESSON's, not the day of
+ *  cancelling: pass the lesson's date. */
+export async function graceUsedThisMonth(svc: Svc, studentIds: string[], day: string = getTodayLA()): Promise<Set<string>> {
   if (studentIds.length === 0) return new Set()
   // A sibling 1-on-2's grace voucher names both children and uses both
   // children's grace (owner, 2026-10-03), so the second child counts too.
   const ids = studentIds.filter(id => /^[0-9a-f-]{36}$/i.test(id))
   if (ids.length === 0) return new Set()
   const list = ids.join(',')
-  const { data } = await svc.from('make_up_vouchers')
-    .select('student_id, student2_id').eq('grace_month', monthOfDate(today))
-    .or(`student_id.in.(${list}),student2_id.in.(${list})`)
+  const { data } = await graceRows(svc, 'student_id, student2_id', monthOfDate(day), list) as { data: { student_id: string; student2_id: string | null }[] | null }
   const want = new Set(ids)
   const out = new Set<string>()
   for (const r of data || []) for (const s of [r.student_id, r.student2_id]) if (s && want.has(s)) out.add(s)
@@ -114,13 +125,11 @@ export async function graceUsedThisMonth(svc: Svc, studentIds: string[], today: 
 /** The lesson each child's grace this month was used on, as date and time
  *  (run-2 J87: the "cannot cancel online" box says which day). Two steps,
  *  not a nested join. Children without one are absent. */
-export async function graceUsedOn(svc: Svc, studentIds: string[], today: string = getTodayLA()): Promise<Record<string, { date: string; time: string | null }>> {
+export async function graceUsedOn(svc: Svc, studentIds: string[], day: string = getTodayLA()): Promise<Record<string, { date: string; time: string | null }>> {
   const ids = studentIds.filter(id => /^[0-9a-f-]{36}$/i.test(id))
   if (ids.length === 0) return {}
   const list = ids.join(',')
-  const { data: vs } = await svc.from('make_up_vouchers')
-    .select('student_id, student2_id, source_booking_id').eq('grace_month', monthOfDate(today))
-    .or(`student_id.in.(${list}),student2_id.in.(${list})`)
+  const { data: vs } = await graceRows(svc, 'student_id, student2_id, source_booking_id', monthOfDate(day), list) as { data: { student_id: string; student2_id: string | null; source_booking_id: string | null }[] | null }
   const src = [...new Set((vs || []).map((v: { source_booking_id: string | null }) => v.source_booking_id).filter(Boolean))] as string[]
   if (!src.length) return {}
   const { data: bs } = await svc.from('bookings').select('id, class_session_id').in('id', src)
@@ -152,6 +161,8 @@ export type IssueInput = {
   createdBy?: string | null
   note?: string | null
   today?: string
+  /** The lesson cancelled: a grace voucher counts in its month (決定 14). */
+  lessonDate?: string
 }
 
 /**
@@ -165,7 +176,9 @@ export async function issueVoucher(svc: Svc, v: IssueInput): Promise<{ voucher?:
   const row = {
     parent_id: v.parentId, student_id: v.studentId, student2_id: v.student2Id ?? null,
     course_slug: v.courseSlug, minutes, reason: v.reason,
-    grace_month: v.reason === 'grace' ? monthOfDate(v.today || getTodayLA()) : null,
+    // The lesson's month (owner, 2026-12-01, 決定 14): the same lesson never
+    // turns on whether it is cancelled before or after midnight.
+    grace_month: v.reason === 'grace' ? monthOfDate(v.lessonDate || v.today || getTodayLA()) : null,
     expires_on: v.expiresOn,
     usable_from: v.usableFrom ?? null,
     source_booking_id: v.sourceBookingId ?? null, fixed_class_id: v.fixedClassId ?? null,

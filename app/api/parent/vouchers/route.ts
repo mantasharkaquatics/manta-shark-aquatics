@@ -36,6 +36,11 @@ export async function GET() {
     const lessonOf = new Map((srcBookings || []).map((b: any) => [b.id, sessOf.get(b.class_session_id) as any]))
     const kidIds = ((kids || []) as { id: string }[]).map(k => k.id)
     const [used, usedOn] = await Promise.all([graceUsedThisMonth(svc, kidIds, today), graceUsedOn(svc, kidIds, today).catch(() => ({}))])
+    // The pass counts in the LESSON's month (owner, 2026-12-01, 決定 14): a
+    // lesson inside 24 hours may be next month's, so that month is sent too.
+    const d = new Date(today + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1, 1)
+    const nextDay = d.toISOString().slice(0, 10)
+    const [usedNext, usedOnNext] = await Promise.all([graceUsedThisMonth(svc, kidIds, nextDay), graceUsedOn(svc, kidIds, nextDay).catch(() => ({}))])
     return NextResponse.json({
       vouchers: (vs || []).map((v: any) => ({
         id: v.id, studentId: v.student_id, student2Id: v.student2_id,
@@ -47,6 +52,10 @@ export async function GET() {
       graceMonth: monthOfDate(today),
       graceUsed: [...used],
       graceUsedOn: usedOn,
+      graceByMonth: {
+        [monthOfDate(today)]: { used: [...used], on: usedOn },
+        [monthOfDate(nextDay)]: { used: [...usedNext], on: usedOnNext },
+      },
     })
   } catch (e) {
     console.error('parent/vouchers failed:', e)

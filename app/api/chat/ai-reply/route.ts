@@ -610,7 +610,9 @@ export async function POST(req: NextRequest) {
     if (r.kind === 'assessment') return "A Swim Assessment can't be cancelled or moved online; the team handles it (escalate_to_human)."
     if (r.started) return 'This lesson has already started or happened today; it can no longer be cancelled.'
     if (r.status !== 'confirmed') return 'This lesson cannot be cancelled online; the team can help (escalate_to_human).'
-    const late = (key: string) => `the dashboard button "${translate(lang, key)}"`
+    // Where the button is, in the app and on the website (20-role test: "the
+    // dashboard" read as 首頁, where the app has no lesson list).
+    const late = (key: string) => `the button "${translate(lang, key)}" (in the app: the 課表 / Schedule tab -> tap the lesson -> at the bottom of its sheet; on the website: My Dashboard's lesson list)`
     if (!r.late) {
       if (r.kind === 'make_up') return 'More than 24 hours ahead: cancelling gives the make-up voucher back to the family (same dates; extended to 7 days from today if fewer are left). No points are involved. A make-up cannot be rescheduled.'
       if (r.kind === 'fixed_class') {
@@ -626,8 +628,8 @@ export async function POST(req: NextRequest) {
     if (r.shared) return 'Inside 24 hours, shared with another family: it cannot be cancelled online at all; the parent must contact the team (escalate_to_human).'
     if (r.slug === '1on2' && !r.siblings) return 'Inside 24 hours: this 1-on-2 cannot be cancelled online; the team handles it (escalate_to_human).'
     const who = r.siblings ? `BOTH children's (${r.kidNames.join(' & ')})` : `${r.kidNames[0] || 'the child'}'s`
-    if (r.graceUsedBy.length) return `Inside 24 hours: the points are not returned, and this month's grace is already used by ${r.graceUsedBy.join(' & ')}, so it cannot be cancelled online. Offer to pass it to the team.`
-    return `Inside 24 hours: the points are not returned. The parent can use ${who} monthly grace with ${late(r.kind === 'fixed_class' ? 'dash.up.leaveLate' : 'dash.up.cancelLate')} on their dashboard: the lesson becomes a make-up voucher valid 4 weeks (not points). This chat cannot do it.`
+    if (r.graceUsedBy.length) return `Inside 24 hours: the points are not returned, and the grace of this lesson's month is already used by ${r.graceUsedBy.join(' & ')}, so it cannot be cancelled online. Offer to pass it to the team.`
+    return `Inside 24 hours: the points are not returned. The parent can use ${who} monthly grace with ${late(r.kind === 'fixed_class' ? 'dash.up.leaveLate' : 'dash.up.cancelLate')}: the lesson becomes a make-up voucher valid 4 weeks (not points). This chat cannot do it.`
   }
 
   async function fetchLessonRows(pastNotFuture: boolean) {
@@ -735,7 +737,12 @@ export async function POST(req: NextRequest) {
     const lateKids = !pastNotFuture
       ? [...new Set(kept.filter(k => !k.earlierToday && k.mins < CANCEL_LOCK_MINUTES).flatMap(k => k.g.map(x => x.b.student_id)).filter(Boolean))]
       : []
-    const graceUsed = lateKids.length ? await graceUsedThisMonth(svc, lateKids) : new Set<string>()
+    // The pass counts in the lesson's month (owner, 2026-12-01, 決定 14):
+    // a lesson inside 24 hours may be next month's.
+    const lateMonths = [...new Set(kept.filter(k => !k.earlierToday && k.mins < CANCEL_LOCK_MINUTES).map(k => k.g[0].s.session_date.slice(0, 8) + '01'))]
+    const graceByMonth = new Map<string, Set<string>>()
+    if (lateKids.length && !pastNotFuture) for (const m of lateMonths) graceByMonth.set(m, await graceUsedThisMonth(svc, lateKids, m))
+    const graceUsedIn = (date: string) => graceByMonth.get(date.slice(0, 8) + '01') || new Set<string>()
     const nameOf = (id: string) => stuMap.get(id)?.full_name || 'Unknown'
 
     const out = []
@@ -777,7 +784,7 @@ export async function POST(req: NextRequest) {
         ...(!pastNotFuture ? {
           if_cancelled_now: cancelRule({
             kind, slug, status: b.status, started: earlierToday, late, shared, siblings, kidNames,
-            graceUsedBy: kidIds.filter(id => graceUsed.has(id)).map(nameOf),
+            graceUsedBy: kidIds.filter(id => graceUsedIn(s.session_date).has(id)).map(nameOf),
           }),
         } : {}),
         _ids: g.map(x => x.b.id),

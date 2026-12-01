@@ -239,7 +239,7 @@ export default function SiblingBooking({ students, courses, location, balance, o
           </ul>
           <p style={{ margin: '0 0 12px', fontWeight: 800, color: NAVY }}>{t('sib.total', { n: total })}</p>
           {total > balance ? (
-            <p style={{ color: '#c0392b', margin: 0 }}>{t('booking.short.body', { have: balance.toLocaleString('en-US'), need: total.toLocaleString('en-US') })} <a href="/plans#buy" style={{ color: '#1f5fbf', fontWeight: 700 }}>{t('booking.short.cta')}</a></p>
+            <p style={{ color: '#c0392b', margin: 0 }}>{t('booking.short.body', { have: t('points.unit', { n: balance.toLocaleString('en-US') }), need: total.toLocaleString('en-US') })} <a href="/plans#buy" style={{ color: '#1f5fbf', fontWeight: 700 }}>{t('booking.short.cta')}</a></p>
           ) : (
             <button type="button" onClick={confirm} disabled={busy}
               style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: BRAND.amber, color: NAVY, fontWeight: 800, fontSize: 16, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>

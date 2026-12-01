@@ -24,6 +24,7 @@ import { openChat } from '@/lib/chat-open'
 import Icon from '@/components/ui/Icon'
 import LoadFailed from '@/components/LoadFailed'
 import { AFTER_TOPUP_KEY } from '@/lib/after-topup'
+import { afterSpend, pointsText } from '@/lib/points-split'
 import { useFamilyRole } from '@/lib/use-viewer'
 
 type FC = {
@@ -134,7 +135,23 @@ export default function FixedClassPage() {
   const router = useRouter()
   // A lesson inside 24 hours cannot be taken leave of here: tapping it says
   // where to go instead (50-role test, 2026-11-05: it did nothing).
-  const [in24, setIn24] = useState<{ date: string; start: string } | null>(null)
+  const [in24, setIn24] = useState<{ date: string; start: string; bookingId?: string } | null>(null)
+  // Whether the month's late-cancel pass is still there for this lesson
+  // (20-role test: the box could only say "if it is still there").
+  const [in24Grace, setIn24Grace] = useState<{ used: boolean; on?: { date: string; time: string | null } } | null>(null)
+  useEffect(() => {
+    if (!in24 || !fc) { setIn24Grace(null); return }
+    let live = true
+    fetch('/api/parent/vouchers', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(j => {
+      if (!live || !j) return
+      const m = (j.graceByMonth || {})[in24.date.slice(0, 8) + '01']
+      if (!m) return
+      const kids = [fc.studentId, fc.student2Id].filter(Boolean) as string[]
+      const who = kids.find(k => (m.used || []).includes(k))
+      setIn24Grace({ used: !!who, on: who ? (m.on || {})[who] : undefined })
+    }).catch(() => {})
+    return () => { live = false }
+  }, [in24, fc])
   const in24Box = useDialogFocus(!!in24, () => setIn24(null))
 
   // Leave for any lesson more than 24 hours away -- the home page only lists
@@ -226,6 +243,8 @@ export default function FixedClassPage() {
   const [weeks, setWeeks] = useState(WEEKS_STEP)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [balance, setBalance] = useState(0)
+  // The bonus part of it, said apart (決定 7).
+  const [gift, setGift] = useState(0)
   // Owed from a returned payment (F114): nothing renews until it is paid.
   const [owed, setOwed] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -251,7 +270,7 @@ export default function FixedClassPage() {
       const j = await res.json().catch(() => ({}))
       if (!res.ok) { setErr(tErrOf(j)); setBusy(false); return }
       const list: Cand[] = j.candidates || []
-      setCands(list); setWeeks(w); setBalance(j.balance ?? 0); setOwed(Number(j.arrears) || 0); setRenewOpenUI(true)
+      setCands(list); setWeeks(w); setBalance(j.balance ?? 0); setGift(Number(j.balanceGranted) || 0); setOwed(Number(j.arrears) || 0); setRenewOpenUI(true)
       if (keep) setTicked(keep)
       else {
         // The first ten open weeks the wallet covers, as the booking page does.
@@ -452,10 +471,13 @@ export default function FixedClassPage() {
               <h3 id="fc-in24-title">{t('fixedPage.in24.title')}</h3>
               <div className="what">{joinList(locale, fc.studentNames)} · {tDb(locale, 'course_types', fc.courseTypeId, fc.courseName)}
                 <small>{day(in24.date)} · {formatTime12h(in24.start)}</small></div>
-              <p>{t('fixedPage.in24.body')}</p>
+              <p>{in24Grace === null ? t('fixedPage.in24.body')
+                : in24Grace.used ? t(in24Grace.on ? 'fixedPage.in24.usedOn' : 'fixedPage.in24.used', { when: in24Grace.on ? day(in24Grace.on.date, { month: 'short', day: 'numeric' }) : '' })
+                : t('fixedPage.in24.free')}</p>
               <div className="msa-dlg-acts">
                 <button className="msa-dlg-no" onClick={() => { const d = in24; setIn24(null); openChat('', { about: aboutClass(day(d.date, { month: 'short', day: 'numeric', weekday: 'short' }) + ' ' + formatTime12h(d.start)) }) }}>{t('dash.up.messageUs')}</button>
-                <button className="msa-dlg-yes" onClick={() => { setIn24(null); router.push('/dashboard/schedule') }}>{t('fixedPage.in24.toSchedule')}</button>
+                {/* Straight to that lesson's sheet (?lesson=), not the top of 課表. */}
+                {!in24Grace?.used && <button className="msa-dlg-yes" onClick={() => { const d = in24; setIn24(null); router.push('/dashboard/schedule' + (d.bookingId ? '?lesson=' + encodeURIComponent(d.bookingId) : '')) }}>{t('fixedPage.in24.toSchedule')}</button>}
               </div>
             </div>
           </div>
@@ -475,7 +497,7 @@ export default function FixedClassPage() {
                   return <small>{t('fixedPage.renew.ask.range', { from: day(ds[0], { month: 'short', day: 'numeric' }), to: day(ds[ds.length - 1], { month: 'short', day: 'numeric' }) })}
                     {off.length > 0 ? ' ' + t('fixedPage.renew.ask.skipped', { dates: joinList(locale, off) }) : ''}</small>
                 })()}</div>
-              <p>{t('fixedPage.renew.ask.body', { points: total.toLocaleString(), left: Math.max(0, balance - total).toLocaleString() })}</p>
+              <p>{t('fixedPage.renew.ask.body', { points: total.toLocaleString(), left: (() => { const a = afterSpend(balance, gift, total); return pointsText(t, a.total, a.gift) })() })}</p>
               {/* The same rule the first sign-up states (決定 4). */}
               <p>{t('booking.policy.fixedEnd')}</p>
               <div className="msa-dlg-acts">
@@ -632,7 +654,7 @@ export default function FixedClassPage() {
                       </>
                       const label = [day(l.date), subOf(l) ? l.coachName : '', pool, l.within24h ? t('fixedPage.in24h') : ''].filter(Boolean).join(' · ')
                       return !viewer && l.within24h && l.bookingId ? (
-                        <button key={l.date} type="button" className={cls} aria-label={label} onClick={() => { setMsg(null); setIn24({ date: l.date, start: l.start }) }}>{inner}</button>
+                        <button key={l.date} type="button" className={cls} aria-label={label} onClick={() => { setMsg(null); setIn24({ date: l.date, start: l.start, bookingId: l.bookingId || undefined }) }}>{inner}</button>
                       ) : viewer || l.within24h || !l.bookingId ? (
                         <span key={l.date} className={cls} aria-label={label} role="text">{inner}</span>
                       ) : (
@@ -700,14 +722,14 @@ export default function FixedClassPage() {
                       <button type="button" className="fc-later" disabled={busy}
                         onClick={() => loadRenew(weeks + WEEKS_STEP, new Set(ticked))}>{busy ? t('booking.recur.loading') : t('booking.recur.later')}</button>
                       {tenCost > 0 && tenCost > balance && (
-                        <div className="ac-err">{t('booking.recur.notEnoughFor10', { n: FIXED_CLASS_MIN_LESSONS, need: tenCost.toLocaleString('en-US'), have: balance.toLocaleString('en-US') })}{' '}
+                        <div className="ac-err">{t('booking.recur.notEnoughFor10', { n: FIXED_CLASS_MIN_LESSONS, need: tenCost.toLocaleString('en-US'), have: pointsText(t, balance, gift) })}{' '}
                           {/* Back here after topping up, with the weeks still ticked (20-role test). */}
                           <a href={`/plans?course=${encodeURIComponent(fc.courseSlug)}&short=${Math.max(0, tenCost - balance)}#buy`} onClick={keepRenewForTopUp}>{t('booking.short.cta')} ›</a></div>
                       )}
                       <div className="fc-sum">
                         <div><span>{t('booking.recur.wouldAdd')}</span><span>{ticked.size}</span></div>
                         <div><span>{t('booking.recur.wouldTotal')}</span><span>{t('points.unit', { n: total.toLocaleString() })}</span></div>
-                        <div><span>{t('booking.price.after')}</span><span>{t('points.unit', { n: Math.max(0, balance - total).toLocaleString() })}</span></div>
+                        <div><span>{t('booking.price.after')}</span><span>{(() => { const a = afterSpend(balance, gift, total); return pointsText(t, a.total, a.gift) })()}</span></div>
                       </div>
                       <div className="ac-pair" style={{ marginTop: 12, flexWrap: 'wrap' }}>
                         <button className="ac-btn line" style={{ flex: '1 1 120px' }} onClick={() => setRenewOpenUI(false)}>{t('common.cancel')}</button>
