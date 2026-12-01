@@ -65,7 +65,10 @@ export async function getOrCreateCode(svc: Svc, parentId: string): Promise<strin
 export async function lookupCode(svc: Svc, rawCode: unknown) {
   const code = normalizeCode(rawCode)
   if (code.length !== CODE_LENGTH) return null
-  const { data } = await svc.from('parents').select('id, first_name, last_name').eq('referral_code', code).maybeSingle()
+  const { data, error } = await svc.from('parents').select('id, first_name, last_name').eq('referral_code', code).maybeSingle()
+  // A read that failed is not "no such code" (20-role test: a good link was
+  // forgotten and the reward lost for good): the caller says try again.
+  if (error) throw new Error('referral lookup failed: ' + error.message)
   if (!data) return null
   // "Shane C." -- enough for a friend to recognise, nothing more.
   const initial = String(data.last_name || '').trim().charAt(0)

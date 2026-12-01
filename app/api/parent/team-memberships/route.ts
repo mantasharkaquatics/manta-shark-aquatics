@@ -72,6 +72,9 @@ export async function GET(req: Request) {
         student_name: nameById[m.student_id] || '',
         tier_name: Array.isArray(m.team_tiers) ? m.team_tiers[0]?.name : m.team_tiers?.name,
         status: m.status, started_at: m.started_at, view_only: true,
+        // Whether it still runs, without dates or money (owner, 2026-12-01,
+        // 決定 11: a lapsed or failed place read "active" to them).
+        state: isLapsedPrepaid(m) || m.status === 'expired' ? 'lapsed' : m.status === 'past_due' ? 'past_due' : 'active',
       }
     }
     let invoices: { date: string; period_end: string | null; url: string | null }[] = []

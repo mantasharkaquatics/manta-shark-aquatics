@@ -497,7 +497,7 @@ export function ReferralCard({ focus }: { focus: boolean }) {
   // A phone gets the system share sheet (LINE, Messages, WhatsApp...); a
   // computer copies the link.
   const share = async () => {
-    const text = t('ref.shareText', { n: data.points })
+    const text = t('ref.shareText', { n: data.points, code: data.code })
     if (typeof navigator !== 'undefined' && (navigator as any).share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
       try { await (navigator as any).share({ title: 'Manta Shark Aquatics', text, url: data.link }); return } catch { /* cancelled */ }
     }

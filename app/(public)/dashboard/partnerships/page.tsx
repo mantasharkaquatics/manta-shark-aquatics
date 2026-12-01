@@ -70,13 +70,34 @@ export default function PartnershipsPage() {
     setLoading(false)
   }
 
+  // Busy while it is made, and a failure said (20-role test: nothing showed).
+  const [codeBusy, setCodeBusy] = useState(false)
+  const [codeErr, setCodeErr] = useState<string | null>(null)
   const getMyCode = async () => {
-    const res = await fetch('/api/partnerships/invite', { method: 'POST' })
-    if (res.ok) {
-      const data = await res.json()
-      setMyInviteCode(data.invite_code)
-      setMyCodeExpires(typeof data.expires_at === 'string' ? data.expires_at : null)
+    if (codeBusy) return
+    setCodeBusy(true); setCodeErr(null)
+    try {
+      const res = await fetch('/api/partnerships/invite', { method: 'POST', signal: AbortSignal.timeout(15000) })
+      const data = await res.json().catch(() => null)
+      if (res.ok && data?.invite_code) {
+        setMyInviteCode(data.invite_code)
+        setMyCodeExpires(typeof data.expires_at === 'string' ? data.expires_at : null)
+      } else setCodeErr(t('link.codeFailed'))
+    } catch { setCodeErr(t('link.codeFailed')) }
+    setCodeBusy(false)
+  }
+  /* A phone shares it through the system sheet (LINE, Messages...), as the
+     referral card does; else it is copied, and "copied" is said only when it
+     was (20-role test: it said so even when the copy was refused). */
+  const shareCode = async (code: string) => {
+    const text = t('link.shareText', { code })
+    if ((navigator as Navigator & { share?: (d: ShareData) => Promise<void> }).share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      try { await navigator.share({ text }); return } catch { /* cancelled: try copying */ }
     }
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(true); setTimeout(() => setCopied(false), 2000)
+    } catch { setCodeErr(t('link.copyFailed')) }
   }
 
   /* 連結 first asks whose code it is and says what each family will see; the
@@ -218,13 +239,14 @@ export default function PartnershipsPage() {
               <div className="ac-row ac-codeRow" style={{ gap: 10 }}>
                 <div className="ac-code">{myInviteCode}</div>
                 <button type="button" className={'ac-btn ' + (copied ? 'ok' : 'gold')}
-                  onClick={() => { navigator.clipboard.writeText(myInviteCode); setCopied(true); setTimeout(() => setCopied(false), 2000) }}>
+                  onClick={() => shareCode(myInviteCode)}>
                   {copied ? '✓ ' + t('link.copied') : t('link.copy')}
                 </button>
               </div>
             ) : (
-              <button type="button" className="ac-btn gold block" onClick={getMyCode}>{t('link.generateCode')}</button>
+              <button type="button" className="ac-btn gold block" onClick={getMyCode} disabled={codeBusy}>{codeBusy ? t('link.generating') : t('link.generateCode')}</button>
             )}
+            {codeErr && <p role="alert" className="ac-err" style={{ marginTop: 8 }}>{codeErr}</p>}
             {/* Date AND time (audit F68 review): the code stops at the minute
                 it was made, 14 days on, not at the end of that day. */}
             {myInviteCode && myCodeExpires && !isNaN(new Date(myCodeExpires).getTime()) && (

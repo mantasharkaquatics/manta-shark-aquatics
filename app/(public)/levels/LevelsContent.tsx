@@ -1,5 +1,6 @@
 'use client'
 
+import { useFamilyRole } from '@/lib/use-viewer'
 import { useState } from 'react'
 import Link from 'next/link'
 import { useT, useLocale } from '@/lib/i18n/provider'
@@ -111,6 +112,7 @@ const css = `
 export default function LevelsContent() {
   const t = useT()
   const { signedIn, allAssessed } = useFamilyStatus()
+  const famRole = useFamilyRole()
   const locale = useLocale()
   const [activeLevel, setActiveLevel] = useState(0)
   const [openAccordion, setOpenAccordion] = useState<number | null>(null)
@@ -285,9 +287,11 @@ export default function LevelsContent() {
             {/* A signed-in parent is not sent to a blank register form (found
                 2026-10-08): their account, or booking once every swimmer has a level. */}
             {signedIn
-              ? <Link href={allAssessed ? '/booking' : '/dashboard'} className="b-btn gold">{t(allAssessed ? 'common.ctaBookLesson' : 'common.ctaMyAccount')}</Link>
+              // A view-only member books nothing: their page, and who books (20-role test).
+              ? <Link href={allAssessed && (famRole === 'main' || famRole === 'full') ? '/booking' : '/dashboard'} className="b-btn gold">{t(allAssessed && (famRole === 'main' || famRole === 'full') ? 'common.ctaBookLesson' : 'common.ctaMyAccount')}</Link>
               : <Link href="/register" className="b-btn gold">{t('levels.cta.button')}</Link>}
           </div>
+          {signedIn && famRole === 'viewer' && <p className="l-note">{t('viewer.bookByMain')}</p>}
           {!signedIn && <p className="l-note">{t('levels.cta.note')}</p>}
         </div>
       </section>

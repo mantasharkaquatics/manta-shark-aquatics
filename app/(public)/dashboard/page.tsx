@@ -22,6 +22,7 @@ import { tDb, dateTag, joinList, getT, isLocale, matchLocaleTags, LOCALE_COOKIE,
 import { errorKey, errorKeyFor } from '@/lib/i18n/errors'
 import { loadDict } from '@/lib/i18n/load'
 import NoticeModal from '@/components/NoticeModal'
+import TeamCard from './TeamCard'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { LEVEL_COLORS, stageProgress, resolveStage, stageNameKey, type StageProgress } from '@/lib/levels'
 import { REPORT_SHEET_CSS } from './report-sheet-css'
@@ -316,6 +317,12 @@ html.msa-app[data-text-size] [data-view="home"] .msa-hello h1 { font-size: 17px 
 .msa-mcard-tiles .msa-new-dot { position: absolute; top: 4px; right: 4px; margin: 0 }
 .msa-mcard-tiles button:focus-visible { outline: 2px solid #f7b733; outline-offset: 2px }
 @media (hover: hover) { .msa-mcard-tiles button:hover { background: rgba(255,255,255,0.2) } }
+.msa-practice { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; margin: 0 0 12px; padding: 10px 14px; min-height: 52px;
+  background: #fff; border: 1px solid #f3cdc8; border-left: 4px solid #e05a4a; border-radius: 12px; font: inherit; color: #16294a; cursor: pointer }
+.msa-practice .ic { color: #c0392b; font-size: 18px; flex: none }
+.msa-practice .tx { flex: 1; min-width: 0 }
+.msa-practice b { display: block; font-size: 14px; font-weight: 800 }
+.msa-practice small { display: block; font-size: 12.5px; color: #56647d; font-weight: 600 }
 .msa-busy-line { position: fixed; z-index: 70; left: 50%; transform: translateX(-50%); top: calc(var(--nav-space, 0px) + 10px); background: #12254a; color: #fff; font-size: 14px; font-weight: 700; padding: 9px 18px; border-radius: 999px; box-shadow: 0 6px 18px rgba(18,37,74,.25); white-space: nowrap }
 /* The family's next lesson, one line under the cards; amber with 報到 on the day. */
 .msa-nextline { margin-top: 10px; background: #fff; border: 1px solid #d3deec; border-radius: 16px }
@@ -1375,133 +1382,6 @@ function WaitlistCard() {
 /** Two pool ids are the same pool (a row read before the migration has none = the default pool). */
 const samePool = (a?: string | null, b?: string | null) => (a || DEFAULT_LOCATION_ID) === (b || DEFAULT_LOCATION_ID)
 
-function TeamCard({ memberships, viewer = false }: { viewer?: boolean; memberships: { id: string; student_name: string; tier_name: string; team_tier_id?: string; monthly_price_cents?: number; status: string; cancels_at?: string | null; expires_at?: string | null; is_prepaid?: boolean; weekly_slots?: { weekday: number; start_time: string; end_time: string; coach_name: string; location_id?: string | null }[]; invoices?: { date: string; period_end: string | null; url: string | null }[] }[] }) {
-  const locale = useLocale()
-  const [portalLoading, setPortalLoading] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  // Good news after a cancellation (a voucher added or given back) -- not an
-  // error, so not the "something went wrong" notice.
-  const [doneMsg, setDoneMsg] = useState<string | null>(null)
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
-  const [schedOpen, setSchedOpen] = useState<Record<string, boolean>>({})
-  const t = useT()
-  if (memberships.length === 0) return null
-  const RED = '#e05a4a'
-  // Weekday names in the reader's language (were hard-coded English -- found
-  // 2026-10-05). 2026-01-04 is a Sunday, so +weekday gives that day.
-  const day3 = (wd: number) => fmtDate(new Date(2026, 0, 4 + wd), dateTag(locale), { weekday: 'short' })
-  const daySep = locale === 'en' ? ', ' : '、'
-  const t12tc = (v: string) => { const [h, m] = String(v).slice(0, 5).split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; const h12 = h % 12 === 0 ? 12 : h % 12; return `${h12}:${String(m).padStart(2, '0')} ${ap}` }
-  // Grouped by pool too: the same hours at Brea and at Monrovia are two lines.
-  const practiceLines = (slots: { weekday: number; start_time: string; end_time: string; coach_name: string; location_id?: string | null }[]) => {
-    const g: Record<string, { days: string[]; st: string; en: string; coach: string; loc: string }> = {}
-    for (const s of slots) {
-      const loc = s.location_id || DEFAULT_LOCATION_ID
-      const k = s.start_time + '|' + s.end_time + '|' + s.coach_name + '|' + loc
-      ;(g[k] ||= { days: [], st: s.start_time, en: s.end_time, coach: s.coach_name, loc }).days.push(day3(s.weekday))
-    }
-    return Object.values(g).map(x => ({ days: x.days.length === 7 ? t('dash.team.everyDay') : x.days.join(daySep), time: `${t12tc(x.st)} – ${t12tc(x.en)}`, coach: x.coach, loc: x.loc }))
-  }
-  const openPortal = async (id: string) => {
-    setPortalLoading(id)
-    try {
-      const r = await fetch('/api/team/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ membership_id: id }) })
-      const j = await r.json()
-      if (r.ok && j.url) { await openPayment(j.url); return }
-      const k = errorKey(j.error)
-      setNotice(k ? t(k) : (j.error || t('team.portalError')))
-    } finally { setPortalLoading(null) }
-  }
-  return (
-    <div style={{ background: '#fff', borderRadius: '14px', border: `1px solid ${RED}55`, padding: '20px' }}>
-      <NoticeModal title={t('common.noticeTitle')} message={notice} closeLabel={t('common.close')} onClose={() => setNotice(null)} />
-      <NoticeModal title={t('dash.cancelDone.title')} message={doneMsg} closeLabel={t('common.close')} onClose={() => setDoneMsg(null)} />
-      <div style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '1.5px', textTransform: 'uppercase', color: RED, marginBottom: '8px' }}>{t('team.title')}</div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        {memberships.map((m, mi) => (
-          <div key={m.id} style={{ borderTop: mi > 0 ? '1px solid #e3ebf6' : 'none', marginTop: mi > 0 ? '16px' : 0, paddingTop: mi > 0 ? '16px' : 0 }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: '14px', fontWeight: 700, color: '#16294a' }}>{m.student_name}</div>
-              <div style={{ fontSize: '11px', color: '#56647d' }}>{m.team_tier_id ? tDb(locale, 'team_tiers', m.team_tier_id, m.tier_name) : m.tier_name}{viewer ? '' : ' · '}{viewer ? '' : m.is_prepaid ? t('team.prepaid') : m.monthly_price_cents ? t('dash.team.perMonth', { price: '$' + (m.monthly_price_cents / 100).toLocaleString() }) : ''}</div>
-              {/* When the next month is charged: the latest paid invoice's end
-                  (14-role test 2, J20). Not once a cancel is set. */}
-              {!viewer && !m.is_prepaid && !m.cancels_at && m.status === 'active' && m.invoices?.[0]?.period_end && (
-                <div style={{ fontSize: '11px', color: '#56647d' }}>{t('team.nextCharge', { date: fmtDate(new Date(m.invoices[0].period_end), intlOf(locale), { month: 'short', day: 'numeric' }) })}</div>
-              )}
-              <div style={{ fontSize: '11px', color: '#56647d' }}>{t('team.unlimited')}</div>
-              {(m.weekly_slots || []).length > 0 && (
-                <div style={{ marginTop: '8px' }}>
-                  <button onClick={() => setSchedOpen(prev => ({ ...prev, [m.id]: !prev[m.id] }))}
-                    style={{ background: 'none', border: 'none', padding: 0, fontSize: '11px', color: '#56647d', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', letterSpacing: '0.5px' }}>
-                    <span style={{ fontSize: '9px' }}>{schedOpen[m.id] ? '\u25b2' : '\u25bc'}</span>
-                    {t(schedOpen[m.id] ? 'team.hideSchedule' : 'team.showSchedule')}
-                  </button>
-                  {schedOpen[m.id] && (
-                    <div style={{ marginTop: '8px', borderLeft: `2px solid ${RED}55`, paddingLeft: '10px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                      {practiceLines(m.weekly_slots || []).map((ln, li) => (
-                        <div key={li} style={{ fontSize: '11px', lineHeight: 1.5 }}>
-                          <span style={{ color: '#16294a', fontWeight: 600 }}>{ln.days}</span>
-                          <span style={{ color: '#56647d' }}> · {ln.time}{ln.coach ? ` · ${t('dash.up.coach', { name: ln.coach })}` : ''}<PoolLink id={ln.loc} prefix=" · " /></span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-            {!viewer && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
-            {m.is_prepaid ? (() => {
-              const exp = m.expires_at ? new Date(m.expires_at) : null
-              const expired = exp ? exp.getTime() < Date.now() : false
-              const label = exp ? t(expired ? 'team.expired' : 'team.paidThru', { date: fmtDate(exp, intlOf(locale), { month: 'short', day: 'numeric' }) }) : t('team.prepaid')
-              const c = expired ? '#c0392b' : '#1f7a57'
-              const bg = expired ? '#fdecea' : '#e6f4ee'
-              const bd = expired ? '1px solid #f5c2bd' : '1px solid #b7e0cc'
-              return <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: c, background: bg, border: bd, borderRadius: '20px', padding: '3px 10px', whiteSpace: 'nowrap' }}>{label}</span>
-            })() : m.cancels_at ? <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: '#c2621a', background: '#fdf1e6', border: '1px solid #f3cfae', borderRadius: '20px', padding: '3px 10px' }}>{t('team.cancels', { date: fmtDate(new Date(m.cancels_at), intlOf(locale), { month: 'short', day: 'numeric' }) })}</span> : <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: m.status === 'active' ? '#1f7a57' : '#c2621a', background: m.status === 'active' ? '#e6f4ee' : '#fdf1e6', border: m.status === 'active' ? '1px solid #b7e0cc' : '1px solid #f3cfae', borderRadius: '20px', padding: '3px 10px' }}>{m.status === 'active' ? t('team.active') : t('team.pastDue')}</span>}
-            {!m.is_prepaid && (
-            <button onClick={() => openPortal(m.id)} disabled={portalLoading === m.id}
-              style={{ padding: '5px 12px', borderRadius: '8px', border: '1px solid #e3ebf6', background: 'transparent', color: '#56647d', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}>
-              {portalLoading === m.id ? '...' : t('team.manage')}
-            </button>
-            )}
-            </div>}
-          </div>
-          {(m.invoices || []).length > 0 && (
-            <div style={{ marginTop: '10px' }}>
-              <button onClick={() => setExpanded(prev => ({ ...prev, [m.id]: !prev[m.id] }))}
-                style={{ background: 'none', border: 'none', padding: 0, fontSize: '11px', color: '#56647d', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', letterSpacing: '0.5px' }}>
-                <span style={{ fontSize: '9px' }}>{expanded[m.id] ? '\u25b2' : '\u25bc'}</span>
-                {t(`team.${expanded[m.id] ? 'hide' : 'show'}Invoice${(m.invoices || []).length === 1 ? '' : 's'}`, { n: (m.invoices || []).length })}
-              </button>
-              {expanded[m.id] && (
-                <div style={{ marginTop: '12px', borderTop: '1px solid #e3ebf6', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  {(m.invoices || []).map((iv, i) => {
-                    const dateStr = formatDateNum(iv.date)
-                    const expStr = iv.period_end ? formatDateNum(iv.period_end) : null
-                    return (
-                      <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px 8px', flexWrap: 'wrap', paddingBottom: i < (m.invoices || []).length - 1 ? '8px' : 0, borderBottom: i < (m.invoices || []).length - 1 ? '1px solid #e3ebf6' : 'none' }}>
-                        <div style={{ fontSize: '11px', color: '#56647d', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{dateStr}{expStr && <span style={{ color: '#56647d' }}> · {t('credit.expPrefix')} {expStr}</span>}</div>
-                        {iv.url && (
-                          <a href={iv.url} target="_blank" rel="noopener noreferrer" title={t('credit.downloadInvoiceFull')}
-                            style={{ fontSize: '11px', fontWeight: 700, color: GOLD, background: '#eef4fc', border: '1px solid #c9d8ee', padding: '3px 7px', borderRadius: 6, textDecoration: 'none', whiteSpace: 'nowrap' }}>
-                            {t('credit.downloadInvoice')}
-                          </a>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
 
 /* The confirm and detail dialogs below were plain divs: VoiceOver stayed on the
    button that opened one and could read on into the page behind it (found
@@ -3139,7 +3019,9 @@ export default function DashboardPage() {
     }
   }
 
-  async function confirmPartnerBooking(bookingId: string) {
+  const [resActionBusy, setResActionBusy] = useState(false)
+  const [resActionErr, setResActionErr] = useState<string | null>(null)
+  async function confirmPartnerBooking(bookingId: string, cost?: number | null) {
     setConfirmingId(bookingId)
     try {
       const res = await fetch('/api/bookings/confirm-partner', {
@@ -3166,6 +3048,8 @@ export default function DashboardPage() {
       setConfirmingId(null)
       return
     }
+    // Said, with what it took (20-role test: points went with no word).
+    setDoneMsg(cost != null ? t('dash.partner.confirmed', { points: cost.toLocaleString() }) : t('dash.partner.confirmedPlain'))
     await fetchAll({ progress: false })
     setConfirmingId(null)
   }
@@ -3696,18 +3580,27 @@ export default function DashboardPage() {
         {(booking.pending_action === 'reschedule' || booking.pending_action === 'reschedule_initiator') ? (
           <div className="msa-lesson-actions">
             {booking.pending_action === 'reschedule' && <>
-            <button
+            {/* Busy while it runs, said when done, a dropped connection
+                caught (20-role test: nothing showed either way). */}
+            <button disabled={reschedulingId === booking.id}
               onClick={async () => {
                 setReschedulingId(booking.id)
-                const res = await fetch('/api/bookings/confirm-reschedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ booking_id: booking.id }) })
-                const json = await res.json()
-                // A lost original lesson names the points returned (F81).
-                if (!res.ok) { const r = errorKeyFor(json); setNotice(r ? t(r.key, r.vars) : errText(json.error, 'dash.resAction.failed')) }
-                await fetchAll({ progress: false })
-                setReschedulingId(null)
+                try {
+                  const res = await fetch('/api/bookings/confirm-reschedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ booking_id: booking.id }), signal: AbortSignal.timeout(25000) })
+                  const json = await res.json().catch(() => ({}))
+                  // A lost original lesson names the points returned (F81).
+                  if (!res.ok) { const r = errorKeyFor(json); setNotice(r ? t(r.key, r.vars) : errText(json.error, 'dash.resAction.failed')) }
+                  else setDoneMsg(booking.new_session_date && booking.new_start_time
+                    ? t('dash.resAction.moved', { when: shortDate(booking.new_session_date) + ' ' + formatTime(booking.new_start_time) })
+                    : t('dash.resAction.movedPlain'))
+                } catch { setNotice(t('dash.cancelUnsure')) }
+                finally {
+                  await fetchAll({ progress: false })
+                  setReschedulingId(null)
+                }
               }}
               style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #b7e0cc', background: 'transparent', color: '#1f7a57', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}>
-              {t('dash.up.acceptReschedule')}
+              {reschedulingId === booking.id ? t('dash.resAction.busy') : t('dash.up.acceptReschedule')}
             </button>
             <button
               onClick={async () => {
@@ -4009,7 +3902,7 @@ export default function DashboardPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <PointsCard w={wallet} onBuy={() => { window.location.href = '/plans#buy' }} zelle={students.some(s => s.current_level != null)} />
               <ReferralCard focus={referralFocus} />
-              {teamMemberships.length > 0 && <TeamCard memberships={teamMemberships} viewer={viewer} />}
+              {teamMemberships.length > 0 && <TeamCard memberships={teamMemberships} viewer={viewer} mainName={mainName} pool={id => <PoolLink id={id} prefix=" · " />} />}
             </div>
           </div>
         </div>
@@ -4024,7 +3917,7 @@ export default function DashboardPage() {
               <h2>{t('team.title')}</h2>
               <button className="msa-sheet-x" onClick={() => setTeamSheet(null)} aria-label={t('common.close')}>✕</button>
             </div>
-            <TeamCard viewer={viewer} memberships={teamMemberships.filter((m: any) => m.student_id === teamSheet)} />
+            <TeamCard viewer={viewer} mainName={mainName} openAll pool={id => <PoolLink id={id} prefix=" · " />} memberships={teamMemberships.filter((m: any) => m.student_id === teamSheet)} />
           </div>
         </div>
       )}
@@ -4757,7 +4650,7 @@ export default function DashboardPage() {
                           {rejectingId === b.id ? '...' : t('dash.invite.decline')}
                         </button>
                         <button
-                          onClick={() => confirmPartnerBooking(b.id)}
+                          onClick={() => confirmPartnerBooking(b.id, inviteCost)}
                           disabled={confirmingId === b.id || rejectingId === b.id}
                           style={{ padding: '8px 16px', background: '#7b61c4', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>
                           {confirmingId === b.id
@@ -4799,15 +4692,24 @@ export default function DashboardPage() {
             <div style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '2px', textTransform: 'uppercase', color: GOLD, marginBottom: '8px' }}>{t('dash.resAction.eyebrow')}</div>
             <div id="dash-resaction-title" style={{ fontFamily: FONT_DISPLAY, fontSize: '20px', fontWeight: 900, color: '#16294a', marginBottom: '16px' }}>{rescheduleActionModal.title}</div>
             <p style={{ fontSize: '13px', color: '#56647d', lineHeight: 1.6, marginBottom: '24px' }}>{rescheduleActionModal.message}</p>
+            {resActionErr && <p role="alert" style={{ color: '#c0392b', fontSize: '13px', margin: '-12px 0 16px' }}>{resActionErr}</p>}
+            {/* 不要 on the left as every decision (決定 9); the right says what
+                it does; the box stays, busy, until the answer (20-role test). */}
             <div className="msa-dlg-acts">
-              <button onClick={() => setRescheduleActionModal(null)} className="msa-dlg-no">{t('dash.up.cancel')}</button>
-              <button onClick={async () => {
-                const id = rescheduleActionModal.bookingId
-                setRescheduleActionModal(null)
-                const res = await fetch('/api/bookings/reject-reschedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ booking_id: id }) })
-                if (res.ok) await fetchAll({ progress: false })
-                else { const j = await res.json().catch(() => ({})); setNotice(errText(j.error, 'err.generic')) }
-              }} className="msa-dlg-yes danger">{t('dash.resAction.confirm')}</button>
+              <button onClick={() => { setRescheduleActionModal(null); setResActionErr(null) }} disabled={resActionBusy} className="msa-dlg-no">{t('common.no')}</button>
+              <button disabled={resActionBusy} onClick={async () => {
+                const m = rescheduleActionModal
+                setResActionBusy(true); setResActionErr(null)
+                try {
+                  const res = await fetch('/api/bookings/reject-reschedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ booking_id: m.bookingId }), signal: AbortSignal.timeout(25000) })
+                  if (res.ok) {
+                    setRescheduleActionModal(null)
+                    setDoneMsg(t(m.type === 'cancel' ? 'dash.resAction.withdrawn' : 'dash.resAction.declined'))
+                    await fetchAll({ progress: false })
+                  } else { const j = await res.json().catch(() => ({})); setResActionErr(errText(j.error, 'err.generic')) }
+                } catch { setResActionErr(t('dash.pend.network')) }
+                setResActionBusy(false)
+              }} className="msa-dlg-yes danger">{resActionBusy ? '…' : t(rescheduleActionModal.type === 'cancel' ? 'dash.resAction.withdraw' : 'dash.resAction.decline')}</button>
             </div>
           </div>
         </div>
@@ -4834,6 +4736,22 @@ export default function DashboardPage() {
           {/* All the family's lessons into its calendar, kept up to date
               (owner, 2026-11-02; components/AddToCalendar). */}
           {upcomingBookings.length > 0 && <AddToCalendar />}
+          {/* Swim Team practice is not a booking, so it is not in the lists:
+              one line per swimmer says when it is, and opens the team card
+              (20-role test: a team-only family read "no lessons"). */}
+          {teamMemberships.filter((m: any) => (m.weekly_slots || []).length > 0).map((m: any) => {
+            const slots = m.weekly_slots as { weekday: number; start_time: string; end_time: string; coach_name: string }[]
+            const days = [...new Set(slots.map(x => x.weekday))].sort().map(wd => fmtDate(new Date(2026, 0, 4 + wd), intlOf(locale), { weekday: 'short' }))
+            const first = slots[0]
+            return (
+              <button key={m.id} type="button" className="tap-auto msa-practice" onClick={() => setTeamSheet(m.student_id)}>
+                <span className="ic" aria-hidden="true"><Icon name="clock" /></span>
+                <span className="tx"><b>{t('dash.team.practiceLine', { name: m.student_name || '' })}</b>
+                  <small>{days.join(locale === 'en' ? ', ' : '、')} · {formatTime(first.start_time)} – {formatTime(first.end_time)}{first.coach_name ? ' · ' + t('dash.up.coach', { name: first.coach_name }) : ''}{slots.some(x => x.start_time !== first.start_time) ? ' …' : ''}</small></span>
+                <span aria-hidden="true">›</span>
+              </button>
+            )
+          })}
           {bookingsErr ? <LoadFailed onRetry={() => fetchAll({ progress: false })} /> : lessonView === 'month' ? (() => {
             const todayDs = getTodayLA()
             const mm2 = String(lvMonth + 1).padStart(2, '0')

@@ -65,7 +65,10 @@ export async function POST(req: NextRequest) {
   const { data: guards } = parent ? { data: null } : await svc.from('parent_guardians')
     .select('auth_user_id, first_name, email, removed_at, parents(preferred_language)').ilike('email', emailIlikePattern(email)).limit(20)
   type Guard = { auth_user_id: string | null; first_name: string | null; email: string; removed_at: string | null; parents: { preferred_language: string | null } | { preferred_language: string | null }[] | null }
-  const guard = (guards as Guard[] | null)?.find(r => sameEmail(r.email, email))
+  // The live one: a guardian removed and invited again keeps the old row
+  // (removed_at set), which was found first and sent nothing (20-role test).
+  const guard = (guards as Guard[] | null)?.find(r => sameEmail(r.email, email) && !r.removed_at && r.auth_user_id)
+    || (guards as Guard[] | null)?.find(r => sameEmail(r.email, email))
   if (parent?.auth_user_id) person = parent
   else if (guard) {
     if (guard.removed_at || !guard.auth_user_id) return NextResponse.json({ ok: true })

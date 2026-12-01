@@ -11,6 +11,7 @@ import { ACCT_CSS } from '@/components/brand/AcctStyles'
 import { appLook } from '@/lib/native-app'
 import { REPORT_SHEET_CSS } from '../report-sheet-css'
 import { SuggestionSheet, PointsCard, ReferralCard, VoucherListSheet, type WalletSummary } from '../FamilySheets'
+import TeamCard from '../TeamCard'
 import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
 import { BRAND } from '@/lib/brand'
 import { fmtDate } from '@/lib/fmt-date'
@@ -136,7 +137,9 @@ type Wallet = WalletSummary
 type Fixed = { id: string; weekday: number; time: string; coachName: string; left: number; total?: number; last: string | null; renewOpen: boolean; studentNames: string[] }
 type Voucher = { id: string; studentId: string; student2Id: string | null; studentNames: string[]; expiresOn: string
   courseSlug: string; minutes: number; reason: string; usableFrom?: string | null; fromDate?: string | null; fromTime?: string | null }
-type Team = { id: string; student_id: string; student_name?: string; tier_name?: string; team_tier_id?: string | null; status?: string; is_prepaid?: boolean; expires_at?: string | null; cancels_at?: string | null; invoices?: { period_end: string | null }[] }
+type Team = { id: string; student_id: string; student_name?: string; tier_name?: string; team_tier_id?: string | null; status?: string; is_prepaid?: boolean; expires_at?: string | null; cancels_at?: string | null
+  invoices?: { date: string; period_end: string | null; url: string | null }[]; state?: 'lapsed' | 'past_due' | 'active'; monthly_price_cents?: number
+  weekly_slots?: { weekday: number; start_time: string; end_time: string; coach_name: string; location_id?: string | null }[] }
 type Kid = { id: string; full_name: string; current_level: number | null; gender?: string | null; avatar_look?: unknown }
 
 const todayLA = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
@@ -259,7 +262,9 @@ export default function MePage() {
   const shortDate = (d: string) => fmtDate(new Date(d + 'T12:00:00Z'), locale === 'en' ? 'en-US' : locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).replace(/ /g, '\u00a0')
   type Card = { key: string; href: string; kind: string; title: string; who: string; sub: string; subCls?: string; done?: number; act: string; actCls?: string
     /** Opens here instead of going to href: a child's vouchers, two or more (決定 8). */
-    list?: Voucher[] }
+    list?: Voucher[]
+    /** A Swim Team place: its card opens over 我的. */
+    team?: Team }
   const cards: Card[] = []
   if (plans) {
     for (const f of plans.fixed) cards.push({
@@ -290,18 +295,27 @@ export default function MePage() {
     }
     for (const m of plans.team) {
       const exp = m.is_prepaid && m.expires_at ? new Date(m.expires_at) : null
-      const lapsed = !!m.is_prepaid && (m.status === 'expired' || (!!exp && exp.getTime() < plans.at))
-      const failed = !viewer && !m.is_prepaid && m.status === 'past_due'
-      const expDate = exp ? fmtDate(exp, locale === 'en' ? 'en-US' : locale, { month: 'short', day: 'numeric' }) : ''
+      // A view-only member is told lapsed or failed too, without dates (決定 11).
+      const lapsed = viewer ? m.state === 'lapsed' : !!m.is_prepaid && (m.status === 'expired' || (!!exp && exp.getTime() < plans.at))
+      const failed = viewer ? m.state === 'past_due' : !m.is_prepaid && m.status === 'past_due'
+      const fmt = (d: Date) => fmtDate(d, locale === 'en' ? 'en-US' : locale, { month: 'short', day: 'numeric' })
+      const ask = me?.family || t('team.viewer.main')
       cards.push({
-        key: 't' + m.id, href: `/dashboard?team=${m.student_id}`, kind: t('team.title'),
+        // Opens over 我的 (20-role test: it went to 首頁 and stayed there).
+        key: 't' + m.id, href: `/dashboard?team=${m.student_id}`, kind: t('team.title'), team: m,
         title: m.tier_name ? (m.team_tier_id ? tDb(locale, 'team_tiers', m.team_tier_id, m.tier_name) : m.tier_name) : t('team.title'),
         who: m.student_name || '',
-        sub: failed ? t('dash.plan.teamPastDue') : exp ? t(lapsed ? 'team.expired' : 'team.paidThru', { date: expDate })
+        sub: viewer && (lapsed || failed) ? t(lapsed ? 'team.viewer.lapsed' : 'team.viewer.pastDue', { name: ask })
+          : failed ? t('dash.plan.teamPastDue') : exp ? t(lapsed ? 'team.expired' : 'team.paidThru', { date: fmt(exp) })
+          // Cancelled: when it ends (20-role test: it read "active").
+          : !viewer && m.cancels_at ? t('team.cancels', { date: fmt(new Date(m.cancels_at)) })
           // A monthly place: when it is next charged (J20).
-          : !viewer && m.invoices?.[0]?.period_end && !m.cancels_at ? t('team.nextCharge', { date: fmtDate(new Date(m.invoices[0].period_end), locale === 'en' ? 'en-US' : locale, { month: 'short', day: 'numeric' }) })
+          : !viewer && m.invoices?.[0]?.period_end ? t('team.nextCharge', { date: fmt(new Date(m.invoices[0].period_end)) })
           : t('team.active'),
-        subCls: failed || lapsed ? 'bad' : undefined, act: t(viewer ? 'voucher.lineLink' : 'team.manage'),
+        subCls: failed || lapsed ? 'bad' : !viewer && m.cancels_at ? 'soon' : undefined,
+        // What the button does: look (view-only, or a prepaid place still
+        // running), renew (a prepaid place run out), or manage (monthly).
+        act: t(viewer ? 'voucher.lineLink' : m.is_prepaid ? (lapsed ? 'team.renew' : 'voucher.lineLink') : 'team.manage'),
       })
     }
   }
@@ -311,6 +325,7 @@ export default function MePage() {
   // there); with several swimmers, which one first.
   const [qrKid, setQrKid] = useState<Kid | null>(null)
   const [voucherList, setVoucherList] = useState<Voucher[] | null>(null)
+  const [teamOpen, setTeamOpen] = useState<Team | null>(null)
   // Who has a lesson today, and when: those come first in the picker, and one
   // alone opens at once (50-role test, 2026-11-05: the desk scanned swimmers
   // with nothing booked). Read when the QR is asked for.
@@ -439,6 +454,14 @@ export default function MePage() {
               {c.who && <small className="who">{c.who}</small>}
               <small className={c.subCls}>{c.sub}</small>
             </span>
+          ) : c.team ? (
+            <button key={c.key} type="button" className="mx-plc mx-plc-btn tap-auto" onClick={() => setTeamOpen(c.team!)}>
+              <span className="k">{c.kind}</span>
+              <b>{c.title}</b>
+              {c.who && <small className="who">{c.who}</small>}
+              <small className={c.subCls}>{c.sub}</small>
+              <span className="go">{c.act} ›</span>
+            </button>
           ) : c.list ? (
             <button key={c.key} type="button" className="mx-plc mx-plc-btn tap-auto" onClick={() => setVoucherList(c.list!)}>
               <span className="k">{c.kind}</span>
@@ -500,6 +523,12 @@ export default function MePage() {
       )}
       {sheet === 'suggest' && <SuggestionSheet onClose={() => setSheet(null)} />}
       {voucherList && <VoucherListSheet vouchers={voucherList} onClose={() => setVoucherList(null)} />}
+      {teamOpen && (
+        <Sheet title={t('team.title')} onClose={() => setTeamOpen(null)}>
+          <TeamCard memberships={[{ ...teamOpen, student_name: teamOpen.student_name || '', tier_name: teamOpen.tier_name || '', team_tier_id: teamOpen.team_tier_id || undefined, status: teamOpen.status || 'active' }]}
+            viewer={viewer} mainName={me?.family || ''} openAll />
+        </Sheet>
+      )}
       {/* A decision: kind ② (決定 9), the way out left, 登出 right. */}
       {qrKid && <QRModal key={qrKid.id} student={qrKid} onClose={() => setQrKid(null)} lesson={lessonOf(qrKid.id)} look={lookOf(qrKid)}
         status={qrStatus(qrKid.id)} openAt={openAtOf(qrKid.id)}

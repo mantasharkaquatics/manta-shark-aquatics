@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { joinList } from '@/lib/i18n'
 import { useT, useLocale } from '@/lib/i18n/provider'
 import { errorKey } from '@/lib/i18n/errors'
 import { ACCT_CSS } from '@/components/brand/AcctStyles'
@@ -58,6 +59,8 @@ export default function AccountPage() {
   const [newMe, setNewMe] = useState(false)
   // The new swimmer's answer to the safety question (owner, 2026-10-22).
   const [newMedical, setNewMedical] = useState<MedicalAnswer | null>(null)
+  const [addTried, setAddTried] = useState(false)
+  const [addFailedNote, setAddFailedNote] = useState(false)
   // What is on file for the family's safety (lib/safety-info.ts).
   type Safety = { contact: { name: string; relation: string; phone: string } | null; students: { id: string; full_name: string; medical_notes: string | null; support_notes?: string | null; answered: boolean }[]; missing: boolean }
   const [safety, setSafety] = useState<Safety | null>(null)
@@ -88,7 +91,18 @@ export default function AccountPage() {
      form should already be open -- a parent who came to add a child should not
      have to find the button a second time. */
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('add') === '1') setShowAddForm(true)
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('add') === '1') setShowAddForm(true)
+    // Sign-up's swimmer did not save: said, with what was typed (20-role test).
+    if (q.get('failed') === '1') {
+      setAddFailedNote(true)
+      try {
+        const k = JSON.parse(sessionStorage.getItem('msa_reg_kid') || 'null')
+        if (k?.name) setNewName(String(k.name))
+        if (k?.dob) setNewDob(String(k.dob))
+        sessionStorage.removeItem('msa_reg_kid')
+      } catch {}
+    }
   }, [])
 
   async function fetchAll() {
@@ -384,16 +398,32 @@ export default function AccountPage() {
                   </label>
                 )}
                 <div style={{ marginBottom: 14 }}>
-                  <MedicalQuestion id="ac-med" name={newName.trim()} value={newMedical} onChange={setNewMedical} />
+                  <MedicalQuestion id="ac-med" name={newName.trim()} value={newMedical} onChange={v => { setNewMedical(v); setAddTried(false) }}
+                    invalid={addTried && medicalToStore(newMedical) === undefined} />
                 </div>
                 {/* role="alert": a failure closes the confirm, so nothing else says it failed. */}
+                {addFailedNote && <div className="ac-err" role="alert" style={{ marginTop: 0, marginBottom: 12 }}>{t('account.addFailedNote')}</div>}
                 {addError && <div className="ac-err" role="alert" style={{ marginTop: 0, marginBottom: 12 }}>{addError}</div>}
                 <div className="ac-pair">
                   <button type="button" className="ac-btn line"
                     onClick={() => { setShowAddForm(false); setNewName(''); setNewDob(''); setNewMe(false); setNewMedical(null); setAddError(null) }}>
                     {t('common.cancel')}
                   </button>
-                  <button type="button" className="ac-btn gold" onClick={() => setConfirmingAdd(true)} disabled={!newName.trim() || !newDob || medicalToStore(newMedical) === undefined}>
+                  {/* Not greyed: a tap says what is missing and goes to it
+                      (20-role test; "a greyed button still says why"). */}
+                  <button type="button" className="ac-btn gold" onClick={() => {
+                    const miss = [!newName.trim() && 'name', !newDob && 'dob', medicalToStore(newMedical) === undefined && 'medical'].filter(Boolean) as string[]
+                    if (miss.length) {
+                      setAddTried(true)
+                      setAddError(t('account.addWhy', { missing: joinList(locale, miss.map(m => t('account.need.' + m))) }))
+                      const id = miss[0] === 'name' ? 'ac-name' : miss[0] === 'dob' ? 'ac-dob-l' : (newMedical?.none === false ? 'ac-med-notes' : 'ac-med-q')
+                      const el = document.getElementById(id)
+                      el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                      ;(el?.matches('input, textarea, select') ? el : el?.parentElement?.querySelector<HTMLElement>('input, select, textarea'))?.focus({ preventScroll: true })
+                      return
+                    }
+                    setAddError(null); setConfirmingAdd(true)
+                  }}>
                     {t('account.submit')}
                   </button>
                 </div>

@@ -9,7 +9,8 @@ export const runtime = 'nodejs'
 // have already used this month's grace -- everything the dashboard needs to
 // label each lesson's leave/cancel button and to list the vouchers.
 export async function GET() {
-  const ctx = await requireParent()
+  // A view-only member sees the vouchers too (owner, 2026-11-04; 20-role test: it read 'could not load' for ever).
+  const ctx = await requireParent({ viewer: true })
   if (!ctx) return NextResponse.json({ error: 'Not authorized' }, { status: 401 })
   const { svc, parent } = ctx
   try {

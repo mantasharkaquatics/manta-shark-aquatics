@@ -51,7 +51,9 @@ export function MedicalQuestion({ id, name, value, onChange, invalid = false }: 
           {t('safety.medical.has')}
         </label>
       </div>
-      {invalid && <p id={`${id}-err`} role="alert" style={S.err}>{t('safety.err.medicalFor', { name: name || t('safety.medical.thisSwimmer') })}</p>}
+      {/* "有" chosen with nothing written: ask for the words, not an answer
+          (20-role test: it said "please answer" to a parent who had). */}
+      {invalid && <p id={`${id}-err`} role="alert" style={S.err}>{t(value?.none === false && !value.notes.trim() ? 'safety.err.medicalNotes' : 'safety.err.medicalFor', { name: name || t('safety.medical.thisSwimmer') })}</p>}
       {has && (
         <div style={{ marginTop: 8 }}>
           <label htmlFor={`${id}-notes`} style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{t('safety.medical.has')}</label>

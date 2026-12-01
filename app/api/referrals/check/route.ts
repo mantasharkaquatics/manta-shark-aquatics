@@ -12,7 +12,11 @@ export async function POST(req: NextRequest) {
   const body = await readJson(req)
   if (!body) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
   const svc = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-  const owner = await lookupReferrer(svc, (body as any).code)
+  let owner
+  try { owner = await lookupReferrer(svc, (body as any).code) } catch (e) {
+    console.error('referrals/check:', e instanceof Error ? e.message : e)
+    return NextResponse.json({ error: 'lookup_failed' }, { status: 500 })
+  }
   if (!owner) return NextResponse.json({ valid: false })
   return NextResponse.json({ valid: true, referrer: owner.display })
 }

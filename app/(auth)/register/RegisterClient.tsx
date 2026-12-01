@@ -102,7 +102,8 @@ export default function RegisterClient() {
   const [addressLine1, setAddressLine1] = useState('')
   const [addressLine2, setAddressLine2] = useState('')
   const [city, setCity] = useState('')
-  const [state, setState] = useState('')
+  // California by default: the school's families are here (20-role test); still changeable.
+  const [state, setState] = useState('CA')
   const [zipCode, setZipCode] = useState('')
 
   const [emailOtpSent, setEmailOtpSent] = useState(false)
@@ -221,6 +222,9 @@ export default function RegisterClient() {
         const res = await fetch('/api/referrals/check', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
         })
+        // Not an answer (a server failure): not "invalid" either -- the code
+        // is kept and sent; the server checks it again (20-role test).
+        if (!res.ok) throw new Error('lookup ' + res.status)
         const r = await res.json()
         setReferral(r)
         if (!r?.valid && referralFromLinkRef.current) {
@@ -388,9 +392,12 @@ export default function RegisterClient() {
 
   function handleContinue() {
     // Finishing: the account already has a password, so none is asked for.
-    if (!firstName || !lastName || !email || !phone || (!finish && (!password || !password2)) || !addressLine1 || !city || !state || !zipCode) {
-      setError(t('register.err.fillAll')); return
-    }
+    // The first empty field, in the page's order, marked and brought into
+    // view (20-role test: only "please fill in everything").
+    const missing = !firstName ? 'reg-first' : !lastName ? 'reg-last' : !email ? 'reg-email' : !phone ? 'reg-phone'
+      : !addressLine1 ? 'reg-addr1' : !city ? 'reg-city' : !zipCode ? 'reg-zip' : !state ? 'reg-state'
+      : !finish && !password ? 'reg-password' : !finish && !password2 ? 'reg-password2' : null
+    if (missing) { fail(t('register.err.fillAll'), missing); return }
     if (!finish && password !== password2) { setError(t('register.err.passwordMismatch')); return }
     // Checked here, on the page that has the password boxes (found
     // 2026-10-08): it used to surface only from signUp on step 2, which has
@@ -438,6 +445,10 @@ export default function RegisterClient() {
   async function handleSubmit() {
     setUnfinishedLogin(false); setBadField(null)
     if (!students[0].fullName.trim()) return fail(t('register.err.studentName'), 'reg-student-0')
+    // A later card with a birthday or an answer but no name is not dropped in
+    // silence (20-role test): name it, or remove the card.
+    const nameless = students.findIndex((s, i) => i > 0 && !s.fullName.trim() && (s.dateOfBirth || s.medical))
+    if (nameless > 0) return fail(t('register.err.studentNameN', { n: nameless + 1 }), `reg-student-${nameless}`)
     // The birthday is required: the database will not store a swimmer without
     // one, and this page used to create the account and then lose the child in
     // silence when the birthday was left blank.
@@ -449,7 +460,12 @@ export default function RegisterClient() {
     // medical question, and the family names an emergency contact who is not
     // the parent's own number. The server checks the same.
     const unanswered = students.findIndex(s => s.fullName.trim() && medicalToStore(s.medical) === undefined)
-    if (unanswered >= 0) return fail(t('safety.err.medicalFor', { name: students[unanswered].fullName.trim() }), `reg-medbox-${unanswered}`)
+    if (unanswered >= 0) {
+      const u = students[unanswered]
+      // "有" with nothing written: what to write, and the box to write it in.
+      if (u.medical?.none === false) { fail(t('safety.err.medicalNotes', { name: u.fullName.trim() }), `reg-medbox-${unanswered}`); setTimeout(() => document.getElementById(`reg-med-${unanswered}-notes`)?.focus(), 0); return }
+      return fail(t('safety.err.medicalFor', { name: u.fullName.trim() }), `reg-medbox-${unanswered}`)
+    }
     const contactErr = contactProblem(emergency, phone)
     if (contactErr) return fail(t(safetyErrorKey(contactErr)), contactErr === 'name' ? 'reg-emergency-name' : contactErr === 'relation' ? 'reg-emergency-rel' : 'reg-emergency-phone')
     if (!termsAccepted || !waiverAccepted) return fail(t('register.err.acceptTerms'), 'reg-terms')
@@ -502,7 +518,7 @@ export default function RegisterClient() {
           emergency_contact: emergency,
           // Best effort on the server: a code that fails must not block the
           // account. lib/referrals re-checks everything.
-          referral_code: referralCode.trim() && referral?.valid ? referralCode.trim() : null,
+          referral_code: referralCode.trim() && (referral?.valid || referralLookupFailed) ? referralCode.trim() : null,
         }),
       })
       data = await res.json().catch(() => null)
@@ -527,7 +543,11 @@ export default function RegisterClient() {
     setLoading(false)
     // A swimmer did not save: open My Account with the add form ready, rather
     // than a dashboard that silently has one child fewer than they entered.
-    router.push(studentFailed ? '/dashboard/account?add=1' : (safeNext() || '/dashboard'))
+    if (studentFailed) {
+      // Kept for the add form, which fills itself in and says why (20-role test).
+      try { sessionStorage.setItem('msa_reg_kid', JSON.stringify({ name: students[0].fullName.trim(), dob: students[0].dateOfBirth })) } catch {}
+    }
+    router.push(studentFailed ? '/dashboard/account?add=1&failed=1' : (safeNext() || '/dashboard'))
   }
 
   return (
@@ -799,7 +819,13 @@ export default function RegisterClient() {
               // heard as Student 1's or Student 2's (found 2026-10-15). A group
               // role rather than <fieldset>: a legend is drawn in the border.
               <div key={i} role="group" aria-labelledby={`reg-student-h-${i}`} className="border border-[#d5e0ef] rounded-xl p-4">
-                <p id={`reg-student-h-${i}`} className="text-sm font-semibold text-[#16294a] mb-3">{t('register.student', { n: i + 1 })} {i === 0 && <span className="text-red-600" aria-hidden="true">*</span>}</p>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <p id={`reg-student-h-${i}`} className="text-sm font-semibold text-[#16294a]">{t('register.student', { n: i + 1 })} {i === 0 && <span className="text-red-600" aria-hidden="true">*</span>}</p>
+                  {/* A card added by mistake can go (20-role test: it could not). */}
+                  {i > 0 && <button type="button" className="text-sm font-semibold text-[#56647d] underline px-2" style={{ minHeight: 44 }}
+                    aria-label={t('register.removeStudentN', { n: i + 1 })}
+                    onClick={() => { setStudents(students.filter((_, j) => j !== i)); setBadField(null); setError('') }}>{t('register.removeStudent')}</button>}
+                </div>
                 <div className="space-y-3">
                   <div>
                     <label htmlFor={`reg-student-${i}`} className="block text-sm text-[#56647d] mb-1">{t('register.fullName')} {i === 0 && <span className="text-red-600" aria-hidden="true">*</span>}</label>
