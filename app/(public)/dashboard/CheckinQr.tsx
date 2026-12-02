@@ -4,6 +4,7 @@
    page's cards and lessons, and 我的's member card (owner, 2026-11-04: from
    我的 it used to send the family to 首頁 first, and closing left them there). */
 
+import { Bone, SkeletonArea } from '@/components/ui/Skeleton'
 import { useEffect, useRef, useState } from 'react'
 import { useLocale, useT } from '@/lib/i18n/provider'
 import { joinList } from '@/lib/i18n'
@@ -206,7 +207,10 @@ export default function QRModal({ student, onClose, lesson, others = [], look, s
             <img src={qrDataUrl} alt={t('dash.qrAlt')} style={{ display: 'block', width: '200px', height: '200px' }} />
           ) : (
             <div role={failedFor === student.id ? 'alert' : undefined} style={{ width: '200px', height: '200px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: failedFor === student.id ? '#8a5300' : '#999', fontSize: failedFor === student.id ? '14px' : undefined, lineHeight: 1.5, textAlign: 'center' }}>
-              {failedFor === student.id ? t('dash.qr.offline') : t('common.loading')}
+              {failedFor === student.id ? t('dash.qr.offline') : (
+                // The code's square in grey while it is drawn (owner, 2026-12-02).
+                <SkeletonArea><Bone w={200} h={200} r={12} /></SkeletonArea>
+              )}
             </div>
           )}
         </div>

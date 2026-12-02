@@ -11,6 +11,7 @@ import { ACCT_CSS } from '@/components/brand/AcctStyles'
 import { appLook } from '@/lib/native-app'
 import { REPORT_SHEET_CSS } from '../report-sheet-css'
 import { SuggestionSheet, PointsCard, ReferralCard, VoucherListSheet, type WalletSummary } from '../FamilySheets'
+import { Bone, SkeletonArea } from '@/components/ui/Skeleton'
 import TeamCard, { TeamSwipe } from '../TeamCard'
 import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
 import { BRAND } from '@/lib/brand'
@@ -434,14 +435,16 @@ export default function MePage() {
       <div className="mx">
         <h1 className="sr-only">{t('app.tab.me')}</h1>
         <div style={{ position: 'relative' }}>
-          <button type="button" className="mx-card tap-auto" aria-live="polite"
+          <button type="button" className="mx-card tap-auto" aria-live="polite" aria-busy={!me || undefined}
             onClick={() => (viewer ? router.push('/dashboard/account') : walletErr ? reloadWallet() : wallet && setSheet('points'))}>
             <span className="t">{t('me.card.member')}</span>
-            <span className="n">{name}</span>
+            {/* While the family loads: grey bars where the name and points go (owner, 2026-12-02). */}
+            <span className="n">{me ? name : <Bone dark w={150} h={20} style={{ marginTop: 2 }} />}</span>
             {viewer && me?.family && <span className="low" style={{ color: '#cfe0ff' }}>{t('dash.viewer.short', { name: me.family })}</span>}
             {pays && <span className="p">
               {walletErr && !wallet ? <span className="u">{t('me.card.walletErr')}</span>
-                : <><b>{wallet ? wallet.balancePurchased.toLocaleString() : '—'}</b><span className="u">{t('dash.pointsUnit')}</span></>}
+                : wallet ? <><b>{wallet.balancePurchased.toLocaleString()}</b><span className="u">{t('dash.pointsUnit')}</span></>
+                : <Bone dark w={110} h={34} r={10} />}
               {wallet && wallet.balanceGranted > 0 && <span className="g">{t('dash.pointsGift', { n: wallet.balanceGranted.toLocaleString() })}</span>}
             </span>}
             {owe && wallet ? <span className="owe">{t('points.card.arrearsTitle', { n: wallet.arrears.toLocaleString() })}</span>
@@ -499,6 +502,19 @@ export default function MePage() {
               <span className={'go' + (c.actCls ? ' ' + c.actCls : '')}>{c.act} ›</span>
             </Link>
           ))}
+          {!plans && !plansErr && (
+            // Two plan cards in grey while the plans load (owner, 2026-12-02).
+            <SkeletonArea style={{ display: 'flex', gap: 10 }}>
+              {[0, 1].map(i => (
+                <span key={i} className="mx-plc" style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 112, boxSizing: 'border-box' }}>
+                  <Bone w={44} h={16} r={6} />
+                  <Bone w="80%" h={15} />
+                  <Bone w="60%" h={12} />
+                  <Bone w="45%" h={12} style={{ marginTop: 'auto' }} />
+                </span>
+              ))}
+            </SkeletonArea>
+          )}
           {plansErr && <div style={{ flex: '1 0 100%', background: '#fff', borderRadius: 16 }}><LoadFailed onRetry={loadPlans} /></div>}
           {plans && !cards.length && !plansErr && (
             viewer

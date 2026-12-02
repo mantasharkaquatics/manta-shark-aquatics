@@ -32,7 +32,8 @@ import { SectionTitle, DoneRow, SelectCard, StepBar, COURSE_COLORS, CourseIcon, 
 import Sheet from '@/components/ui/Sheet'
 import Icon from '@/components/ui/Icon'
 import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
-import { MascotEmpty, MascotLoading, MascotTip } from '@/components/MascotHelper'
+import { MascotEmpty, MascotTip } from '@/components/MascotHelper'
+import { Bone, SkeletonArea, SkeletonCards, SkeletonTimes } from '@/components/ui/Skeleton'
 import LoadFailed from '@/components/LoadFailed'
 import { openPayment, PAY_RETURN_EVENT } from '@/lib/pay-redirect'
 import { afterSpend, pointsText } from '@/lib/points-split'
@@ -1962,7 +1963,7 @@ export default function BookingPage() {
             )
           })}
         </div>
-        {loadingTimes ? <MascotLoading text={t('booking.loading')} />
+        {loadingTimes ? <SkeletonTimes />
           : dows.every(d => !have.get(d)) ? (
             <div style={{ margin: '14px 0 0', textAlign: 'center' }}>
               <p style={{ margin: 0, fontSize: '14px', color: '#56647d' }}>{t('booking.fixed.noDays')}</p>
@@ -2880,10 +2881,25 @@ export default function BookingPage() {
   if (loading) return (
     // dvh, less the nav spacer above it: 100vh is taller than what Safari
     // shows, so the centre sat well below the middle (found 2026-10-15).
-    <div className="msa-fill" style={{ minHeight: 'calc(100dvh - var(--nav-space, 0px))', ...PAGE_BG, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ textAlign: 'center' }}>
-        <MascotLoading text={t('booking.loading')} />
-      </div>
+    // The page's shape in grey while the family loads (owner, 2026-12-02):
+    // the step bar, the heading and a card per child.
+    <div className="msa-fill" style={{ minHeight: 'calc(100dvh - var(--nav-space, 0px))', ...PAGE_BG }}>
+      <SkeletonArea style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <Bone w={150} h={30} />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+          {[0, 1, 2, 3].map(i => <Bone key={i} h={34} r={99} />)}
+        </div>
+        <Bone w={110} h={20} style={{ marginTop: 6 }} />
+        {[0, 1].map(i => (
+          <div key={i} className="sk-card" style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 84, boxSizing: 'border-box' }}>
+            <Bone w={52} h={52} r={99} />
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 9 }}>
+              <Bone w={i ? '40%' : '52%'} h={16} />
+              <Bone w={i ? '30%' : '36%'} h={12} />
+            </div>
+          </div>
+        ))}
+      </SkeletonArea>
     </div>
   )
 
@@ -3496,7 +3512,7 @@ export default function BookingPage() {
             <div>
               <SectionTitle title={t('booking.way.title')} gap={14} />
               {arrearsNotice}
-              {!wayReady ? <MascotLoading text={t('booking.loading')} /> : (
+              {!wayReady ? <SkeletonCards n={2} /> : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   {ready}
                   {ready && <div style={{ fontSize: '13px', fontWeight: 700, color: '#56647d', margin: '6px 2px 0' }}>{t('booking.way.or')}</div>}
@@ -4083,7 +4099,7 @@ export default function BookingPage() {
                 })()) : shownTimeSlots.length === 0 ? (
                   <div style={{ background: '#fff', borderRadius: '12px', padding: '8px', textAlign: 'center', border: '1px dashed #e3ebf6' }}>
                     {(slotsError || (privateFlow && openingsErr)) ? <LoadFailed onRetry={() => { setSlotsError(false); if (openingsErr) setSlotsRefresh(x => x + 1); else loadTimeSlots() }} />
-                      : slotsLoading ? <MascotLoading text={t('booking.loading')} />
+                      : slotsLoading ? <SkeletonTimes />
                       : <MascotEmpty small text={t('booking.noSlots')} />}
                   </div>
                 ) : (

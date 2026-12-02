@@ -1633,3 +1633,16 @@ confirmed and fixed. The rules that came out of it:
 - **A 課表 that fits the screen does not move**: its last section has no
   bottom margin in the app (`.msa-sched-last`), so the page is exactly
   content + the tabs' room. Don't add margin under the last block of a tab.
+
+# Loading is a skeleton, not "載入中…" (owner, 2026-12-02)
+
+While a page or list loads it shows its own shape in grey blocks with a
+light sweeping left to right (still blocks with reduced motion):
+components/ui/Skeleton.tsx (`Bone`, `SkeletonArea`, `SkeletonRows`,
+`SkeletonTimes`, `SkeletonCards`, `SkeletonBubbles`), styles `.sk` /
+`.sk-card` in app/globals.css. Done on the five app tabs (首頁 and 課表's
+first load in the dashboard's `if (loading)`, 預約's first load, time lists
+and 要怎麼上, 我的's name, points and plans, 訊息's conversation and bell
+list) and the common sheets (點數明細, 成績, 報到 QR). A new loading state
+uses these, shaped like what arrives -- never the pulsing logo or bare
+"載入中…" text. `SkeletonArea` says 載入中 once to a screen reader.

@@ -1,4 +1,5 @@
 'use client'
+import { SkeletonBubbles, SkeletonRows } from '@/components/ui/Skeleton'
 import { useTabPanel } from '@/lib/tab-panel'
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -213,7 +214,7 @@ export default function ChatPage() {
             </div>
           </div>
         )}
-        {!inbox ? <div className="ib-empty">{t('common.loading')}</div> : (
+        {!inbox ? <div style={{ padding: '12px 16px' }}><SkeletonRows n={4} mark={36} /></div> : (
           <>
             {(inbox.closures.length > 0 || inbox.announcements.length > 0) && <div className="ib-sec">{t('inbox.sec.news')}</div>}
             {inbox.closures.map(c => (
@@ -271,7 +272,7 @@ export default function ChatPage() {
       </header>
       <div className="ib-body">
         {parentId === undefined
-          ? <div className="ib-empty">{t('common.loading')}</div>
+          ? <div style={{ padding: '12px 16px' }}><SkeletonBubbles /></div>
           : <ChatWidget key={parentId ?? 'none'} parentId={parentId} variant="page" events={inbox?.notices || []} />}
       </div>
       {/* Out of the screen's own layer, so it covers the app's bars too. */}

@@ -5,6 +5,7 @@
    我的 they open over 我的 itself, not over 首頁): the suggestion box, the
    points card with its statement, and the refer-a-friend card. Moved out of
    the dashboard page as they were. */
+import { SkeletonRows } from '@/components/ui/Skeleton'
 import { useEffect, useRef, useState } from 'react'
 import { useLocale, useT } from '@/lib/i18n/provider'
 import { localePath } from '@/lib/i18n/paths'
@@ -400,9 +401,7 @@ export function PointsCard({ w, onBuy, zelle, historyFirst = false }: { w: Walle
                 goPage(page + (dx < 0 ? 1 : -1))
               }}
               style={{ marginTop: '12px', borderTop: '1px solid #e3ebf6', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {history === null && !histFailed && (
-                <div style={{ fontSize: '12px', color: '#56647d' }}>{t('common.loading')}</div>
-              )}
+              {history === null && !histFailed && <SkeletonRows n={4} mark={false} card={false} />}
               {histFailed && (
                 <div style={{ fontSize: '12px', color: '#c0392b' }}>{t('err.generic')}</div>
               )}

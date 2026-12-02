@@ -22,6 +22,7 @@ import { tDb, dateTag, joinList, getT, isLocale, matchLocaleTags, LOCALE_COOKIE,
 import { errorKey, errorKeyFor } from '@/lib/i18n/errors'
 import { loadDict } from '@/lib/i18n/load'
 import NoticeModal from '@/components/NoticeModal'
+import { Bone, SkeletonArea } from '@/components/ui/Skeleton'
 import TeamCard, { TeamSwipe } from './TeamCard'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { LEVEL_COLORS, stageProgress, resolveStage, stageNameKey, type StageProgress } from '@/lib/levels'
@@ -3145,15 +3146,48 @@ export default function DashboardPage() {
     // As openLesson (below, past the early returns) would.
     if (b) { if (inApp && b.status !== 'in_cart') setLessonSheet(b.id); else setLessonDetail(b) }
   }, [loading, upcomingBookings, inApp])
+  /* Loading: the page's own shape in grey, a light sweeping across it
+     (owner, 2026-12-02: skeleton screens, not the pulsing logo). 首頁 is the
+     greeting, the swimmer card and the next-lesson line; 課表 the heading,
+     its view switch and a few lessons. */
   if (loading) return (
     // dvh: iOS 100vh includes the area behind Safari's bars (found 2026-10-15).
-    <div className="msa-fill" style={{ minHeight: '100dvh', background: 'linear-gradient(180deg, #f4f7fb 0, #e9eff7 640px)', marginTop: 'calc(-1 * var(--nav-space, 0px))', paddingTop: 'var(--nav-space, 0px)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ textAlign: 'center' }}>
-        <style>{`@keyframes msaPulse { 0%, 100% { opacity: 1; transform: scale(1) } 50% { opacity: .55; transform: scale(.94) } }`}</style>
-        <img src="/logo.png" alt="Manta Shark Aquatics" width={72} height={72}
-          style={{ display: 'block', margin: '0 auto 16px', borderRadius: '50%', objectFit: 'cover', animation: 'msaPulse 1.6s ease-in-out infinite' }} />
-        <div style={{ fontSize: '14px', color: '#56647d' }}>{t('common.loading')}</div>
-      </div>
+    <div className="msa-fill" data-view={view} style={{ minHeight: '100dvh', background: 'linear-gradient(180deg, #f4f7fb 0, #e9eff7 640px)', marginTop: 'calc(-1 * var(--nav-space, 0px))', paddingTop: 'var(--nav-space, 0px)' }}>
+      <SkeletonArea style={{ maxWidth: 1100, margin: '0 auto', padding: 'clamp(24px,4vw,40px) clamp(20px,5vw,48px)', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {view === 'schedule' ? (<>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <Bone w={130} h={28} />
+            <Bone w={180} h={44} r={12} />
+          </div>
+          <Bone h={52} r={16} />
+          {[0, 1, 2, 3].map(i => (
+            <div key={i} className="sk-card" style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <Bone w={56} h={56} r={12} />
+              <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 9 }}>
+                <Bone w={i % 2 ? '50%' : '64%'} h={15} />
+                <Bone w={i % 2 ? '38%' : '30%'} h={12} />
+              </div>
+            </div>
+          ))}
+        </>) : (<>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
+            <Bone w={200} h={30} />
+            <Bone w={96} h={16} />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 18 }}>
+            <Bone h={inApp ? 'min(56dvh, 470px)' : 380} r={24} />
+            {!inApp && <Bone h={380} r={24} style={{ opacity: 0.7 }} />}
+          </div>
+          {inApp && <div style={{ display: 'flex', justifyContent: 'center', gap: 7 }}><Bone w={26} h={8} r={99} /><Bone w={8} h={8} r={99} /></div>}
+          <div className="sk-card" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Bone w={36} h={36} r={10} />
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <Bone w="62%" h={15} />
+              <Bone w="40%" h={12} />
+            </div>
+          </div>
+        </>)}
+      </SkeletonArea>
     </div>
   )
 

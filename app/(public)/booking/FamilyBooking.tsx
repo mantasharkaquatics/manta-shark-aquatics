@@ -1,4 +1,5 @@
 'use client'
+import { Bone, SkeletonArea, SkeletonTimes } from '@/components/ui/Skeleton'
 import { pageScrollTo } from '@/lib/tab-panel'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -542,7 +543,7 @@ export default function FamilyBooking({ kids, courses, location, balance, gift =
               lockedFrom={addDays(lastSingle, 1)} onLocked={setLockSheet}
               onPick={d => { setDay(d); reset('day') }} dateTagName={dateLoc} legend={t('booking.lock.legend', { n: SINGLE_BOOKING_DAYS })} />
           )}
-          {loading && <p style={{ color: '#56647d', textAlign: 'center' }}>{t('booking.loading')}</p>}
+          {loading && <div style={{ marginTop: 12 }}><SkeletonTimes rows={3} /></div>}
           {!loading && [...countFor.values()].every(v => !v) && (
             <div style={{ marginTop: 14, textAlign: 'center' }}>
               <p style={{ margin: 0, fontSize: 14, color: '#56647d', lineHeight: 1.6 }}>{t(slug === '1on1' && arr === 'same' ? 'fam.noDaysSame' : 'fam.noDays')}</p>
@@ -654,7 +655,16 @@ export default function FamilyBooking({ kids, courses, location, balance, gift =
             <div style={{ marginTop: 16 }}>
               <p style={{ ...head, marginBottom: 2 }}>{t('fam.datesQ')}</p>
               <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#56647d' }}>{t('fam.datesHint', { n: FIXED_CLASS_MIN_LESSONS })}</p>
-              {!cands ? <p style={{ color: '#56647d', textAlign: 'center' }}>{t('booking.loading')}</p> : (
+              {!cands ? (
+                // The weeks' shape while they load: a row a month, five cells.
+                <SkeletonArea style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {[0, 1, 2].map(r => (
+                    <div key={r} style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
+                      {[0, 1, 2, 3, 4].map(c => <Bone key={c} h={44} r={10} />)}
+                    </div>
+                  ))}
+                </SkeletonArea>
+              ) : (
                 <>
                   {[...new Set(weekRows.map(r => r.date.slice(0, 7)))].map(m => (
                     <div key={m} style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6, marginBottom: 6 }}>

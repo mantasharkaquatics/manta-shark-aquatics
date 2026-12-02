@@ -1,5 +1,6 @@
 'use client'
 
+import { Bone, SkeletonArea, SkeletonRows } from '@/components/ui/Skeleton'
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useLocale, useT } from '@/lib/i18n/provider'
@@ -105,7 +106,15 @@ function SwimTimes() {
     <AppInfoPage title={title} sub={data && data.times.length ? t('times.sub', { n: data.times.length }) : undefined}>
       <style>{css}</style>
       {failed && <LoadFailed onRetry={() => setTries(n => n + 1)} />}
-      {!failed && !data && id && <p className="ai-sub">{t('common.loading')}</p>}
+      {/* The page's shape while the times load: the best times, then the list (owner, 2026-12-02). */}
+      {!failed && !data && id && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <SkeletonArea style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+            {[0, 1, 2, 3].map(i => <div key={i} className="sk-card"><Bone w="60%" h={12} /><Bone w="45%" h={22} /></div>)}
+          </SkeletonArea>
+          <SkeletonRows n={3} mark={false} />
+        </div>
+      )}
       {data && data.times.length === 0 && <div className="ai-card"><p style={{ margin: 0 }}>{t('times.empty')}</p></div>}
       {data && data.times.length > 0 && (
         <>

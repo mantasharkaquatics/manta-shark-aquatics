@@ -1,4 +1,5 @@
 'use client'
+import { SkeletonBubbles } from '@/components/ui/Skeleton'
 import { Fragment, useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useIsMobile } from '@/lib/use-is-mobile'
@@ -1063,6 +1064,8 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
         <div ref={liveRef} className="sr-only" aria-live="polite" aria-atomic="true" />
         <div className="pc-mode">{mode === 'human' || (toTeam && !guest) ? t('chat.subtitleHuman') : t('chat.subtitle')}</div>
         <div className="pc-feed" ref={listRef} {...feedTouch}>
+          {/* The conversation's shape while it loads (owner, 2026-12-02). */}
+          {items.length === 0 && !historyReady && !threadErr && <SkeletonBubbles />}
           {items.length === 0 && historyReady && (
             <div className="pc-empty"><span aria-hidden="true" style={{ color: '#2050a0' }}><Icon name="chat" /></span>{t('chat.empty')}</div>
           )}
@@ -1302,6 +1305,7 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
 
           {/* Messages */}
           <div ref={listRef} {...feedTouch} style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {messages.length === 0 && !historyReady && !threadErr && <SkeletonBubbles />}
             {messages.length === 0 && historyReady && (
               <div style={{ textAlign: 'center', color: '#56647d', fontSize: '14px', marginTop: '40px' }}>
                 <div style={{ fontSize: '32px', marginBottom: '8px', color: '#2050a0' }}><Icon name="chat" /></div>
