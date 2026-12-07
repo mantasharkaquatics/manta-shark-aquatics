@@ -201,6 +201,10 @@ export async function GET(req: NextRequest) {
   }
 
   const days: Record<string, Record<string, string[]>> = {}
+  // Coaches with any hours here in the window (owner, 2026-12-07: a coach
+  // with no lessons on the timetable -- Mitzi -- was still offered as a chip
+  // with nothing under it). A coach who is only fully booked stays listed.
+  const teaches = new Set<string>()
   for (const ds of dates) {
     const dow = dowOf(ds)
     for (const c of coaches) {
@@ -218,6 +222,7 @@ export async function GET(req: NextRequest) {
         windows = (legacyRows || []).filter((r: any) => r.coach_id === c.id && r.day_of_week === dow)
       }
       if (windows.length === 0) continue
+      teaches.add(c.id)
 
       const blocks = offBy.get(offKey(c.id, ds)) || []
       const sess = sessBy.get(offKey(c.id, ds)) || []
@@ -244,5 +249,5 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ coaches, preferred, days })
+  return NextResponse.json({ coaches: coaches.filter(c => teaches.has(c.id)), preferred, days })
 }
