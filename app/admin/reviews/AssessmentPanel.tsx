@@ -2,15 +2,18 @@
 
 import { LEVEL_NAMES, LEVEL_NUMBERS } from '@/lib/levels'
 import { useT } from '@/lib/i18n/provider'
+import { courseOpen } from '@/lib/points'
 
 export type AssessmentRec = { course?: string; frequency?: string; note: string }
 
+// 1-on-4 is not recommended while group classes are closed (lib/points
+// GROUP_CLASSES_OPEN): the family could not book it.
 const COURSES: { value: string; labelKey: string }[] = [
   { value: '1on1', labelKey: 'assess.course.1on1' },
   { value: '1on2', labelKey: 'assess.course.1on2' },
   { value: '1on4', labelKey: 'admin.reviews.course.group' },
   { value: 'team', labelKey: 'assess.course.team' },
-]
+].filter(c => courseOpen(c.value))
 const FREQUENCIES: { value: string; labelKey: string }[] = [
   { value: '1', labelKey: 'admin.reviews.freq.1' },
   { value: '1-2', labelKey: 'admin.reviews.freq.1-2' },

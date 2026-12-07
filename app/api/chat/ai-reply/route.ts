@@ -10,7 +10,7 @@ import { cookies } from 'next/headers'
 import { buildKnowledgeBlock } from '@/lib/ai/knowledge'
 import { buildSystemPromptParts } from '@/lib/ai/system-prompt'
 import { closuresForAi } from '@/lib/closures'
-import { TOPUP_PRESETS, presetLessons } from '@/lib/points'
+import { TOPUP_PRESETS, presetLessons, GROUP_CLASSES_OPEN } from '@/lib/points'
 import { walletSummary } from '@/lib/points-wallet'
 import { getTodayLA, getNowMinutesLA, formatTime12h, formatDateLA, minutesUntil, SLOT_STEP_MINUTES } from '@/lib/date'
 import { cancelLesson } from '@/lib/bookings/cancel'
@@ -386,7 +386,9 @@ export async function POST(req: NextRequest) {
   const deskName = role && role !== 'main' && writerFirst
     ? `${writerFirst} (${role === 'viewer' ? 'view-only' : 'second guardian'}, ${parent?.first_name || ''} family)`
     : parent?.first_name
-  const tools = viewer ? TOOLS.filter(t => VIEWER_TOOLS.has(t.name)) : TOOLS
+  // 1-on-4 closed (lib/points GROUP_CLASSES_OPEN): the AI has no group-class tool.
+  const offered = TOOLS.filter(t => GROUP_CLASSES_OPEN || t.name !== 'get_group_classes')
+  const tools = viewer ? offered.filter(t => VIEWER_TOOLS.has(t.name)) : offered
   if (!parent) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const { data: thread } = await svc
@@ -809,6 +811,7 @@ export async function POST(req: NextRequest) {
 
   // ---------- tool executor ----------
   async function runTool(name: string, input: any): Promise<any> {
+    if (name === 'get_group_classes' && !GROUP_CLASSES_OPEN) return { error: 'Group classes are not offered right now.' }
     if (viewer && !VIEWER_TOOLS.has(name)) return { error: 'This family member can only view. Booking, cancelling, rescheduling, points and payments are for the main account holder.' }
     if (name === 'get_my_points') {
       const w = await walletSummary(svc, parent!.id)

@@ -1,5 +1,5 @@
 import { applyPoints, DuplicateLedgerEntry } from '@/lib/points-wallet'
-import { BASE_POINTS } from '@/lib/points'
+import { BASE_POINTS, BIRTHDAY_GIFT_ON } from '@/lib/points'
 import { allRows, allRowsIn } from '@/lib/db-paging'
 import { getT, toLocale, dateTag, type Locale } from '@/lib/i18n/all'
 import { sendRawEmail } from '@/lib/email'
@@ -33,7 +33,9 @@ import { ADULT_AGE, accountHolderOf, missingHolderColumn, type HolderRow } from 
 
 type Svc = any
 
-export const BIRTHDAY_GIFT_POINTS = BASE_POINTS['1on4']
+// The gift is off for now: BIRTHDAY_GIFT_ON in lib/points.ts.
+export { BIRTHDAY_GIFT_ON }
+export const BIRTHDAY_GIFT_POINTS = BIRTHDAY_GIFT_ON ? BASE_POINTS['1on4'] : 0
 // Also written out in the terms (Section 3, "three months"): change both together.
 export const BIRTHDAY_GIFT_MONTHS = 3
 export { ADULT_AGE }
@@ -224,6 +226,18 @@ export function renderBirthdayCard(sw: BirthdaySwimmer, opts: { points: number; 
   const address = SCHOOL_MAILING_ADDRESS.trim() || (opts.test ? '(mailing address not set yet)' : '')
 
   const lane = `<img src="${site}/email/lane-rope.png" width="600" alt="" style="display:block;width:100%;height:auto;border:0;">`
+  // The gift ticket only when there is a gift (BIRTHDAY_GIFT_ON).
+  const ticket = opts.points > 0 ? `<tr><td class="pad" style="background:#ffffff;padding:24px 36px 4px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${ORANGE};border-radius:14px;"><tr>
+   <td class="tkl" valign="middle" style="padding:20px 22px;border-right:3px dashed #ffffff;">
+     <div style="color:${NAVY};font-size:12px;font-weight:900;letter-spacing:3px;text-transform:uppercase;">${t('bday.email.ticket')}</div>
+     <div style="color:${NAVY};font-size:24px;font-weight:900;margin-top:4px;">${t('bday.email.ticketLine')}</div>
+     <div style="color:#5a3a00;font-size:14px;margin-top:4px;">${t('bday.email.ticketBody')}</div></td>
+   <td class="tkr" width="190" valign="middle" align="center" style="padding:20px 14px;">
+     <div style="color:#ffffff;font-size:36px;font-weight:900;line-height:1;">${t('bday.email.points', { n: opts.points })}</div>
+     <div style="color:${NAVY};font-size:12px;font-weight:700;margin-top:6px;">${t('bday.email.valid', { date: expires })}</div></td>
+  </tr></table></td></tr>
+` : ''
   const html = `<!doctype html><html lang="${L}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="format-detection" content="address=no,telephone=no,date=no"><title>${esc(subject)}</title>
 <style>a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}@media only screen and (max-width:480px){.big{font-size:112px!important}.h1m{font-size:28px!important}.pad{padding-left:22px!important;padding-right:22px!important}.tkl{display:block!important;width:auto!important;border-right:0!important;border-bottom:3px dashed #ffffff!important;padding:18px 20px!important;text-align:center!important}.tkr{display:block!important;width:auto!important;padding:16px 20px 18px!important;text-align:center!important}}</style></head>
 <body style="margin:0;padding:0;background:#fdf3e1;">
@@ -239,17 +253,7 @@ export function renderBirthdayCard(sw: BirthdaySwimmer, opts: { points: number; 
   <p style="margin:0 0 12px;color:${INK};font-size:16px;line-height:1.7;">${hi}</p>
   <p style="margin:0 0 12px;color:${INK};font-size:16px;line-height:1.7;">${p1}</p>
   <p style="margin:0;color:${INK};font-size:16px;line-height:1.7;">${p2}</p></td></tr>
-<tr><td class="pad" style="background:#ffffff;padding:24px 36px 4px;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${ORANGE};border-radius:14px;"><tr>
-   <td class="tkl" valign="middle" style="padding:20px 22px;border-right:3px dashed #ffffff;">
-     <div style="color:${NAVY};font-size:12px;font-weight:900;letter-spacing:3px;text-transform:uppercase;">${t('bday.email.ticket')}</div>
-     <div style="color:${NAVY};font-size:24px;font-weight:900;margin-top:4px;">${t('bday.email.ticketLine')}</div>
-     <div style="color:#5a3a00;font-size:14px;margin-top:4px;">${t('bday.email.ticketBody')}</div></td>
-   <td class="tkr" width="190" valign="middle" align="center" style="padding:20px 14px;">
-     <div style="color:#ffffff;font-size:36px;font-weight:900;line-height:1;">${t('bday.email.points', { n: opts.points })}</div>
-     <div style="color:${NAVY};font-size:12px;font-weight:700;margin-top:6px;">${t('bday.email.valid', { date: expires })}</div></td>
-  </tr></table></td></tr>
-<tr><td class="pad" style="background:#ffffff;padding:20px 36px 6px;"><div style="font-family:${SERIF};font-style:italic;color:${NAVY};font-size:19px;">&mdash; ${t('bday.email.sign')}</div></td></tr>
+${ticket}<tr><td class="pad" style="background:#ffffff;padding:20px 36px 6px;"><div style="font-family:${SERIF};font-style:italic;color:${NAVY};font-size:19px;">&mdash; ${t('bday.email.sign')}</div></td></tr>
 <tr><td class="pad" align="center" style="background:#ffffff;padding:24px 36px 30px;"><a href="${btn.href}" style="display:inline-block;background:${NAVY};color:#ffffff;font-size:15px;font-weight:800;padding:14px 30px;border-radius:10px;text-decoration:none;">${btn.label}</a></td></tr>
 <tr><td style="padding:0;">${lane}</td></tr>
 <tr><td class="pad" style="background:${NAVY};padding:26px 36px 24px;">
@@ -348,9 +352,10 @@ async function sendOne(svc: Svc, sw: BirthdaySwimmer, year: number, now: Date): 
 
   // 2. The gift, once. Looked for in the ledger too, so a run that stopped
   //    between giving the points and noting it does not give them again.
+  //    None while the gift is off (BIRTHDAY_GIFT_ON).
   let ledgerId: string | null = row.ledger_id
   let expiresAt: string | null = null
-  if (!ledgerId) {
+  if (!ledgerId && BIRTHDAY_GIFT_ON) {
     const { data: had } = await svc.from('point_ledger').select('id, granted_expires_at')
       .eq('parent_id', sw.parentId).eq('reason', 'birthday_gift')
       .contains('pricing', { kind: 'birthday', studentId: sw.studentId, year }).limit(1)
@@ -379,13 +384,14 @@ async function sendOne(svc: Svc, sw: BirthdaySwimmer, year: number, now: Date): 
       }
     }
     await svc.from('birthday_cards').update({ ledger_id: ledgerId, points: BIRTHDAY_GIFT_POINTS }).eq('id', row.id)
-  } else {
+  } else if (ledgerId) {
     const { data: l } = await svc.from('point_ledger').select('granted_expires_at').eq('id', ledgerId).maybeSingle()
     expiresAt = l?.granted_expires_at ?? null
   }
 
   // 3. The card.
-  const card = renderBirthdayCard(sw, { points: BIRTHDAY_GIFT_POINTS, expiresAt: expiresAt || threeMonthsFrom(now), parentId: sw.parentId })
+  // A card whose gift was given before the switch went off still shows it.
+  const card = renderBirthdayCard(sw, { points: ledgerId ? (BIRTHDAY_GIFT_POINTS || BASE_POINTS['1on4']) : BIRTHDAY_GIFT_POINTS, expiresAt: expiresAt || threeMonthsFrom(now), parentId: sw.parentId })
   const ok = await sendRawEmail({ to: sw.email!, subject: card.subject, html: card.html, headers: card.headers })
   await svc.from('birthday_cards').update(ok
     ? { status: 'sent', sent_at: new Date().toISOString(), email_to: sw.email, error: null }

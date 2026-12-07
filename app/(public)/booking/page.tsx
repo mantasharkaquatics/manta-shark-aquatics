@@ -5,7 +5,7 @@ import { openChat, ACCOUNT_CHANGED_EVENT } from '@/lib/chat-open'
 import { useTabPanel } from '@/lib/tab-panel'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { meetsLeadTime, isWithin24Hours, singleMaxDate, FIXED_CLASS_MIN_LESSONS, SINGLE_BOOKING_DAYS } from '@/lib/booking-time'
-import { BASE_POINTS, OFF_PEAK_DISCOUNT, OFF_PEAK_ENABLED, priceLesson, type PriceBreakdown, ASSESSMENT_POINTS, ASSESSMENT_CREDIT_LESSONS, ASSESSMENT_CREDIT_DAYS } from '@/lib/points'
+import { BASE_POINTS, OFF_PEAK_DISCOUNT, OFF_PEAK_ENABLED, priceLesson, type PriceBreakdown, ASSESSMENT_POINTS, ASSESSMENT_CREDIT_LESSONS, ASSESSMENT_CREDIT_DAYS, courseOpen } from '@/lib/points'
 import { zoneTypeForSlug } from '@/lib/zones'
 import { ZONE_COLORS, bandRange, bandColorOf } from '@/lib/zone-colors'
 
@@ -778,7 +778,9 @@ export default function BookingPage() {
       setInitErr(false)
 
       setStudents(studs || [])
-      setCourseTypes(cts || [])
+      // A closed course (1-on-4 while GROUP_CLASSES_OPEN is false) is not
+      // offered; `cts` itself still finds it below for a lesson being moved.
+      setCourseTypes((cts || []).filter((c: { slug?: string }) => courseOpen(c.slug)))
       setCoaches(coachs || [])
 
 

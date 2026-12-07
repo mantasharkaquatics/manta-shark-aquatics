@@ -1,29 +1,27 @@
-import { activeLocations, showLocations, DEFAULT_LOCATION_ID, type Location } from './locations'
+import { activeLocations, showLocations, type Location } from './locations'
 
 /* The place the site names in its titles, descriptions and the home page's
-   top line ("Swim lessons in Brea, California").
+   top line ("Swim lessons in Southern California").
 
-   While Brea is the one pool open to families it is exactly "Brea", so every
-   one of those strings reads byte for byte as it did before locations existed
-   -- also when the pool list could not be read. When the one open pool is
-   another (Brea hidden, Monrovia open) it is that pool's name: the site went on
-   saying Brea, where nobody could book (found 2026-10-15, F167). With more
-   than one pool it names each one, joined the reader's way: "Brea & Monrovia",
-   "Brea 與 Monrovia".
-   Pool names stay as they are in every language.
+   While one pool is open to families -- whichever it is -- this is the
+   region, "Southern California" (南加州), never a town (owner, 2026-12-07:
+   the first launch is for existing families, who know where they swim; and
+   the Brea address is not one to advertise). It is also what a failed read
+   of the pools gives. With more than one pool it names each one, joined the
+   reader's way, with the state: "Brea & Monrovia, California",
+   "加州 Brea 與 Monrovia". The strings around {place} carry no state of
+   their own. Pool names stay as they are in every language.
 
    Safe in the browser: no server imports. */
 
-export const HOME_PLACE = 'Brea'
-
 type Tr = (key: string, vars?: Record<string, string | number>) => string
 
+/** The place for a page that does not read the pools. */
+export const homePlace = (t: Tr) => t('location.place.region')
+
 export function placeName(all: Location[], t: Tr): string {
-  if (!showLocations(all)) {
-    const open = activeLocations(all)
-    return open.length === 1 && open[0].id !== DEFAULT_LOCATION_ID ? open[0].name.trim() : HOME_PLACE
-  }
+  if (!showLocations(all)) return homePlace(t)
   const names = activeLocations(all).map(l => l.name.trim())
   const head = names.slice(0, -1).reduce((a, b) => t('location.place.list', { a, b }))
-  return t('location.place.last', { a: head, b: names[names.length - 1] })
+  return t('location.place.inState', { names: t('location.place.last', { a: head, b: names[names.length - 1] }) })
 }

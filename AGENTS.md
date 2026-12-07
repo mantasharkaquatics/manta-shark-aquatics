@@ -1646,3 +1646,35 @@ and 要怎麼上, 我的's name, points and plans, 訊息's conversation and bel
 list) and the common sheets (點數明細, 成績, 報到 QR). A new loading state
 uses these, shaped like what arrives -- never the pulsing logo or bare
 "載入中…" text. `SkeletonArea` says 載入中 once to a screen reader.
+
+# First launch: existing families, 1-on-1, 1-on-2 and Swim Team (owner, 2026-12-07)
+
+The first launch is for the families who already swim with the school. The
+app's job is the school as it is now: one place to talk to us, and paying
+in the app. Three switches and one rule came out of it:
+
+- **1-on-4 is closed** -- `GROUP_CLASSES_OPEN = false` in lib/points.ts
+  (`courseOpen(slug)` for any check). No family-facing page, the AI or a
+  parent booking route offers it: the booking page drops it from the course
+  list, create / recurring / family refuse it (`COURSE_CLOSED_ERROR`,
+  err.courseClosed), group-classes answers nothing to a family, the waitlist
+  refuses a class, the Points page sells 1-on-1 and 1-on-2 only
+  (`TOPUP_COURSES_SHOWN`; TOPUP_PRESETS follows, so $400 / $1,200 are not
+  accepted at checkout), /programs/group redirects to /programs, and the
+  nav, programme cards, home cards and sitemap leave it out. The admin
+  recommends no 1-on-4 after an assessment; everything else on the staff
+  side is unchanged. The coaches' group blocks were deleted
+  (docs/close-group-classes.sql). Reopening: set the switch, paint group
+  blocks again, and put the 1-on-4 wording back into the copy that was
+  rewritten without it (faq.a.duration, faq.a.voucher, home.faq.a3,
+  home.hero.fact1, meta.*.description, programs.lessons.title,
+  points.buy.countsNote, points.hero.subtitle -- see the commit).
+- **The place is "Southern California"**, never a town, while one pool is
+  open (lib/location-place.ts `placeName` / `homePlace`; footer.location;
+  the AI's POOLS line). Strings around {place} carry no state of their own.
+  Lessons still say their pool only when it has an address (unchanged), and
+  Brea has none.
+- **The birthday gift is off** -- `BIRTHDAY_GIFT_ON = false` in
+  lib/points.ts. Cards still go to subscribed families, without the gift
+  ticket and without points; the AI promises none; the pages say "birthday
+  card", not "gift".

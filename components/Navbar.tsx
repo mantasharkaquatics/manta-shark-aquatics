@@ -11,6 +11,7 @@ import { myParentId, myFamilyRole } from '@/lib/my-parent'
 import ClosureBanner from '@/components/ClosureBanner'
 import { APP_SET_LOCALE_EVENT, appLook } from '@/lib/native-app'
 import { clearAccountData } from '@/lib/local-account-data'
+import { GROUP_CLASSES_OPEN } from '@/lib/points'
 
 /* The Rivian-style bar the owner picked (2026-09-26): a white bar floating a few
    pixels inside the window, the name set as a wordmark instead of the round logo,
@@ -35,12 +36,12 @@ const navLinks = [
 
 /* The Programs menu (owner, 2026-09-28): the four kinds of lesson, each with
    its own page and its own open times. */
-const PROGRAM_ITEMS = [
+const PROGRAM_ITEMS = ([
   { key: 'private', href: '/programs/private' },
   { key: 'group', href: '/programs/group' },
   { key: 'adaptive', href: '/adaptive-swim' },
   { key: 'team', href: '/programs/team' },
-] as const
+] as const).filter(it => GROUP_CLASSES_OPEN || it.key !== 'group') // 1-on-4 closed (lib/points)
 
 /* What the round language button says: the language you are in now. */
 const LOCALE_SHORT: Record<Locale, string> = { en: 'EN', 'zh-Hant': '繁', 'zh-Hans': '简' }

@@ -9,8 +9,8 @@ import { tierBandLabel } from '@/lib/team-tiers'
 import { TRIAL_PRICE_CENTS } from '@/lib/plans'
 import {
   BASE_POINTS, MIN_TOPUP_DOLLARS, MAX_TOPUP_DOLLARS,
-  TOPUP_COURSES, TOPUP_LESSON_COUNTS, topUpAmount, type TopUpCourse,
-  OFF_PEAK_DISCOUNT, OFF_PEAK_ENABLED,
+  TOPUP_COURSES_SHOWN, TOPUP_LESSON_COUNTS, topUpAmount, type TopUpCourse,
+  OFF_PEAK_DISCOUNT, OFF_PEAK_ENABLED, GROUP_CLASSES_OPEN, courseOpen,
   ASSESSMENT_POINTS, ASSESSMENT_CREDIT_LESSONS, ASSESSMENT_CREDIT_DAYS, CASH_REFUND_ENABLED,
 } from '@/lib/points'
 import Link from 'next/link'
@@ -104,7 +104,7 @@ const css = `
 
   /* Three equal cells on one line in every language: "1-on-1 Private" wrapped
      the English onto two rows on a phone (owner, 2026-09-28). */
-  .p-seg { display: inline-grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid ${BRAND.line}; border-radius: 10px;
+  .p-seg { display: inline-grid; grid-template-columns: repeat(${TOPUP_COURSES_SHOWN.length}, minmax(0, 1fr)); border: 1px solid ${BRAND.line}; border-radius: 10px;
     overflow: hidden; margin-bottom: 20px; background: ${BRAND.paper}; }
   .p-seg button { padding: 10px 18px; font-size: 14px; font-weight: 700; border: 0; cursor: pointer; background: transparent;
     color: ${BRAND.mute}; font-family: inherit; white-space: nowrap; }
@@ -256,7 +256,7 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedI
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
     const c = q.get('course')
-    if ((TOPUP_COURSES as readonly string[]).includes(c || '')) setCourse(c as TopUpCourse)
+    if ((TOPUP_COURSES_SHOWN as readonly string[]).includes(c || '')) setCourse(c as TopUpCourse)
     const n = Math.floor(Number(q.get('short')))
     if (n > 0 && n < 100000) setShort(n)
   }, [])
@@ -353,7 +353,7 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedI
   const priceList = (
     <ul className="p-fine" style={{ fontSize: 14, margin: '10px 0 0', paddingLeft: 18, lineHeight: 1.8 }}>
       <li>{t('appinfo.price.private', { a: BASE_POINTS['1on1'], b: BASE_POINTS['1on2'] })}</li>
-      <li>{t('viewer.priceGroup', { n: BASE_POINTS['1on4'] })}</li>
+      {GROUP_CLASSES_OPEN && <li>{t('viewer.priceGroup', { n: BASE_POINTS['1on4'] })}</li>}
       <li>{t('points.chip.oneDollar')}</li>
     </ul>
   )
@@ -390,7 +390,7 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedI
           chooses (found 2026-10-15). */}
       {!app && <p className="p-label" id="plans-pick-course">{t('points.buy.pickCourse')}</p>}
       <div className="p-seg" role="group" {...(app ? { 'aria-label': t('points.buy.pickCourse') } : { 'aria-labelledby': 'plans-pick-course' })}>
-        {TOPUP_COURSES.map(c => (
+        {TOPUP_COURSES_SHOWN.map(c => (
           <button key={c} type="button" aria-pressed={course === c} disabled={busy} onClick={() => setCourse(c)}>
             {t('home.program.' + ({ '1on1': 'private', '1on2': 'semi', '1on4': 'group' } as const)[c] + '.name')}
             {/* In the app the price list lives here, one price per class. */}
@@ -517,7 +517,7 @@ export default function PlansContent() {
     { key: '1on1', points: BASE_POINTS['1on1'] },
     { key: '1on2', points: BASE_POINTS['1on2'] },
     { key: '1on4', points: BASE_POINTS['1on4'] },
-  ]
+  ].filter(r => courseOpen(r.key))
 
   /* Inside the app this is the 儲值 screen (owner, 2026-11-03): what the
      family has, then buying and the price list -- none of the website's

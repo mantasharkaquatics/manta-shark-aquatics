@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server'
 import { requireParent } from '@/lib/api-auth'
+import { courseOpen } from '@/lib/points'
 import { familyWaitlist, placeOpen, slotTeachable, type WaitEntry } from '@/lib/waitlist'
 import { tierFor } from '@/lib/team-tiers'
 import { singleMaxDate } from '@/lib/booking-time'
@@ -68,7 +69,7 @@ export async function POST(req: NextRequest) {
     const { data: s } = await svc.from('class_sessions')
       .select('id, status, session_date, start_time, level_min, level_max, course_types(slug)').eq('id', String(b.class_session_id || '')).maybeSingle()
     const slug = (Array.isArray((s as any)?.course_types) ? (s as any).course_types[0] : (s as any)?.course_types)?.slug
-    if (!s || s.status === 'cancelled' || slug !== '1on4') return bad('not_found', 'Class not found', 404)
+    if (!s || s.status === 'cancelled' || slug !== '1on4' || !courseOpen(slug)) return bad('not_found', 'Class not found', 404)
     if (s.session_date < today) return bad('past', 'This class has passed')
     const lv = Number(kid.current_level)
     if (s.level_min != null && s.level_max != null && (lv < s.level_min || lv > s.level_max)) return bad('wrong_level', 'This class is not for this swimmer\'s level')

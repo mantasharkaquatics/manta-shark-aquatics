@@ -3,7 +3,7 @@ import type { requireParent } from '@/lib/api-auth'
 import { getCoachBlocks, isBlocked } from '@/lib/availability'
 import { getTodayLA, getNowMinutesLA, formatTime12h, minutesUntil, isGridStart, GRID_ERROR } from '@/lib/date'
 import { LEAD_TIME_MINUTES, singleMaxDate, SINGLE_TOO_FAR_ERROR, FIXED_NO_RESCHEDULE_ERROR, SWIMMER_INACTIVE_ERROR } from '@/lib/booking-time'
-import { priceLesson } from '@/lib/points'
+import { priceLesson, courseOpen, COURSE_CLOSED_ERROR } from '@/lib/points'
 import { applyPoints, InsufficientPoints, splitGranted, WalletInArrears } from '@/lib/points-wallet'
 import { alertRollbackFailed } from '@/lib/bookings/rollback-alert'
 import { refundBookingPoints } from '@/lib/bookings/refund'
@@ -61,6 +61,10 @@ export async function createBooking(auth: ParentCtx, body: any): Promise<NextRes
     .select('id, name, slug, duration_minutes, max_students')
     .eq('id', course_type_id).single()
   if (!course) return NextResponse.json({ error: 'Course type not found' }, { status: 400 })
+  // 1-on-4 is closed to families (lib/points GROUP_CLASSES_OPEN, owner
+  // 2026-12-07). A legacy coach's hours would otherwise still take one.
+  if (!courseOpen(course.slug))
+    return NextResponse.json({ error: COURSE_CLOSED_ERROR }, { status: 409 })
   const { data: coach } = await svc
     .from('coaches').select('id, first_name, last_name, is_active').eq('id', coach_id).single()
   if (!coach) return NextResponse.json({ error: 'Coach not found' }, { status: 400 })

@@ -43,11 +43,11 @@ const geistMono = localFont({
 });
 
 // The fallback for pages without their own title (sign-in, booking, the
-// dashboard). {place} is "Brea" while one pool is open -- these read exactly as
-// they always did -- and every pool's name once there are more
+// dashboard). {place} is the region ("Southern California") while one pool is
+// open, and every pool's name with the state once there are more
 // (lib/location-place.ts; a cached read, lib/public-locations.ts).
-const SITE_TITLE = (place: string) => `Manta Shark Aquatics — Swim Lessons in ${place}, CA`
-const SITE_DESCRIPTION = (place: string) => `Professional swim lessons in ${place}, California. 1-on-1, semi-private, group classes, and swim team — structured, progression-based coaching for ages 3 and up.`
+const SITE_TITLE = (place: string) => `Manta Shark Aquatics — Swim Lessons in ${place}`
+const SITE_DESCRIPTION = (place: string) => `Professional swim lessons in ${place}. 1-on-1 and semi-private lessons and swim team — structured, progression-based coaching for ages 3 and up.`
 
 export async function generateMetadata(): Promise<Metadata> {
   const place = placeName(await publicLocations(), (k, v) => translate("en", k, v))

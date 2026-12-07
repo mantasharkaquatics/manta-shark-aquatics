@@ -1,7 +1,7 @@
 import { TRIAL_PRICE_CENTS } from '@/lib/plans'
 import {
   ASSESSMENT_POINTS, ASSESSMENT_CREDIT_LESSONS, ASSESSMENT_CREDIT_DAYS, BASE_POINTS,
-  OFF_PEAK_DISCOUNT, OFF_PEAK_ENABLED, REFERRAL_POINTS, TOPUP_PRESETS, presetLessons,
+  OFF_PEAK_DISCOUNT, OFF_PEAK_ENABLED, REFERRAL_POINTS, TOPUP_PRESETS, presetLessons, courseOpen, BIRTHDAY_GIFT_ON,
 } from '@/lib/points'
 import { FAQ_IDS } from '@/lib/faq'
 import { translate } from '@/lib/i18n/all'
@@ -16,7 +16,7 @@ export async function buildKnowledgeBlock(svc: any): Promise<string> {
   ])
   const levels = levelsRes.data || []
   const skills = skillsRes.data || []
-  const courseTypes = courseRes.data || []
+  const courseTypes = (courseRes.data || []).filter((c: { slug: string }) => courseOpen(c.slug))
 
   // Grouped by stage, because "which stage is my child on" is the question
   // families actually ask -- a flat list of names cannot answer it.
@@ -43,14 +43,14 @@ export async function buildKnowledgeBlock(svc: any): Promise<string> {
   // Pricing comes from lib/points.ts, the same module that charges the wallet,
   // so the assistant cannot quote a price the booking page will not honour.
   const priceLines = [
-    'Lessons are paid for out of a points wallet. 1 point = US$1, fixed. Purchased points never expire and unused purchased points can be refunded at any time for what was paid. Bonus points the school adds without payment expire one year after they are added (the birthday gift, sent on each swimmer\'s birthday to families subscribed to the newsletter, expires three months after it is added), are used first, and cannot be refunded for cash.',
+    'Lessons are paid for out of a points wallet. 1 point = US$1, fixed. Purchased points never expire and unused purchased points can be refunded at any time for what was paid. Bonus points the school adds without payment expire one year after they are added' + (BIRTHDAY_GIFT_ON ? ' (the birthday gift, sent on each swimmer\'s birthday to families subscribed to the newsletter, expires three months after it is added)' : '') + ', are used first, and cannot be refunded for cash.',
     `The website sells exactly these amounts and nothing else: ${TOPUP_PRESETS.map(p => {
       const shape = presetLessons(p)
       return shape ? `$${p.toLocaleString('en-US')} (${shape.lessons} × ${shape.slug})` : '$' + p.toLocaleString('en-US')
     }).join(', ')}. A parent wanting a different amount must be sent to the front desk. There is no volume discount on the purchase itself.`,
     `Swim Assessment (one per swimmer, 30 min, 1-on-1): $${(TRIAL_PRICE_CENTS / 100).toFixed(0)} paid by card, not from the wallet. It is required before any lesson can be booked, because the booking calendar needs the swimmer's level. When the swimmer then takes ${ASSESSMENT_CREDIT_LESSONS} lessons within ${ASSESSMENT_CREDIT_DAYS} days of it (paid with purchased points or a make-up voucher; Swim Team does not count; a 60-minute lesson counts as 2), the family gets the fee back as ${ASSESSMENT_POINTS} bonus points (see ASSESSMENT CREDIT).`,
     'Price per swimmer per 30 minutes:',
-    ...Object.entries(BASE_POINTS).map(([slug, pts]) => `  ${slug}: ${pts} points ($${pts})`),
+    ...Object.entries(BASE_POINTS).filter(([slug]) => courseOpen(slug)).map(([slug, pts]) => `  ${slug}: ${pts} points ($${pts})`),
     'A 60-minute lesson costs exactly twice a 30-minute one. A 1-on-2 with two children from the same family pays for two swimmers.',
     'Swim Team is a monthly membership paid by card only (no bank transfer, no Link, no Zelle for the online subscription). It is never paid for with points.',
     'There is no VIP, loyalty or member discount: every family pays the same price.',

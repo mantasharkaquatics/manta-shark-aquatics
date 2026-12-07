@@ -83,6 +83,34 @@ export const TOPUP_COURSES = ['1on1', '1on2', '1on4'] as const
 export const TOPUP_LESSON_COUNTS = [10, 30] as const
 export type TopUpCourse = (typeof TOPUP_COURSES)[number]
 
+/* 1-on-4 group classes are CLOSED to families (owner, 2026-12-07): the first
+   launch is for existing students, who take 1-on-1, 1-on-2 and Swim Team only.
+   While false, no family-facing page, the chat assistant or the parent booking
+   routes offer a 1-on-4 -- not on the booking page, the Points page, the
+   programs pages, the FAQ or a sibling booking. Admin pages ignore this switch
+   (the desk can still see and manage old group lessons). Set it back to true
+   to reopen; every place reads it. */
+export const GROUP_CLASSES_OPEN = false
+
+/* The birthday card's gift of points is OFF for now (owner, 2026-12-07:
+   "先不送東西，我想好再說"). The card still goes to subscribed families, with
+   no gift on it and nothing added to the wallet (lib/birthday.ts). The AI
+   and the pages read this too. Turn it back on by setting it to true and
+   deciding the points (BIRTHDAY_GIFT_POINTS in lib/birthday.ts). */
+export const BIRTHDAY_GIFT_ON = false
+
+/** The courses a family can book or buy points for right now. */
+export function courseOpen(slug: string | null | undefined): boolean {
+  return GROUP_CLASSES_OPEN || slug !== '1on4'
+}
+
+/** What a parent booking route answers for a closed course (lib/i18n/errors
+ *  maps it to err.courseClosed). */
+export const COURSE_CLOSED_ERROR = 'This class is not offered right now. Please choose a 1-on-1 or 1-on-2 lesson.'
+
+/** The top-up cards the Points page shows (1-on-4 only while it is open). */
+export const TOPUP_COURSES_SHOWN: readonly TopUpCourse[] = TOPUP_COURSES.filter(c => courseOpen(c))
+
 export function topUpAmount(slug: TopUpCourse, lessons: number): number {
   return BASE_POINTS[slug] * lessons
 }
@@ -91,13 +119,13 @@ export function topUpAmount(slug: TopUpCourse, lessons: number): number {
  *  server validate against this; the POS deliberately does not, because the
  *  front desk still takes odd amounts in person. */
 export const TOPUP_PRESETS: readonly number[] = [
-  ...new Set(TOPUP_COURSES.flatMap(s => TOPUP_LESSON_COUNTS.map(n => topUpAmount(s, n)))),
+  ...new Set(TOPUP_COURSES_SHOWN.flatMap(s => TOPUP_LESSON_COUNTS.map(n => topUpAmount(s, n)))),
 ].sort((a, b) => a - b)
 
 /* What a given amount buys, for labelling it in prose (the chat assistant, the
    knowledge sheet). 650 points buys exactly ten private lessons. */
 export function presetLessons(dollars: number): { slug: TopUpCourse; lessons: number } | null {
-  for (const slug of TOPUP_COURSES) {
+  for (const slug of TOPUP_COURSES_SHOWN) {
     for (const lessons of TOPUP_LESSON_COUNTS) {
       if (topUpAmount(slug, lessons) === dollars) return { slug, lessons }
     }

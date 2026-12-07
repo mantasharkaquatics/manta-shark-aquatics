@@ -6,7 +6,7 @@ import { localePath } from '@/lib/i18n/paths'
 import BrandRoot from '@/components/brand/BrandRoot'
 import ProgramCards from './ProgramCards'
 import AppInfoPage, { useAppLook } from '@/components/brand/AppInfoPage'
-import { BASE_POINTS } from '@/lib/points'
+import { BASE_POINTS, GROUP_CLASSES_OPEN } from '@/lib/points'
 import { openChatToTeam } from '@/lib/chat-open'
 import { useFamilyRole } from '@/lib/use-viewer'
 
@@ -43,7 +43,8 @@ function ProgramsApp() {
   const viewer = fam === 'viewer'
   const cards = [
     { key: 'private', price: t('appinfo.price.private', { a: BASE_POINTS['1on1'], b: BASE_POINTS['1on2'] }), href: '/booking', btn: t('nav.bookShort') },
-    { key: 'group', price: t('appinfo.price.group', { n: BASE_POINTS['1on4'] }), href: '/booking', btn: t('nav.bookShort') },
+    // 1-on-4 only while group classes are open (lib/points GROUP_CLASSES_OPEN).
+    ...(GROUP_CLASSES_OPEN ? [{ key: 'group', price: t('appinfo.price.group', { n: BASE_POINTS['1on4'] }), href: '/booking', btn: t('nav.bookShort') }] : []),
     // Straight to a teacher, not the assistant (owner, 2026-11-04, 問題 15).
     { key: 'adaptive', price: t('appinfo.price.adaptive'), href: '', btn: t('adapt.cta.chat'), ghost: true, team: true },
     { key: 'team', price: t('appinfo.price.team'), href: '/checkout?plan=team', btn: t('programs.team.join') },

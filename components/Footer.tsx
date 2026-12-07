@@ -25,10 +25,10 @@ const LEGAL = [
 ]
 
 /* `locations` is the pools open to families, passed in by the public layouts
-   (lib/public-locations.ts footerLocations) -- empty, or left out, while Brea
-   is the only one, and then the contact column reads exactly as it always
-   has: the town. One other pool alone (Brea hidden) is named instead (F167).
-   With more than one, each pool's name links to its own page. */
+   (lib/public-locations.ts footerLocations). With one pool open -- whichever
+   it is -- the contact column names the region, not a town (owner,
+   2026-12-07: families already know where they swim). With more than one,
+   each pool's name links to its own page. */
 export default function Footer({ locations = [] }: { locations?: { id: string; name: string }[] }) {
   const t = useT()
   const locale = useLocale()
@@ -73,7 +73,7 @@ export default function Footer({ locations = [] }: { locations?: { id: string; n
                       <Link href={localePath('/locations/' + l.id, locale)} style={{ color: 'inherit', textDecoration: 'none' }}>{l.name}</Link><br />
                     </span>
                   ))
-                : <>{locations.length === 1 ? t('footer.locationOf', { name: locations[0].name }) : t('footer.location')}<br /></>}
+                : <>{t('footer.location')}<br /></>}
               {t('footer.hours')}
             </p>
             {/* The last column is the staff corner: the people who work here and

@@ -5,17 +5,20 @@ import { useT, useLocale } from '@/lib/i18n/provider'
 import { localePath } from '@/lib/i18n/paths'
 import { BRAND } from '@/lib/brand'
 import { TEAM_CHECKOUT, useSignedIn } from '@/lib/use-family-status'
+import { GROUP_CLASSES_OPEN } from '@/lib/points'
 
 /* The four programmes as link cards, in the order of the Programs menu. The
    overview page shows all four; each programme page shows the other three. */
 
-export const PROGRAMS = [
+const ALL_PROGRAMS = [
   { key: 'private', href: '/programs/private' },
   { key: 'group', href: '/programs/group' },
   { key: 'adaptive', href: '/adaptive-swim' },
   { key: 'team', href: '/programs/team' },
 ] as const
-export type ProgramKey = typeof PROGRAMS[number]['key']
+export type ProgramKey = typeof ALL_PROGRAMS[number]['key']
+/** The 1-on-4 page is offered only while group classes are open (lib/points GROUP_CLASSES_OPEN). */
+export const PROGRAMS = ALL_PROGRAMS.filter(p => GROUP_CLASSES_OPEN || p.key !== 'group')
 
 const css = `
   .pc-grid { display: grid; grid-template-columns: repeat(var(--pc-cols, 4), minmax(0, 1fr)); gap: 14px; }
@@ -36,7 +39,8 @@ const css = `
   .pc h3 { font-size: 20px; margin: 6px 0 0; color: ${BRAND.navy}; }
   .pc p { color: ${BRAND.mute}; font-size: 14px; line-height: 1.65; margin: 8px 0 0; flex: 1; }
   .pc .go { font-size: 14px; font-weight: 800; color: ${BRAND.blue}; }
-  @media (max-width: 1024px) { .pc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1024px) { .pc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pc-grid > .pc:last-child:nth-child(odd) { grid-column: 1 / -1; } }
   @media (max-width: 620px) { .pc-grid { grid-template-columns: 1fr; } }
   @media (prefers-reduced-motion: reduce) { .pc, .pc:hover { transition: none; transform: none; } }
 `

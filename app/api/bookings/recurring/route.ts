@@ -6,7 +6,7 @@ import { getTodayLA, formatTime12h, isGridStart, GRID_ERROR } from '@/lib/date'
 import { FIXED_CLASS_MIN_LESSONS, singleMaxDate, SINGLE_TOO_FAR_ERROR, SWIMMER_INACTIVE_ERROR } from '@/lib/booking-time'
 import { assignVoucherKeys, attachVoucher, claimVoucher, matchingVouchers, releaseVoucher, usableVoucher, VOUCHER_GONE_ERROR, VOUCHER_TOO_EARLY_ERROR, type Voucher } from '@/lib/vouchers'
 import { sendEmail } from '@/lib/email'
-import { priceLesson } from '@/lib/points'
+import { priceLesson, courseOpen, COURSE_CLOSED_ERROR } from '@/lib/points'
 import { applyPoints, InsufficientPoints, splitGranted, WalletInArrears, walletSummary } from '@/lib/points-wallet'
 import { alertRollbackFailed } from '@/lib/bookings/rollback-alert'
 import { sessionsHeldByInvites } from '@/lib/bookings/invite-holds'
@@ -167,6 +167,9 @@ export async function POST(req: NextRequest) {
   const course_slug = typeof body.course_slug === 'string' ? body.course_slug : '1on4'
   if (!['1on1', '1on2', '1on4'].includes(course_slug))
     return NextResponse.json({ error: 'Unsupported course type' }, { status: 400 })
+  // 1-on-4 is closed to families (lib/points GROUP_CLASSES_OPEN, 2026-12-07).
+  if (!courseOpen(course_slug))
+    return NextResponse.json({ error: COURSE_CLOSED_ERROR }, { status: 409 })
   // A cross-family 1-on-2 settles when the OTHER family accepts, inside fifteen
   // minutes, and cannot be batched -- so the only 1-on-2 this endpoint books is
   // two swimmers on the REQUESTING account, both seats paid here. A 1-on-2 with

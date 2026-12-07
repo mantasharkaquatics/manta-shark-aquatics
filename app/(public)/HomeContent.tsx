@@ -8,6 +8,7 @@ import { BRAND, HERO_GRADIENT, FONT_DISPLAY, FONT_BODY, wakeImage } from '@/lib/
 import FitChips, { HAS_FIT } from '@/components/programs/FitChips'
 import { activeLocations, showLocations, type Location } from '@/lib/locations'
 import { placeName } from '@/lib/location-place'
+import { GROUP_CLASSES_OPEN } from '@/lib/points'
 
 // The home page has one job: tell a new family how to start, in three steps,
 // and let them take the first one. Everything else on it -- the four ways to
@@ -21,8 +22,8 @@ const YELLOW = BRAND.yellow
 const BLUE = BRAND.blue
 
 // Two pools (2026-10-09): `locations` is every pool, read by the page on the
-// server. While only one is open to families nothing below changes -- the
-// hero still says Brea and there is no locations section.
+// server. While only one is open to families the hero names the region
+// (lib/location-place.ts) and there is no locations section.
 export default function HomeContent({ locations = [] }: { locations?: Location[] }) {
   const t = useT()
   const locale = useLocale()
@@ -49,12 +50,13 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
   // assessment (same rule as /plans).
   const bookLabel = allAssessed ? t('common.ctaBookLesson') : t('home.hero.cta')
 
-  const programs = [
+  // 1-on-4 shows only while group classes are open (lib/points GROUP_CLASSES_OPEN).
+  const programs = ([
     { slug: 'private' },
     { slug: 'semi' },
     { slug: 'group' },
     { slug: 'team' },
-  ] as const
+  ] as const).filter(p => GROUP_CLASSES_OPEN || p.slug !== 'group')
 
   return (
     <>
@@ -117,7 +119,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
         .h-why .h-head h2:lang(zh-Hant), .h-why .h-head h2:lang(zh-Hans) { word-break: keep-all; }
         .h-head p { color: ${BRAND.mute}; font-size: 16px; line-height: 1.65; margin: 12px 0 0; }
 
-        .h-progs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .h-progs { display: grid; grid-template-columns: repeat(${programs.length}, 1fr); gap: 16px; }
         .h-prog { border: 1px solid ${BRAND.line}; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 10px; background: #fff; }
         .h-prog .k { font-size: 12px; font-weight: 800; letter-spacing: 1px; color: ${BLUE}; text-transform: uppercase; }
         .h-prog h3 { margin: 0; font-size: 20px; }
@@ -199,6 +201,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
           .h-hero h1 { font-size: 38px; }
           .h-hero::before { width: 420px; height: 420px; left: 50%; top: 32%; transform: translate(-50%, -50%); }
           .h-progs { grid-template-columns: 1fr 1fr; }
+          .h-progs > .h-prog:last-child:nth-child(odd) { grid-column: 1 / -1; }
           .h-whygrid { grid-template-columns: 1fr; }
           .h-qs { grid-template-columns: 1fr; }
           .h-sec { padding: 60px 0; }
@@ -259,7 +262,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
           <div className="h-wrap">
             <div className="h-head">
               <div className="h-eyebrow">{t('home.programs.eyebrow')}</div>
-              <h2>{t('home.programs.title')}</h2>
+              <h2>{t(programs.length === 4 ? 'home.programs.title' : 'home.programs.title3')}</h2>
               <p>{t('home.programs.sub')}</p>
             </div>
             <div className="h-progs">

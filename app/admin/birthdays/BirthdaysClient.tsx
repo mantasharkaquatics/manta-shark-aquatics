@@ -66,7 +66,7 @@ export default function BirthdaysClient() {
     <div>
       <h1 className="text-2xl font-bold text-white font-serif">{t('admin.bday.title')}</h1>
       <p className="text-gray-400 mt-1 text-sm max-w-3xl leading-relaxed">
-        {d ? t('admin.bday.intro', { points: d.giftPoints, months: d.giftMonths }) : ''}
+        {d ? (d.giftPoints > 0 ? t('admin.bday.intro', { points: d.giftPoints, months: d.giftMonths }) : t('admin.bday.introNoGift')) : ''}
       </p>
 
       {d && !d.mailingAddressSet && (

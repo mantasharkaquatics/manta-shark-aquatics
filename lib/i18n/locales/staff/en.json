@@ -1908,5 +1908,6 @@
   "admin.times.err.save": "That was not saved. Try again.",
   "admin.times.onReport": "Timed test (goes live with this report)",
   "admin.vouchers.returnGrace": "Ill, with a doctor's note: give back this month's late-cancel pass",
-  "admin.vouchers.graceNotReturned": "The voucher was voided, but the late-cancel pass could not be given back. Run docs/migration-grace-returned.sql first."
+  "admin.vouchers.graceNotReturned": "The voucher was voided, but the late-cancel pass could not be given back. Run docs/migration-grace-returned.sql first.",
+  "admin.bday.introNoGift": "Every morning at 8, each swimmer with a birthday that day gets a card by email in their family’s language. The birthday gift is off for now: no points are added. Only families subscribed to the newsletter receive it."
 }

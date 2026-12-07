@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthUser, serviceClient, familyOf } from '@/lib/api-auth'
+import { courseOpen } from '@/lib/points'
 import { getCoachBlocks, blockedIntervalsFor } from '@/lib/availability'
 import { familyZones, getEffectiveZones } from '@/lib/zones'
 import { getTodayLA, SLOT_STEP_MINUTES } from '@/lib/date'
@@ -145,6 +146,9 @@ export async function GET(req: NextRequest) {
   const level = student.current_level == null ? null : Number(student.current_level)
   const myBand = level == null ? null : (() => { const b = BANDS.find(([a, z]) => level >= a && level <= z); return b ? { min: b[0], max: b[1] } : null })()
   if (level == null) return NextResponse.json({ band: null, dates: [], classes: [] })
+  // 1-on-4 is closed to families (lib/points GROUP_CLASSES_OPEN): nothing to
+  // offer, in every shape this route answers. Staff still see the classes.
+  if (!staff && !courseOpen('1on4')) return NextResponse.json({ band: myBand, dates: [], classes: [], days: [] })
   const rawLoc = q.get('location')
   const pools = await getLocations(s)
   const location = rawLoc ? locationParam(rawLoc, activeLocations(pools)) : null

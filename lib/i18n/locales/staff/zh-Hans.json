@@ -1908,5 +1908,6 @@
   "admin.times.err.save": "没有存到，请再试一次。",
   "admin.times.onReport": "测验秒数（跟这份报告一起核准）",
   "admin.vouchers.returnGrace": "因病（有医生证明），还回这个月的晚取消机会",
-  "admin.vouchers.graceNotReturned": "补课券已作废，但晚取消机会没有还回去。请先执行 docs/migration-grace-returned.sql。"
+  "admin.vouchers.graceNotReturned": "补课券已作废，但晚取消机会没有还回去。请先执行 docs/migration-grace-returned.sql。",
+  "admin.bday.introNoGift": "每天早上 8 点，当天生日的学员会收到一张生日卡（用家庭选的语言）。生日礼物目前暂停，不送点数。只寄给有订阅电子报的家庭。"
 }

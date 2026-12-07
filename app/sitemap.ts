@@ -3,6 +3,7 @@ import { SITE_URL } from '@/lib/site-config'
 import { LOCALES, DEFAULT_LOCALE } from '@/lib/i18n'
 import { LEGAL_VERSIONS } from '@/lib/legal'
 import { shownLocations } from '@/lib/public-locations'
+import { GROUP_CLASSES_OPEN } from '@/lib/points'
 
 // The public map of this site for search engines.
 //
@@ -23,7 +24,8 @@ import { shownLocations } from '@/lib/public-locations'
 /** Marketing pages, in the three languages. Keep in step with LOCALISED_PATHS
  *  in lib/i18n/paths.ts -- that set decides which prefixed URLs actually
  *  resolve, and a sitemap entry for one that does not is a 404 we advertised. */
-const LOCALISED = ['', '/assessment', '/levels', '/programs', '/programs/private', '/programs/group', '/programs/team', '/adaptive-swim', '/plans', '/about', '/faq'] as const
+const LOCALISED = (['', '/assessment', '/levels', '/programs', '/programs/private', '/programs/group', '/programs/team', '/adaptive-swim', '/plans', '/about', '/faq'] as const)
+  .filter(p => GROUP_CLASSES_OPEN || p !== '/programs/group') // 1-on-4 closed (lib/points)
 
 /** English-only pages. The legal documents stay in English by decision, and
  *  careers is the one page that is indexed even before launch. */

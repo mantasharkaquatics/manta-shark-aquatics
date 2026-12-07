@@ -69,6 +69,7 @@ const MAP: readonly (readonly [string, string])[] = [
   ['This fixed class cannot be renewed', 'err.fixedCannotRenew'],
   ['A renewal keeps the same weekday, time and coach', 'err.fixedCannotRenew'],
   ['Single lessons can be booked up to', 'err.singleTooFar'],
+  ['This class is not offered right now', 'err.courseClosed'],
   ['no longer has enough points', 'err.partnerNotEnoughPoints'],
   ['The other family cannot be charged right now', 'err.partnerInArrears'],
   ['The other family has just accepted this invitation', 'err.inviteJustAccepted'],

@@ -17,7 +17,7 @@ const src = readFileSync(new URL('../lib/points.ts', import.meta.url), 'utf8')
   .replace(/export const todayLA = getTodayLA/, '')
 const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const mod = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
-const { priceLesson, isOffPeak, isInOffPeakWindow, OFF_PEAK_ENABLED, forgivenessAvailable, refundableCents, BASE_POINTS, OFF_PEAK_DISCOUNT, ASSESSMENT_POINTS, MIN_TOPUP_DOLLARS, MAX_TOPUP_DOLLARS, centsToPoints, pointsToCents, TOPUP_PRESETS, presetLessons, topUpAmount } = mod
+const { priceLesson, isOffPeak, isInOffPeakWindow, OFF_PEAK_ENABLED, forgivenessAvailable, refundableCents, BASE_POINTS, OFF_PEAK_DISCOUNT, ASSESSMENT_POINTS, MIN_TOPUP_DOLLARS, MAX_TOPUP_DOLLARS, centsToPoints, pointsToCents, TOPUP_PRESETS, presetLessons, topUpAmount, GROUP_CLASSES_OPEN } = mod
 
 let fails = 0
 const eq = (label, got, want) => {
@@ -111,10 +111,14 @@ eq('一對二 10 堂 = $500', topUpAmount('1on2', 10), 500)
 eq('一對二 30 堂 = $1,500', topUpAmount('1on2', 30), 1500)
 eq('一對四 10 堂 = $400', topUpAmount('1on4', 10), 400)
 eq('一對四 30 堂 = $1,200', topUpAmount('1on4', 30), 1200)
-eq('六個方案', TOPUP_PRESETS.length, 6)
+// 1-on-4 is closed to families (lib/points GROUP_CLASSES_OPEN): its two
+// cards and amounts are not sold while it is.
+const nPresets = GROUP_CLASSES_OPEN ? 6 : 4
+eq(GROUP_CLASSES_OPEN ? '六個方案' : '四個方案（一對四關閉）', TOPUP_PRESETS.length, nPresets)
 // Two cards at the same price would be indistinguishable the moment they are
 // bought -- the ledger records points, not which card was clicked.
-eq('六個金額互不相同', new Set(TOPUP_PRESETS).size, 6)
+eq('每個金額互不相同', new Set(TOPUP_PRESETS).size, nPresets)
+eq('一對四關閉時不賣 $400 / $1,200', GROUP_CLASSES_OPEN || (!TOPUP_PRESETS.includes(400) && !TOPUP_PRESETS.includes(1200)), true)
 eq('每個金額都對得上一種課', TOPUP_PRESETS.filter(p => !presetLessons(p)).length, 0)
 eq('最貴的方案也在上限內', TOPUP_PRESETS.every(p => p >= MIN_TOPUP_DOLLARS && p <= MAX_TOPUP_DOLLARS), true)
 

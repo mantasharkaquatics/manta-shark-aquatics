@@ -11,7 +11,7 @@ export type SystemPromptOptions = {
   teamSnapshotJson?: string
   planList?: string
   /** The ACTIVE pools (lib/locations.ts activeLocations). Omitted or empty =
-   *  before the locations migration, or the eval script: the one pool, Brea. */
+   *  before the locations migration, or the eval script: one pool. */
   pools?: Pick<Location, 'id' | 'name' | 'address'>[]
   /** live, more than one pool: {swimmer name: usual pool name} (/api/locations). */
   usualPoolsJson?: string
@@ -22,18 +22,17 @@ export type SystemPromptOptions = {
 // Where the school teaches, for the DYNAMIC part. The pool list is data from
 // the locations table, so it stays out of the cached static part: opening or
 // closing a pool must not depend on a cache expiring. With one pool the
-// assistant describes the school as at that pool, as it always has; the ids
-// are shown only when there is a choice to pass to a tool.
+// assistant names no place but Southern California; the ids are shown only
+// when there is a choice to pass to a tool.
 function poolLines(pools: SystemPromptOptions['pools']): string[] {
   // The address is never given in chat (owner, 2026-10-22: it goes only to
   // families with a booking, in their confirmation email, reminder text and
   // dashboard). Anyone can open the chat, so the assistant never has it.
   const where = 'The exact address is sent once a lesson is booked: in the confirmation email, the reminder text and on the lesson in the dashboard. Never give or guess an address in chat.'
-  if (!pools || pools.length === 0) {
-    return [`POOLS: the school teaches at one pool, Brea, Southern California; every lesson is there. ${where}`]
-  }
-  if (pools.length === 1) {
-    return [`POOLS: the school teaches at one pool, ${pools[0].name}, Southern California; every lesson is there. ${where}`]
+  // One pool open (owner, 2026-12-07): the school is "in Southern California",
+  // never a town. Families who swim with us already know where they go.
+  if (!pools || pools.length <= 1) {
+    return [`POOLS: the school teaches at one pool in Southern California; every lesson is there. Never name a city, town or pool, and never ask which pool. If someone asks where lessons are, say the pool's details are sent once a lesson is booked; a family with a lesson booked can also ask the team in this chat (offer escalate_to_human). ${where}`]
   }
   return [
     'POOLS (the school teaches at each of these; the id in brackets is the value for a tool\'s location input):',

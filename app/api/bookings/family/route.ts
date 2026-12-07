@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server'
 import { requireParent } from '@/lib/api-auth'
+import { courseOpen, COURSE_CLOSED_ERROR } from '@/lib/points'
 import { refundBookingPoints } from '@/lib/bookings/refund'
 import { sendEmail } from '@/lib/email'
 import { FIXED_CLASS_MIN_LESSONS } from '@/lib/booking-time'
@@ -43,6 +44,8 @@ export async function POST(req: NextRequest) {
   const lessons: any[] = Array.isArray(body?.lessons) ? body.lessons : []
   const bad = () => NextResponse.json({ error: 'Invalid request', code: 'bad_request' }, { status: 400 })
   if (!mode || !slug || lessons.length < 2 || lessons.length > MAX_KIDS) return bad()
+  // 1-on-4 is closed to families (lib/points GROUP_CLASSES_OPEN, 2026-12-07).
+  if (!courseOpen(slug)) return NextResponse.json({ error: COURSE_CLOSED_ERROR }, { status: 409 })
   const kids = lessons.map(l => String(l?.student_id || ''))
   if (new Set(kids).size !== kids.length || kids.some(k => !k)) return bad()
   for (const l of lessons) {
