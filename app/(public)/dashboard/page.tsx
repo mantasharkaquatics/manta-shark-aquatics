@@ -18,7 +18,7 @@ import { priceLesson, REFERRAL_POINTS, ASSESSMENT_CREDIT_DAYS } from '@/lib/poin
 import SettleArrearsButton from '@/components/SettleArrearsButton'
 import { bandColorOf, bandRange } from '@/lib/zone-colors'
 import { useLocale, useT } from '@/lib/i18n/provider'
-import { tDb, dateTag, joinList, getT, isLocale, matchLocaleTags, LOCALE_COOKIE, type Locale } from '@/lib/i18n'
+import { tDb, dateTag, joinList, getT, isLocale, browserLocale, LOCALE_COOKIE, type Locale } from '@/lib/i18n'
 import { errorKey, errorKeyFor } from '@/lib/i18n/errors'
 import { loadDict } from '@/lib/i18n/load'
 import NoticeModal from '@/components/NoticeModal'
@@ -678,7 +678,7 @@ const VOUCHER_REASONS = new Set(['leave', 'grace', 'admin', 'end_of_term', 'move
 const voucherOwnerKey = (v: MakeUpVoucher) => [v.studentId, v.student2Id].filter(Boolean).sort().join('+')
 
 /* The language the provider is about to show (lib/i18n/provider): the one the
-   site remembers in its cookie, else the browser's. Until its words have
+   site remembers in its cookie (else the browser's, if FOLLOW_BROWSER_LANGUAGE). Until its words have
    loaded the page shows English. */
 function upcomingLocale(current: Locale): Locale {
   if (typeof document === 'undefined') return current
@@ -686,8 +686,7 @@ function upcomingLocale(current: Locale): Locale {
     const m = document.cookie.match(new RegExp('(?:^|; )' + LOCALE_COOKIE + '=([^;]*)'))
     const fromCookie = m ? decodeURIComponent(m[1]) : null
     if (isLocale(fromCookie)) return fromCookie
-    const tags = navigator.languages?.length ? navigator.languages : [navigator.language]
-    return matchLocaleTags(tags) ?? current
+    return browserLocale() ?? current
   } catch { return current }
 }
 

@@ -203,6 +203,13 @@ owner, 2026-10-02 for admin).
 - The AI assistant answers in whatever language the parent wrote in
   (`lib/ai/system-prompt.ts`); only the chrome around it needed keys.
 
+**The site opens in English** (owner, 2026-12-08): a visitor who has not
+picked a language sees English, whatever their phone or browser uses --
+`FOLLOW_BROWSER_LANGUAGE = false` in lib/i18n/index.ts (`browserLocale()` is
+the one place that reads navigator.languages). The language button (cookie
+`msa_locale`), the account's preferred_language once signed in, and
+/zh-Hant / /zh-Hans addresses still choose Chinese.
+
 Each language is two files: `lib/i18n/locales/<lang>.json` (public site and
 parent pages) and `lib/i18n/locales/staff/<lang>.json` (`admin.*`, and
 `coach.*` except the coach login page). The browser builds in only English site

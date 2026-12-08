@@ -9,7 +9,7 @@ import {
   getT,
   isDictLoaded,
   isLocale,
-  matchLocaleTags,
+  browserLocale,
   registerDict,
   type Dict,
   type Locale,
@@ -67,8 +67,7 @@ let langOwners = 0;
 // /zh-Hant and /zh-Hans render English first and switch once the text is in.
 if (typeof window !== 'undefined') {
   try {
-    const early = readLocaleCookie()
-      ?? matchLocaleTags(navigator.languages?.length ? navigator.languages : [navigator.language]);
+    const early = readLocaleCookie() ?? browserLocale();
     // Under /zh-Hant or /zh-Hans the layout hands the text over itself.
     const ownPath = /^\/zh-Han[st](\/|$)/.test(window.location.pathname);
     if (early && early !== DEFAULT_LOCALE && !ownPath) loadDict(early).catch(() => {});
@@ -98,8 +97,7 @@ export function LocaleProvider(
   // actually change the words on the page.
   useEffect(() => {
     if (locale) return;
-    const browserTags = navigator.languages?.length ? navigator.languages : [navigator.language];
-    setDetected(readLocaleCookie() ?? matchLocaleTags(browserTags) ?? DEFAULT_LOCALE);
+    setDetected(readLocaleCookie() ?? browserLocale() ?? DEFAULT_LOCALE);
   }, [locale, pathname]);
 
   /* A surface that is handed its language by the server -- the coach portal --

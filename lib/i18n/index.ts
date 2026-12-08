@@ -66,6 +66,18 @@ export function matchLocaleTags(tags: readonly string[]): Locale | null {
   return null;
 }
 
+/* Whether a visitor who has not chosen a language sees the one their phone or
+   browser uses. Owner, 2026-12-08: no -- the site and the app open in English
+   for everyone; a family switches with the language button (kept in the
+   locale cookie and, once signed in, on the account). /zh-Hant and /zh-Hans
+   addresses still open in Chinese. Set true to follow the browser again. */
+export const FOLLOW_BROWSER_LANGUAGE = false;
+
+export function browserLocale(): Locale | null {
+  if (!FOLLOW_BROWSER_LANGUAGE || typeof navigator === 'undefined') return null;
+  return matchLocaleTags(navigator.languages?.length ? navigator.languages : [navigator.language]);
+}
+
 function interpolate(text: string, vars?: Record<string, string | number>): string {
   if (!vars) return text;
   return text.replace(/\{(\w+)\}/g, (match, name) =>
