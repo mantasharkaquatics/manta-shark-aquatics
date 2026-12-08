@@ -57,14 +57,12 @@ export const FIRST_TOPUP_BANK_CAP_DOLLARS = 500
 /**
  * Whether the cash-refund route will act.
  *
- * The route and its arithmetic are finished and tested. What is not finished is
- * the refund policy the family agrees to -- it needs a lawyer, and California's
- * stored-value rules need an answer for points specifically. Refunding against
- * terms nobody has approved is a worse problem than not having the button yet,
- * so this stays false until the wording is settled. Flip it, then add the
- * button to the Members page.
+ * On (owner, 2026-12-08): the owner decided against a lawyer's review and had
+ * the terms checked instead; Section 7 of the User Agreement already promises
+ * that paid points are refundable, so the button, the FAQ answer and the /plans
+ * line now match it. Only the owner can refund (the route checks).
  */
-export const CASH_REFUND_ENABLED = false
+export const CASH_REFUND_ENABLED = true
 
 /* WHAT THE STOREFRONT SELLS.
 
