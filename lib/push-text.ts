@@ -38,9 +38,12 @@ const PUSHED: Partial<Record<EmailType, PushCategory>> = {
 }
 
 /** "today", "tomorrow" or "on Fri, Oct 30" / "10/30（五）" -- fmtDate, the one way dates are written (20-role test). */
-function dayText(L: Locale, t: T, d?: string): string {
+function dayText(L: Locale, t: T, d?: string, absolute = false): string {
   if (!d) return ''
   const today = getTodayLA()
+  if (absolute) return t('push.onDate', { date: fmtDate(new Date(d + 'T12:00:00Z'), dateTag(L), {
+    month: L === 'en' ? 'short' : 'numeric', day: 'numeric', weekday: 'short', timeZone: 'UTC',
+  }) })
   if (d === today) return t('push.today')
   const tomorrow = new Date(Date.parse(today + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10)
   if (d === tomorrow) return t('push.tomorrow')
@@ -51,6 +54,18 @@ function dayText(L: Locale, t: T, d?: string): string {
 
 /** "3:35 PM" out of "3:35 PM – 4:05 PM". */
 const startOf = (time?: string) => String(time || '').split(/\s[–-]\s/)[0].trim()
+
+/** 'YYYY-MM-DDTHH:MM' from a date and "3:35 PM" (or "15:35"), else undefined. */
+export function lessonAt(date?: string, time?: string): string | undefined {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?/.exec(startOf(time))
+  if (!m) return undefined
+  let h = Number(m[1])
+  const ap = (m[3] || '').toUpperCase()
+  if (ap === 'PM' && h < 12) h += 12
+  if (ap === 'AM' && h === 12) h = 0
+  return `${date}T${String(h).padStart(2, '0')}:${m[2]}`
+}
 
 /** The path of a link to our own site ("/booking?x=1"), else the fallback. */
 function sitePath(link: string | undefined, fallback: string): string {
@@ -70,28 +85,28 @@ function closureReasonText(t: T, p: EmailPayload): string {
 export function pushOfEmail(p: EmailPayload): PushMessage | null {
   const category = PUSHED[p.type]
   if (!category) return null
-  return {
-    category,
-    kind: p.type,
-    viewerOk: VIEWER_COPY.has(p.type),
-    // The lesson list: the app's 課表 tab (the whole dashboard in a browser).
-    url: p.type === 'waitlist_offer' ? sitePath(p.linkUrl as string | undefined, '/booking')
-      : p.type === 'partner_booking_invite' ? '/dashboard/schedule#invites' : '/dashboard/schedule',
-    text: (L) => {
+  const dates = (p.dates as string[] | undefined) || []
+  const times = (p.times as string[] | undefined) || []
+  const at = p.type === 'partner_reschedule_requested' ? lessonAt(p.newDate as string | undefined, p.newTime as string | undefined)
+    : p.type === 'booking_series_confirmed' && dates.length ? lessonAt(dates[0], times[0] || (p.time as string | undefined))
+    : p.type === 'waitlist_offer' ? undefined
+    : lessonAt(p.date as string | undefined, p.time as string | undefined)
+  // abs: the 通知 list's words -- a date, never "today" / "tomorrow".
+  const words = (L: Locale, abs: boolean): { title: string; body: string } => {
       const t = getT(L) as T
       const who = String(p.studentName || '').trim() || t('push.yourSwimmer')
       const course = courseIn(L, t, p.courseName)
       const coach = String(p.coachName || '').trim()
-      const v = { who, course, coach, day: dayText(L, t, p.date), time: startOf(p.time) }
+      const v = { who, course, coach, day: dayText(L, t, p.date, abs), time: startOf(p.time) }
       switch (p.type) {
         case 'reminder_24h':
-          return { title: t('push.reminder.title'), body: t(coach ? 'push.reminder.body' : 'push.reminder.bodyNoCoach', v) }
+          return abs
+            ? { title: t('push.reminder.logTitle'), body: t(coach ? 'push.booked.body' : 'push.booked.bodyNoCoach', v) }
+            : { title: t('push.reminder.title'), body: t(coach ? 'push.reminder.body' : 'push.reminder.bodyNoCoach', v) }
         case 'booking_confirmed':
           return { title: t('push.booked.title'), body: t(coach ? 'push.booked.body' : 'push.booked.bodyNoCoach', v) }
         case 'booking_series_confirmed': {
-          const dates = (p.dates as string[] | undefined) || []
-          const times = (p.times as string[] | undefined) || []
-          const first = { ...v, day: dayText(L, t, dates[0]), time: startOf(times[0] || p.time) }
+          const first = { ...v, day: dayText(L, t, dates[0], abs), time: startOf(times[0] || p.time) }
           return dates.length > 1
             ? { title: t('push.series.title'), body: t('push.series.body', { ...first, n: dates.length }) }
             : { title: t('push.booked.title'), body: t(coach ? 'push.booked.body' : 'push.booked.bodyNoCoach', first) }
@@ -115,7 +130,7 @@ export function pushOfEmail(p: EmailPayload): PushMessage | null {
           return { title: t('push.pInvite.title'), body: t('push.pInvite.body', { ...v, who: String(p.inviterName || '').trim() || t('push.aFamily'), kid: who }) }
         case 'partner_reschedule_requested':
           return { title: t('push.pMove.title'), body: t('push.pMove.body', { ...v, who: String(p.requesterStudentName || '').trim() || t('push.aFamily'),
-            day: dayText(L, t, p.newDate as string | undefined), time: startOf(p.newTime as string | undefined), until: String(p.deadline || '') }) }
+            day: dayText(L, t, p.newDate as string | undefined, abs), time: startOf(p.newTime as string | undefined), until: String(p.deadline || '') }) }
         case 'partner_booking_confirmed':
           return { title: t('push.pYes.title'), body: t('push.pYes.body', v) }
         case 'partner_booking_rejected':
@@ -123,7 +138,17 @@ export function pushOfEmail(p: EmailPayload): PushMessage | null {
         default:
           return { title: '', body: '' }
       }
-    },
+  }
+  return {
+    category,
+    kind: p.type,
+    at,
+    viewerOk: VIEWER_COPY.has(p.type),
+    // The lesson list: the app's 課表 tab (the whole dashboard in a browser).
+    url: p.type === 'waitlist_offer' ? sitePath(p.linkUrl as string | undefined, '/booking')
+      : p.type === 'partner_booking_invite' ? '/dashboard/schedule#invites' : '/dashboard/schedule',
+    text: (L) => words(L, false),
+    logText: (L) => words(L, true),
   }
 }
 

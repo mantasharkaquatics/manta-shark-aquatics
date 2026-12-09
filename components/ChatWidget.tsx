@@ -1080,7 +1080,7 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
               return (
                 <Fragment key={key}>
                   {pill && <div className="pc-pill">{pillText}</div>}
-                  {e.url ? <Link href={e.url} className="pc-strip">{inner}</Link> : <div className="pc-strip">{inner}</div>}
+                  {e.url ? <Link href={e.url.replace(/([?&])at=[^&#]*&?/, '$1').replace(/[?&](#|$)/, '$1')} className="pc-strip">{inner}</Link> : <div className="pc-strip">{inner}</div>}
                 </Fragment>
               )
             }

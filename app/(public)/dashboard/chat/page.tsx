@@ -57,6 +57,11 @@ const css = `
 .ib-card h3 { margin: 0; font-size: 15.5px; font-weight: 800; color: ${BRAND.navy}; display: flex; gap: 8px; align-items: baseline; }
 .ib-card p { margin: 6px 0 0; font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ib-card small { display: block; margin-top: 6px; font-size: 12px; color: #6a7891; }
+.ib-at { font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: 6px; flex-shrink: 0; white-space: nowrap; background: #e8f0fb; color: #2050a0; }
+.ib-at.today { background: ${BRAND.amber}; color: ${BRAND.navy}; }
+.ib-at.past { background: #eef1f5; color: #6a7891; }
+.ib-card.past { opacity: .55; }
+.ib-card.past.new { border-left-color: ${BRAND.line}; }
 .ib-pin { font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 6px; background: #fff4dc; color: #8a5300; flex-shrink: 0; }
 .ib-ask { background: #fff; border: 1px solid ${BRAND.line}; border-left: 3px solid ${BRAND.amber}; border-radius: 12px; padding: 14px; }
 .ib-ask b { display: block; font-size: 15.5px; color: ${BRAND.navy}; }
@@ -85,6 +90,11 @@ const ICON: Record<string, string> = {
   block_cancellation_notice: 'warn', team_practice_cancelled: 'warn',
   booking_confirmed: 'calendar', booking_series_confirmed: 'calendar', booking_rescheduled: 'calendar', booking_cancelled: 'calendar',
   partner_booking_invite: 'calendar', partner_reschedule_requested: 'calendar', partner_booking_confirmed: 'calendar', partner_booking_rejected: 'calendar',
+}
+
+/** A notice's url without the ?at= the list reads. */
+function stripAt(url: string): string {
+  return url.replace(/([?&])at=[^&#]*&?/, '$1').replace(/[?&](#|$)/, '$1')
 }
 
 export default function ChatPage() {
@@ -190,6 +200,24 @@ export default function ChatPage() {
       + inbox.announcements.filter(a => newer(a.created_at, inbox.seen.announcements)).length
       + (inbox.seen.announcements ? 0 : inbox.closures.length)
   // The date in the family's language, the clock as everywhere else in the app: 3:35 PM.
+  // The lesson a notice is about (?at= on its url, lib/push.ts): a chip that
+  // says 今天 / 明天 / the date, or 已過 with the card faded, so an old
+  // "tomorrow" can never be read as tomorrow (owner, 2026-12-09).
+  const lessonState = (url: string | null): { state: 'past' | 'today' | 'soon'; label: string } | null => {
+    const m = /[?&]at=(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(url || '')
+    if (!m) return null
+    const nowLA = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).replace(' ', 'T')
+    const at = `${m[1]}T${m[2]}:${m[3]}`
+    if (at <= nowLA) return { state: 'past', label: t('inbox.at.past') }
+    const h = Number(m[2])
+    const time = `${h % 12 || 12}:${m[3]}\u00a0${h >= 12 ? 'PM' : 'AM'}`
+    const today = nowLA.slice(0, 10)
+    const tomorrow = new Date(Date.parse(today + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10)
+    if (m[1] === today) return { state: 'today', label: t('inbox.at.today', { time }) }
+    if (m[1] === tomorrow) return { state: 'soon', label: t('inbox.at.tomorrow', { time }) }
+    const date = fmtDate(new Date(m[1] + 'T12:00:00Z'), dateTag(locale), { month: 'numeric', day: 'numeric', weekday: 'short', timeZone: 'UTC' })
+    return { state: 'soon', label: t('inbox.at.date', { date, time }) }
+  }
   const when = (iso: string) => fmtDate(new Date(iso), dateTag(locale), { month: 'short', day: 'numeric', timeZone: 'America/Los_Angeles' })
     + ' ' + new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })
 
@@ -232,19 +260,24 @@ export default function ChatPage() {
             ))}
             {inbox.notices.length > 0 && <div className="ib-sec">{t('inbox.sec.recent')}</div>}
             {inbox.notices.map(n => {
+              const at = lessonState(n.url)
               const inner = (
                 <div className="ib-n">
                   <span className="ico" aria-hidden="true"><Icon name={ICON[n.kind] || 'bell'} /></span>
-                  <div style={{ minWidth: 0 }}>
-                    <h3>{String(n.title || '').replace(/^\p{Extended_Pictographic}️?\s*/u, '')}</h3>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <h3 style={{ justifyContent: 'space-between' }}>
+                      <span>{String(n.title || '').replace(/^\p{Extended_Pictographic}️?\s*/u, '')}</span>
+                      {at && <span className={'ib-at ' + at.state}>{at.label}</span>}
+                    </h3>
                     {n.body && <p>{n.body}</p>}
                     <small>{when(n.created_at)}</small>
                   </div>
                 </div>
               )
-              const cls = 'ib-card' + (newer(n.created_at, seenAtOpen?.notices) ? ' new' : '')
-              return n.url && n.url.startsWith('/') && !n.url.startsWith('//')
-                ? <a key={n.id} href={n.url} className={cls} onClick={e => { e.preventDefault(); go(n.url!) }}>{inner}</a>
+              const cls = 'ib-card' + (newer(n.created_at, seenAtOpen?.notices) ? ' new' : '') + (at?.state === 'past' ? ' past' : '')
+              const href = n.url ? stripAt(n.url) : n.url
+              return href && href.startsWith('/') && !href.startsWith('//')
+                ? <a key={n.id} href={href} className={cls} onClick={e => { e.preventDefault(); go(href) }}>{inner}</a>
                 : <div key={n.id} className={cls}>{inner}</div>
             })}
             {inbox.closures.length === 0 && inbox.announcements.length === 0 && inbox.notices.length === 0

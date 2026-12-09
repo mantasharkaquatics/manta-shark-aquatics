@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getT } from '@/lib/i18n/all'
-import { joinList, type Locale } from '@/lib/i18n'
+import { dateTag, joinList, type Locale } from '@/lib/i18n'
+import { fmtDate } from '@/lib/fmt-date'
 import { courseIn } from '@/lib/email-family'
 import { pushFamily } from '@/lib/push'
 
@@ -144,10 +145,22 @@ async function runPass(svc: SupabaseClient, pass: Pass, wants: (userId: string) 
       viewerOk: true,
       only: wants,
       url: '/dashboard/schedule',
+      at: `${l.session.session_date}T${String(l.session.start_time || '00:00').slice(0, 5)}`,
       text: (L: Locale) => {
         const t = getT(L) as T
         const v = { who: names.length ? joinList(L, names) : t('push.yourSwimmer'), course: courseIn(L, t, course), coach, time: clock(l.session.start_time) }
         return { title: t(pass.title), body: t(coach ? 'push.soon.body' : 'push.soon.bodyNoCoach', v) }
+      },
+      // The 通知 list: read later, "in about an hour" would be wrong; the
+      // date and time instead (owner, 2026-12-09).
+      logText: (L: Locale) => {
+        const t = getT(L) as T
+        const date = fmtDate(new Date(l.session.session_date + 'T12:00:00Z'), dateTag(L), {
+          month: L === 'en' ? 'short' : 'numeric', day: 'numeric', weekday: 'short', timeZone: 'UTC',
+        })
+        const v = { who: names.length ? joinList(L, names) : t('push.yourSwimmer'), course: courseIn(L, t, course), coach,
+          day: t('push.onDate', { date }), time: clock(l.session.start_time) }
+        return { title: t('push.reminder.logTitle'), body: t(coach ? 'push.booked.body' : 'push.booked.bodyNoCoach', v) }
       },
     })
   }

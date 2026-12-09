@@ -3110,5 +3110,10 @@
   "err.courseClosed": "This class is not offered right now. Please choose a 1-on-1 or 1-on-2 lesson.",
   "location.place.region": "Southern California",
   "location.place.inState": "{names}, California",
-  "home.programs.title3": "Three ways to swim with us"
+  "home.programs.title3": "Three ways to swim with us",
+  "push.reminder.logTitle": "Lesson reminder",
+  "inbox.at.past": "Past",
+  "inbox.at.today": "Today {time}",
+  "inbox.at.tomorrow": "Tomorrow {time}",
+  "inbox.at.date": "{date} {time}"
 }

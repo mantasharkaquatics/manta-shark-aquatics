@@ -38,6 +38,13 @@ export type PushMessage = {
   url: string
   /** The words, in the language of the phone's owner. */
   text: (lang: Locale) => PushText
+  /** The words kept in the 通知 list, when they differ from the push's:
+   *  read days later, "tomorrow" would be wrong, so the list says the date
+   *  (owner, 2026-12-09). The push itself keeps text. */
+  logText?: (lang: Locale) => PushText
+  /** The lesson this is about, LA wall clock 'YYYY-MM-DDTHH:MM'. Kept in
+   *  the logged url as ?at=, so the list can mark it 今天 / 明天 / 已過. */
+  at?: string
   /** Only the people of the family (auth user ids) this says yes to, e.g.
    *  those who chose this reminder time (lib/lesson-soon.ts). Everyone when
    *  left out. */
@@ -162,7 +169,7 @@ async function switchedOff(svc: SupabaseClient, userIds: string[], category: Pus
    push itself was switched off or delivered -- a notice muted on the lock
    screen is still something they may look up. docs/migration-app-inbox.sql;
    before it runs, nothing is kept and nothing fails. */
-export async function logFamily(svc: SupabaseClient, parentId: string, msg: Pick<PushMessage, 'kind' | 'url' | 'text' | 'viewerOk'>, people?: { userId: string; role: Member['role'] }[]): Promise<void> {
+export async function logFamily(svc: SupabaseClient, parentId: string, msg: Pick<PushMessage, 'kind' | 'url' | 'text' | 'viewerOk' | 'logText' | 'at'>, people?: { userId: string; role: Member['role'] }[]): Promise<void> {
   try {
     const members = people ?? await familyMembers(svc, parentId)
     if (!members.length) return
@@ -173,8 +180,8 @@ export async function logFamily(svc: SupabaseClient, parentId: string, msg: Pick
     const rows = members
       .filter(m => langOf.has(m.userId) && (m.role !== 'viewer' || msg.viewerOk))
       .map(m => {
-        const tx = msg.text(toLocale(langOf.get(m.userId)))
-        return { parent_id: parentId, auth_user_id: m.userId, kind: msg.kind, title: tx.title.slice(0, 200), body: tx.body.slice(0, 1000), url: msg.url }
+        const tx = (msg.logText ?? msg.text)(toLocale(langOf.get(m.userId)))
+        return { parent_id: parentId, auth_user_id: m.userId, kind: msg.kind, title: tx.title.slice(0, 200), body: tx.body.slice(0, 1000), url: withAt(msg.url, msg.at) }
       })
       .filter(r => r.title)
     if (!rows.length) return
@@ -183,6 +190,13 @@ export async function logFamily(svc: SupabaseClient, parentId: string, msg: Pick
   } catch (e) {
     console.warn('push: log failed', e instanceof Error ? e.message : '')
   }
+}
+
+/** The list's url carries the lesson time (?at=), read by the 通知 list. */
+function withAt(url: string, at?: string): string {
+  if (!at || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at)) return url
+  const [path, hash = ''] = url.split('#')
+  return path + (path.includes('?') ? '&' : '?') + 'at=' + at + (hash ? '#' + hash : '')
 }
 
 /**

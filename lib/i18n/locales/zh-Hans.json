@@ -3110,5 +3110,10 @@
   "err.courseClosed": "这个课程目前没有开，请改选一对一或一对二。",
   "location.place.region": "南加州",
   "location.place.inState": "加州 {names} ",
-  "home.programs.title3": "三种上课方式"
+  "home.programs.title3": "三种上课方式",
+  "push.reminder.logTitle": "上课提醒",
+  "inbox.at.past": "已过",
+  "inbox.at.today": "今天 {time}",
+  "inbox.at.tomorrow": "明天 {time}",
+  "inbox.at.date": "{date} {time}"
 }

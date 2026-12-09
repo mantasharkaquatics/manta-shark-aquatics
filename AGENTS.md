@@ -500,6 +500,11 @@ lib/push-text.ts (the words), docs/migration-push.sql, components/AppBridge.tsx
   down at once, and clears it on sign-out (components/AppShell,
   appBadgePlugin → mobile/ios/App/App/AppBadge.swift). iPhone builds before
   it only get the number from pushes.
+- **The 通知 list never says "tomorrow"** (owner, 2026-12-09: old "明天上課提醒"
+  rows all read as tomorrow). A push about a lesson carries `at` (LA wall
+  clock) and `logText`: the row keeps the date, not 今天/明天/約 1 小時後,
+  and its url gets ?at=; the list draws a chip -- 今天 9:10 AM (amber),
+  明天 / the date (blue), 已過 with the card faded. Tapping strips ?at=.
 - Never put the pool's address in a push (it shows on a locked screen).
 - Nothing is sent until FCM_SERVICE_ACCOUNT (the Firebase service account
   JSON, as is or base64) is set; without it every family keeps its texts.
