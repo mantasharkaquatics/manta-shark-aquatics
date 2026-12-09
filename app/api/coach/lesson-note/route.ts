@@ -27,6 +27,7 @@ const CONFIRM_LEASE_MS = 90_000
 
 import { FINAL_TAG_INSTRUCTION, finalText } from '@/lib/ai/final-text'
 import { cleanLessonTimes, saveLessonTimes } from '@/lib/swim-times-server'
+import { recordAnthropic, recordTranscription } from '@/lib/ai-usage'
 
 export async function POST(req: NextRequest) {
   const cookieStore = await cookies()
@@ -257,6 +258,7 @@ export async function POST(req: NextRequest) {
     })
     const sttJson = await sttRes.json()
     if (!sttRes.ok) throw new Error(sttJson?.error?.message || 'transcription failed')
+    await recordTranscription('gpt-transcribe', sttJson?.usage)
     transcript = String(sttJson.text || '').trim()
   } catch (err: any) {
     console.error('lesson-note: transcription failed', err)
@@ -300,6 +302,7 @@ export async function POST(req: NextRequest) {
       }),
     })
     const anthJson = await anthRes.json()
+    if (anthRes.ok) await recordAnthropic('lesson_note', POLISH_MODEL, anthJson?.usage)
     if (!anthRes.ok) throw new Error(anthJson?.error?.message || 'polish failed')
     // Only the finished note (lib/ai/final-text.ts): an answer that still
     // carries the model's own commentary keeps the raw transcript instead.

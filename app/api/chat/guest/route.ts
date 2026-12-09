@@ -10,6 +10,7 @@ import { readJson, badRequest } from '@/lib/http'
 import { translate, isLocale } from '@/lib/i18n/all'
 import { takeSlots, releaseSlot, ipHash as rateIpHash } from '@/lib/ip-rate-limit'
 import { getLocations, activeLocations } from '@/lib/locations'
+import { recordAnthropic } from '@/lib/ai-usage'
 
 // The chat for visitors who have not signed up (owner, 2026-09-28): every page
 // has the chat button, and someone who is only looking can ask about lessons
@@ -194,6 +195,7 @@ export async function POST(req: NextRequest) {
     })
     if (!res.ok) throw new Error('anthropic status ' + res.status)
     const data = await res.json()
+    await recordAnthropic('guest_chat', MODEL, data?.usage)
     const full = (data.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('').trim()
     if (!full) throw new Error('empty reply')
     reply = full

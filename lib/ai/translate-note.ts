@@ -1,6 +1,7 @@
 import { POLISH_MODEL, SUPPORTED_NOTE_LANGUAGES, LANGUAGE_NAMES, detectNoteLanguage } from './models'
 import { FINAL_TAG_INSTRUCTION, finalText } from './final-text'
 import { levelSkills, skillPairsFor, type SkillRef } from './skill-names'
+import { recordAnthropic } from '@/lib/ai-usage'
 
 // Rewrites a note's stored translations from its CURRENT approved text. Called
 // both when a report is published and when a published one is corrected, so an
@@ -101,6 +102,7 @@ export async function translateOnce(source: string, target: string, glossary: st
       return null
     }
     const json = await res.json()
+    await recordAnthropic('note_translate', POLISH_MODEL, json?.usage)
     const text = finalText((json?.content || []).map((c: any) => c.text || '').join(''))
     if (!text) console.error('note translation refused: no clean <final> text')
     return text

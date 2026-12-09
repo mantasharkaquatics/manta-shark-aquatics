@@ -29,6 +29,7 @@ import { masteryOf, MASTERY_LABEL } from '@/lib/mastery'
 import { TEAM_SLUG } from '@/lib/points'
 import { sendEmail } from '@/lib/email'
 import { allRows, allRowsIn } from '@/lib/db-paging'
+import { recordAnthropic } from '@/lib/ai-usage'
 
 /** A database row as the API returns it (untyped client). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -381,6 +382,7 @@ export async function writeText(data: ReportData, notes: { date: string; text: s
       })
       if (!res.ok) { console.error('monthly report: model error', res.status, (await res.text()).slice(0, 300)); continue }
       const json = await res.json()
+      await recordAnthropic('monthly_report', POLISH_MODEL, json?.usage)
       const raw = (json?.content || []).map((c: any) => c.text || '').join('').trim()
       const body = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)
       const out = JSON.parse(body)
@@ -530,6 +532,7 @@ async function translateReportText(text: string, lang: Locale, names: { en: stri
       })
       if (!res.ok) { console.error('monthly report: translation error', res.status, (await res.text()).slice(0, 300)); continue }
       const json = await res.json()
+      await recordAnthropic('report_translate', POLISH_MODEL, json?.usage)
       const out = finalText((json?.content || []).map((c: any) => c.text || '').join(''))
       if (out) return out
       console.error('monthly report: translation refused, no clean <final> text')

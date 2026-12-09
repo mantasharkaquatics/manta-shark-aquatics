@@ -26,6 +26,7 @@ import { translate } from '@/lib/i18n/all'
 import { takeSlots, keyHash } from '@/lib/ip-rate-limit'
 import { claimsCompletedCancellation, trialBookingClaim } from '@/lib/ai/reply-guards'
 import { familyOf } from '@/lib/api-auth'
+import { recordAnthropic } from '@/lib/ai-usage'
 
 // The fixed texts this route posts itself (the catch-all fallback and the two
 // guard replacements) used to be English only, even to a parent writing in
@@ -1317,6 +1318,7 @@ export async function POST(req: NextRequest) {
       })
       if (!res.ok) throw new Error(`anthropic status ${res.status}`)
       const data = await res.json()
+      await recordAnthropic('parent_chat', MODEL, data?.usage)
       const content = data.content || []
       const toolUses = content.filter((c: any) => c.type === 'tool_use')
       const text = content.filter((c: any) => c.type === 'text').map((c: any) => c.text).join('')
