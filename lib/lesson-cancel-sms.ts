@@ -1,7 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendSms, SMS_COMPLIANCE_SUFFIX } from '@/lib/sms'
 import { formatTime12h, getTodayLA, getNowMinutesLA } from '@/lib/date'
-import { familyUsesApp } from '@/lib/push'
 
 /* A text when the SCHOOL cancels a lesson that starts within 48 hours (owner,
    2026-10-22, tier-1 review item 3). The email alone can sit unread until the
@@ -43,9 +42,9 @@ export async function textLessonCancelled(svc: SupabaseClient, opts: {
 }): Promise<boolean> {
   try {
     if (!cancelNeedsText(opts.sessionDate, opts.startTime)) return false
-    // A family with the phone app got this as a push with the email
-    // (lib/push-text.ts); no text on top (owner, 2026-10-27).
-    if (await familyUsesApp(svc, opts.parentId, 'always')) return false
+    // Texted even when the family has the app and got the push (owner,
+    // 2026-12-09: a cancellation is too important to rely on a push; a text
+    // is opened more often than an email). Was push-instead-of-text 10-27.
     const { data: p } = await svc.from('parents').select('first_name, phone, terms_version').eq('id', opts.parentId).maybeSingle()
     const parent = p as { first_name?: string | null; phone?: string | null; terms_version?: string | null } | null
     if (!parent?.phone) return false
@@ -75,7 +74,7 @@ export async function textClosure(svc: SupabaseClient, opts: {
     const soon = opts.items.filter(i => cancelNeedsText(i.date, i.start))
       .sort((a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`))
     if (!soon.length) return false
-    if (await familyUsesApp(svc, opts.parentId, 'always')) return false
+    // Texted even with the app (owner, 2026-12-09), as textLessonCancelled.
     const { data: p } = await svc.from('parents').select('first_name, phone, terms_version').eq('id', opts.parentId).maybeSingle()
     const parent = p as { first_name?: string | null; phone?: string | null; terms_version?: string | null } | null
     if (!parent?.phone) return false

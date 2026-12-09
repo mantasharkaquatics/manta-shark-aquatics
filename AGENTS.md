@@ -484,8 +484,9 @@ lib/push-text.ts (the words), docs/migration-push.sql, components/AppBridge.tsx
   reminder, which an app family gets as a push only, no email (owner,
   2026-12-09; sms-reminder cron). familyUsesApp: the main account
   has a phone with the app, notifications allowed, opened within 60 days, and
-  that switch on. Then the reminder cron, the school-cancel / closure texts
-  and the waitlist text skip the SMS. Otherwise SMS exactly as before.
+  that switch on. Then the reminder cron and the waitlist text skip the
+  SMS. School cancellations and closures within 48 hours are texted
+  anyway (owner, 2026-12-09: too important to rely on a push). Otherwise SMS exactly as before.
 - Recipients mirror email: main, full guardian, view-only (viewerOk =
   VIEWER_COPY). Each person has three switches (reports / reminders /
   bookings) in My Account, shown only inside the app; closures and school
