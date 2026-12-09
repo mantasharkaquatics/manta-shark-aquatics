@@ -54,8 +54,11 @@
 - [ ] `docs/migration-skill-criteria.sql`（技能改成可量測的名稱 + 加上
       通過標準）。技能 id 不變，家長的歷史進度全部保留。
       跑完到教練 app 的「進度」頁確認標準有顯示在百分比按鈕上方。
-- [ ] `docs/reset-test-data.sql` —— 清掉所有測試資料。**這是不可逆的，
-      務必先在 Database → Backups 備份**
+- [ ] `docs/launch-remove-test-families.sql` —— 只刪測試家庭（用 email 指定）和
+      屬於他們的一切。**先在 Stripe 測試模式取消他們的泳隊訂閱**，再到
+      Database → Backups 確認今天有備份；先跑 STEP 2 試跑（刪完再還原），
+      看過數字再跑 STEP 3。聊天照片要到 Storage 手動刪。
+      舊的 `docs/reset-test-data.sql` 會刪掉所有家庭，資料表清單也過時，上線不要用。
 
 ## 3. 排程
 

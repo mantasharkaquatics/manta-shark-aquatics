@@ -53,3 +53,13 @@ export const HIRING = {
   datePosted: '2026-08-18',
   validThrough: '2027-02-18',
 } as const
+
+/**
+ * The towns the school says it serves, for search engines (the structured
+ * data on the home page, lib/site-jsonld.ts). NOT DECIDED YET (2026-12-09):
+ * whether to name Brea or the towns near it is the owner's call (HOA
+ * concern). While this is empty the site says only "Southern California",
+ * as every page already does. To name towns, list them here, e.g.
+ * ['Brea, CA', 'Fullerton, CA'] -- nothing else needs to change.
+ */
+export const SERVICE_CITIES: string[] = []
