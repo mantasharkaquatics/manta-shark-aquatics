@@ -480,7 +480,9 @@ lib/push-text.ts (the words), docs/migration-push.sql, components/AppBridge.tsx
   before sending (docs/migration-reminder-1h.sql, migration-reminder-soon.sql,
   both projects; a pass with no column sends nothing). kinds 'reminder_1h' /
   'reminder_30m', category 'reminders'; no text or email.
-- **Push replaces the text, not the email.** familyUsesApp: the main account
+- **Push replaces the text, not the email** -- except the day-before
+  reminder, which an app family gets as a push only, no email (owner,
+  2026-12-09; sms-reminder cron). familyUsesApp: the main account
   has a phone with the app, notifications allowed, opened within 60 days, and
   that switch on. Then the reminder cron, the school-cancel / closure texts
   and the waitlist text skip the SMS. Otherwise SMS exactly as before.

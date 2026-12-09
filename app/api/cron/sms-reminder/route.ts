@@ -6,6 +6,7 @@ import { getLocations, lessonPlaceShown, lessonLocationLine, DEFAULT_LOCATION_ID
 import { sendEmail } from '@/lib/email'
 import { lessonCalendar } from '@/lib/lesson-calendar'
 import { familyUsesApp } from '@/lib/push'
+import { pushForEmail } from '@/lib/push-text'
 
 // The terms version that first listed lesson reminders in the SMS consent.
 const REMINDER_TERMS_FROM = '2026-10-05'
@@ -294,7 +295,8 @@ export async function GET(request: Request) {
     }
   }
 
-  // The day-before email (owner, 2026-10-22): every family, whatever their
+  // The day-before email (owner, 2026-10-22): every family not using the
+  // phone app (those get a push instead, owner 2026-12-09), whatever their
   // SMS consent, in their language, with the pool's address, map and arrival
   // notes and the lesson's calendar file. Claimed the same way as the text.
   let emailed = 0
@@ -327,8 +329,8 @@ export async function GET(request: Request) {
     const courseType = courseTypeMap.get(first.course_type_id)
     let ok = false
     try {
-      ok = await sendEmail({
-        type: 'reminder_24h',
+      const payload = {
+        type: 'reminder_24h' as const,
         to: parent.email,
         lang: parent.preferred_language || undefined,
         parentName: parent.first_name || '',
@@ -339,7 +341,16 @@ export async function GET(request: Request) {
         time: `${formatTime(first.start_time || '')} – ${formatTime(last.end_time || '')}`,
         location: await lessonLocationLine(supabase, first.location_id, pools),
         calendar: await lessonCalendar(supabase, rows[0].parent_id, rows.map((r) => r.id)),
-      })
+      }
+      // A family using the phone app gets the day-before reminder as a push
+      // only: no email and no text (owner, 2026-12-09). The push is the one
+      // the email would have carried, sent here without the email.
+      if (await familyUsesApp(supabase, rows[0].parent_id, 'reminders')) {
+        await pushForEmail(supabase, payload)
+        ok = true
+      } else {
+        ok = await sendEmail(payload)
+      }
     } catch (err) {
       console.error('reminder email: send failed for bookings', claimedIds.join(','), err)
     }
