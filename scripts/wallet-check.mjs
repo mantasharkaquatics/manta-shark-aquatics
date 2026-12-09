@@ -38,16 +38,30 @@ const pointsUrl = 'data:text/javascript;base64,' + Buffer.from(
   ).outputText,
 ).toString('base64')
 
-const wallet = await load('../lib/points-wallet.ts', [
+// lib/date.ts and lib/db-paging.ts import nothing, so they load as they are.
+// points-wallet.ts has used both since 2026-11-10; without these two the
+// check stopped at its first import and never ran a single case.
+const plainUrl = rel => 'data:text/javascript;base64,' + Buffer.from(
+  ts.transpileModule(readFileSync(new URL(rel, import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText,
+).toString('base64')
+const dateUrl = plainUrl('../lib/date.ts')
+const pagingUrl = plainUrl('../lib/db-paging.ts')
+const walletSubs = [
   [/from '@\/lib\/points'/, `from '${pointsUrl}'`],
-])
+  [/from '@\/lib\/date'/, `from '${dateUrl}'`],
+  [/from '@\/lib\/db-paging'/, `from '${pagingUrl}'`],
+]
+
+const wallet = await load('../lib/points-wallet.ts', walletSubs)
 const { applyPoints, arrears, DuplicateLedgerEntry, InsufficientPoints, reversePurchase, totalBalance, WalletInArrears,
   replayGrantLots, takeFromLots, dueToExpire, expireGrantedPoints, splitGranted, latestExpiry } = wallet
 
 const walletUrl = 'data:text/javascript;base64,' + Buffer.from(
   ts.transpileModule(
-    readFileSync(new URL('../lib/points-wallet.ts', import.meta.url), 'utf8')
-      .replace(/from '@\/lib\/points'/, `from '${pointsUrl}'`),
+    walletSubs.reduce((src, [from, to]) => src.replace(from, to),
+      readFileSync(new URL('../lib/points-wallet.ts', import.meta.url), 'utf8')),
     { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
   ).outputText,
 ).toString('base64')
@@ -57,8 +71,12 @@ const refunds = await load('../lib/refunds.ts', [
   [/: Stripe,/, ': any,'],
   [/from '@\/lib\/points-wallet'/, `from '${walletUrl}'`],
   [/from '@\/lib\/points'/, `from '${pointsUrl}'`],
+  [/import \{ alertAdmin \} from '@\/lib\/admin-alert'/, 'const alertAdmin = async () => {}'],
 ])
 const { planRefund, executeRefund, RefundNotPossible } = refunds
+// planRefund takes the Stripe client since it looks up a checkout's payment
+// intent; the test purchases all carry theirs, so it is never called.
+const noStripe = {}
 
 let fails = 0
 const eq = (label, got, want) => {
@@ -176,6 +194,16 @@ function makeSvc(opts = {}) {
         }
         return rows.map(r => ({ ...r }))
       }
+      return api
+    }
+    // planRefund leaves out the Swim Assessment's payment, which it finds
+    // through lesson_credits; none of the test purchases is one.
+    // What each refund became; kept so a case can look at it.
+    if (table === 'refund_legs') {
+      return { insert: async rows => { (state.refundLegs ||= []).push(...rows); return { error: null } } }
+    }
+    if (table === 'lesson_credits') {
+      const api = { select() { return api }, eq() { return api }, in: async () => ({ data: [], error: null }) }
       return api
     }
     throw new Error('unexpected table ' + table)
@@ -390,7 +418,7 @@ console.log('\n退款：從最新的收款往回拆')
       { id: 'p2', parent_id: 'p1p', amount_cents: 50000, refunded_cents: 0, paid_at: '2026-06-01', status: 'paid', reversed_at: null, payment_method: 'cash', stripe_payment_intent_id: null },
     ],
   })
-  const plan = await planRefund(svc, 'p1p', 60000)
+  const plan = await planRefund(svc, noStripe, 'p1p', 60000)
   eq('先動最新的那筆（六月的現金）', plan.legs[0].purchaseId, 'p2')
   eq('不夠的部分往前找三月那筆', plan.legs[1].purchaseId, 'p1')
   eq('六月退滿 $500', plan.legs[0].cents, 50000)
@@ -412,7 +440,7 @@ console.log('\n退款要付出的成本：手續費不退還')
       { id: 'desk', parent_id: 'p1p', amount_cents: 50000, refunded_cents: 0, fee_cents: null, paid_at: '2026-06-01', status: 'paid', reversed_at: null, payment_method: 'cash', stripe_payment_intent_id: null },
     ],
   })
-  const plan = await planRefund(svc, 'p1p', 63000)
+  const plan = await planRefund(svc, noStripe, 'p1p', 63000)
   eq('櫃檯現金沒有手續費', plan.legs[0].feeNotReturnedCents, 0)
   eq('刷卡那筆按比例分攤（$130/$650 × $19.15）', plan.legs[1].feeNotReturnedCents, 383)
   eq('這次退款的成本 $3.83', plan.feeNotReturnedCents, 383)
@@ -426,7 +454,7 @@ console.log('\n還沒抓到的手續費要講出來，不能當成 0')
     purchased: 650,
     purchases: [{ id: 'ach', parent_id: 'p1p', amount_cents: 65000, refunded_cents: 0, fee_cents: null, paid_at: '2026-09-01', status: 'paid', reversed_at: null, payment_method: 'stripe', stripe_payment_intent_id: 'pi_settling' }],
   })
-  const plan = await planRefund(svc, 'p1p', 65000)
+  const plan = await planRefund(svc, noStripe, 'p1p', 65000)
   eq('這筆的手續費是未知，不是零', plan.legs[0].feeNotReturnedCents, null)
   eq('報表誠實標記為不完整', plan.feesIncomplete, true)
 }
@@ -440,13 +468,13 @@ console.log('\n上過的課退不回來')
     purchased: 150,
     purchases: [{ id: 'p1', parent_id: 'p1p', amount_cents: 115000, refunded_cents: 0, paid_at: '2026-03-01', status: 'paid', reversed_at: null, payment_method: 'stripe', stripe_payment_intent_id: 'pi_a' }],
   })
-  const plan = await planRefund(svc, 'p1p', null)
+  const plan = await planRefund(svc, noStripe, 'p1p', null)
   eq('收款那邊還有 $1,150', plan.chargesRefundableCents, 115000)
   eq('但錢包只剩 $150', plan.walletRefundableCents, 15000)
   eq('可退金額取小的', plan.maxRefundCents, 15000)
 
   let caught = null
-  try { await planRefund(svc, 'p1p', 20000) } catch (e) { caught = e }
+  try { await planRefund(svc, noStripe, 'p1p', 20000) } catch (e) { caught = e }
   eq('要多了就拒絕', caught?.code, 'ABOVE_REFUNDABLE')
 }
 
@@ -455,7 +483,7 @@ console.log('\n欠款時不能退款')
 {
   const { svc } = makeSvc({ purchased: -130, granted: 500, purchases: [] })
   let caught = null
-  try { await planRefund(svc, 'p1p', null) } catch (e) { caught = e }
+  try { await planRefund(svc, noStripe, 'p1p', null) } catch (e) { caught = e }
   eq('丟出 RefundNotPossible', caught instanceof RefundNotPossible, true)
   eq('理由是欠款', caught?.code, 'WALLET_IN_ARREARS')
 }
@@ -468,10 +496,10 @@ console.log('\n贈點換不到現金')
     purchases: [{ id: 'p1', parent_id: 'p1p', amount_cents: 20000, refunded_cents: 0, paid_at: '2026-03-01', status: 'paid', reversed_at: null, payment_method: 'stripe', stripe_payment_intent_id: 'pi_a' }],
   })
   let caught = null
-  try { await planRefund(svc, 'p1p', 20000) } catch (e) { caught = e }
+  try { await planRefund(svc, noStripe, 'p1p', 20000) } catch (e) { caught = e }
   eq('付過 $200 也退不到贈點', caught?.code, 'ABOVE_REFUNDABLE')
   let caught2 = null
-  try { await planRefund(svc, 'p1p', null) } catch (e) { caught2 = e }
+  try { await planRefund(svc, noStripe, 'p1p', null) } catch (e) { caught2 = e }
   eq('全額退款也退不出東西', caught2 instanceof RefundNotPossible, true)
 }
 
@@ -534,7 +562,7 @@ console.log('\n退款金額必須是整數美元')
     purchases: [{ id: 'p1', parent_id: 'p1p', amount_cents: 65000, refunded_cents: 0, paid_at: '2026-03-01', status: 'paid', reversed_at: null, payment_method: 'stripe', stripe_payment_intent_id: 'pi_a' }],
   })
   let caught = null
-  try { await planRefund(svc, 'p1p', 12345) } catch (e) { caught = e }
+  try { await planRefund(svc, noStripe, 'p1p', 12345) } catch (e) { caught = e }
   eq('$123.45 被拒絕', caught?.code, 'INVALID_AMOUNT')
 }
 
