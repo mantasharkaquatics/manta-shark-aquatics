@@ -8,6 +8,7 @@ import { useLocale } from '@/lib/i18n/provider'
 import { browserPlugin, PAY_RETURN_EVENT } from '@/lib/pay-redirect'
 import { APP_CLASS, TEXT_SIZE_FN, applyPhoneTextSize, appPlatform, appPlugin, pushPlugin, rememberToken, rememberedToken, type NativeListenable } from '@/lib/native-app'
 import { clearAccountData } from '@/lib/local-account-data'
+import { sanitizeNext } from '@/lib/safe-next'
 
 /* Push notifications inside the phone app (owner, 2026-10-27; lib/push.ts).
    Renders nothing, and does nothing in a browser.
@@ -81,8 +82,12 @@ export default function AppBridge() {
       if (b) b.close().catch(() => {})
       let next: string | null = null
       try { next = new URL(url.replace('mantashark://', 'https://x/')).searchParams.get('next') } catch { /* bad link */ }
-      // Our own pages only.
-      if (next && next.startsWith('/') && !next.startsWith('//')) router.push(next)
+      // Our own pages only. Any app or web page can open mantashark://, so
+      // `next` is untrusted: the same check as the login page's ?next= (a
+      // bare startsWith('/') let "/\\evil.com" through, which a URL parser
+      // reads as //evil.com; review 2026-12-09).
+      const safe = sanitizeNext(next)
+      if (safe) router.push(safe)
       back()
     })
     on(browserPlugin() as NativeListenable | null, 'browserFinished', back)
