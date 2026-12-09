@@ -91,5 +91,18 @@ export default async function AdminMembersPage() {
     }
   } catch { /* no version shown */ }
 
-  return <AdminMembersClient parents={parents} deactivations={deactivations} holderReady={holderReady} />
+  // Which families have the phone app (owner, 2026-12-09: "who has
+  // downloaded the app?"): the newest time any phone of the family opened it.
+  // On its own and allowed to fail, like the reads above.
+  const appSeen: Record<string, string> = {}
+  try {
+    const devs = await allRowsOrLog('admin/members app', () => serviceClient()
+      .from('push_devices').select('parent_id, last_seen_at').order('parent_id').order('last_seen_at'))
+    for (const d of devs as { parent_id: string; last_seen_at: string | null }[]) {
+      const at = d.last_seen_at || ''
+      if (!(d.parent_id in appSeen) || at > appSeen[d.parent_id]) appSeen[d.parent_id] = at
+    }
+  } catch { /* no app column */ }
+
+  return <AdminMembersClient parents={parents} deactivations={deactivations} holderReady={holderReady} appSeen={appSeen} />
 }

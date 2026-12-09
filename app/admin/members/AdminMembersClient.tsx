@@ -550,7 +550,7 @@ function CopyButton({ value }: { value: string }) {
 
 type Deactivation = { at: string | null; by: string | null }
 
-export default function AdminMembersClient({ parents: initialParents, deactivations = {}, holderReady = false }: { parents: Parent[]; deactivations?: Record<string, Deactivation>; holderReady?: boolean }) {
+export default function AdminMembersClient({ parents: initialParents, deactivations = {}, holderReady = false, appSeen = {} }: { parents: Parent[]; deactivations?: Record<string, Deactivation>; holderReady?: boolean; appSeen?: Record<string, string> }) {
   const t = useT()
   const locale = useLocale()
   // Deactivate / reactivate a swimmer (owner, 2026-10-09): who and when, and
@@ -560,6 +560,10 @@ export default function AdminMembersClient({ parents: initialParents, deactivati
   const [activeBusy, setActiveBusy] = useState<string | null>(null)
   const supabase = createClient()
   const [search, setSearch] = useState('')
+  // App / sign-in filter (owner, 2026-12-09): who has the phone app, who
+  // has not, who has never signed in at all.
+  const [now] = useState(() => Date.now())
+  const [show, setShow] = useState<'all' | 'app' | 'noApp' | 'never'>('all')
   const [alertMsg, setAlertMsg] = useState<string | null>(null)
 
   useEffect(() => {
@@ -778,7 +782,10 @@ export default function AdminMembersClient({ parents: initialParents, deactivati
   // and "7145550123" all find the same family; from 3 digits, so a name with a
   // stray digit does not match every phone number (found 2026-10-08).
   const searchDigits = search.replace(/\D/g, '')
-  const filtered = parents.filter(p =>
+  const hasApp = (p: Parent) => p.id in appSeen
+  const neverIn = (p: Parent) => !p.last_login_at && !p.last_activity_at
+  const shown = (p: Parent) => show === 'all' || (show === 'app' ? hasApp(p) : show === 'noApp' ? !hasApp(p) : neverIn(p))
+  const filtered = parents.filter(p => shown(p)).filter(p =>
     (p.first_name + ' ' + p.last_name + ' ' + p.email).toLowerCase().includes(search.toLowerCase()) ||
     p.students.some(s => s.full_name.toLowerCase().includes(search.toLowerCase())) ||
     (searchDigits.length >= 3 && String(p.phone || '').replace(/\D/g, '').includes(searchDigits))
@@ -842,6 +849,19 @@ export default function AdminMembersClient({ parents: initialParents, deactivati
           onChange={e => setSearch(e.target.value)}
           className="w-full max-w-md bg-[#111d38] border border-[#1e3a6e] rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-[#c9a84c] transition-colors placeholder-gray-500"
         />
+        <div className="flex flex-wrap gap-2 mt-3" role="group" aria-label={t('admin.members.app.filter')}>
+          {([
+            ['all', parents.length],
+            ['app', parents.filter(hasApp).length],
+            ['noApp', parents.filter(p => !hasApp(p)).length],
+            ['never', parents.filter(neverIn).length],
+          ] as const).map(([k, n]) => (
+            <button key={k} type="button" onClick={() => setShow(k)} aria-pressed={show === k}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${show === k ? 'bg-[#c9a84c] text-[#0a1628] border-[#c9a84c]' : 'bg-transparent text-gray-300 border-[#1e3a6e] hover:border-[#c9a84c]'}`}>
+              {t('admin.members.app.show.' + k)} · {n}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="space-y-3">
@@ -887,6 +907,12 @@ export default function AdminMembersClient({ parents: initialParents, deactivati
                   </div>
                 </div>
                 <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                  {hasApp(parent)
+                    ? <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${now - new Date(appSeen[parent.id] || 0).getTime() < 60 * 86400000 ? 'bg-green-500/15 text-green-400' : 'bg-gray-500/15 text-gray-400'}`}
+                        title={t('admin.members.app.lastOpened', { when: timeAgo(appSeen[parent.id] || null, t, locale) })}>
+                        {t('admin.members.app.on')}<span className="hidden sm:inline"> · {timeAgo(appSeen[parent.id] || null, t, locale)}</span>
+                      </span>
+                    : <span className="hidden sm:inline text-[11px] text-gray-500 whitespace-nowrap">{t('admin.members.app.none')}</span>}
                   {isUnread(parent) && (
                     <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" title={t('admin.members.newActivity')} />
                   )}

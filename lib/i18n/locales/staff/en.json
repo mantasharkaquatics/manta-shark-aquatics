@@ -1933,5 +1933,13 @@
   "admin.aiUsage.feature.note_translate": "Lesson note translation",
   "admin.aiUsage.feature.monthly_report": "Monthly reports (writing)",
   "admin.aiUsage.feature.report_translate": "Monthly report translation",
-  "admin.aiUsage.note": "Recording started on 2026-12-09; earlier months are not here. The spending limits themselves are set at each provider (Anthropic: prepaid balance with auto-reload off; OpenAI: monthly limit)."
+  "admin.aiUsage.note": "Recording started on 2026-12-09; earlier months are not here. The spending limits themselves are set at each provider (Anthropic: prepaid balance with auto-reload off; OpenAI: monthly limit).",
+  "admin.members.app.filter": "Show",
+  "admin.members.app.show.all": "All",
+  "admin.members.app.show.app": "Has the app",
+  "admin.members.app.show.noApp": "No app yet",
+  "admin.members.app.show.never": "Never signed in",
+  "admin.members.app.on": "App",
+  "admin.members.app.none": "No app",
+  "admin.members.app.lastOpened": "App last opened {when}"
 }

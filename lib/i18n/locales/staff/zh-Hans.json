@@ -1933,5 +1933,13 @@
   "admin.aiUsage.feature.note_translate": "课堂笔记翻译",
   "admin.aiUsage.feature.monthly_report": "月报（撰写）",
   "admin.aiUsage.feature.report_translate": "月报翻译",
-  "admin.aiUsage.note": "从 2026-12-09 开始记录，之前的月份不会出现在这里。花费上限要到各服务的后台设置（Anthropic：预付余额，不开自动充值；OpenAI：每月上限）。"
+  "admin.aiUsage.note": "从 2026-12-09 开始记录，之前的月份不会出现在这里。花费上限要到各服务的后台设置（Anthropic：预付余额，不开自动充值；OpenAI：每月上限）。",
+  "admin.members.app.filter": "显示",
+  "admin.members.app.show.all": "全部",
+  "admin.members.app.show.app": "已装 App",
+  "admin.members.app.show.noApp": "还没装 App",
+  "admin.members.app.show.never": "从未登录",
+  "admin.members.app.on": "App",
+  "admin.members.app.none": "没装 App",
+  "admin.members.app.lastOpened": "最后打开 App：{when}"
 }

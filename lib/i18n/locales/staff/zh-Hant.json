@@ -1933,5 +1933,13 @@
   "admin.aiUsage.feature.note_translate": "課堂筆記翻譯",
   "admin.aiUsage.feature.monthly_report": "月報（撰寫）",
   "admin.aiUsage.feature.report_translate": "月報翻譯",
-  "admin.aiUsage.note": "從 2026-12-09 開始記錄，之前的月份不會出現在這裡。花費上限要到各服務的後台設定（Anthropic：預付餘額，不開自動儲值；OpenAI：每月上限）。"
+  "admin.aiUsage.note": "從 2026-12-09 開始記錄，之前的月份不會出現在這裡。花費上限要到各服務的後台設定（Anthropic：預付餘額，不開自動儲值；OpenAI：每月上限）。",
+  "admin.members.app.filter": "顯示",
+  "admin.members.app.show.all": "全部",
+  "admin.members.app.show.app": "已裝 App",
+  "admin.members.app.show.noApp": "還沒裝 App",
+  "admin.members.app.show.never": "從未登入",
+  "admin.members.app.on": "App",
+  "admin.members.app.none": "沒裝 App",
+  "admin.members.app.lastOpened": "最後打開 App：{when}"
 }
