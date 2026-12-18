@@ -2881,6 +2881,37 @@ export default function BookingPage() {
     window.addEventListener(APP_BACK_EVENT, on)
     return () => window.removeEventListener(APP_BACK_EVENT, on)
   }, [])
+  // Each child's next lesson on the first step, so a family sees what is
+  // already booked before booking again (owner, 2026-12-18). Read once the
+  // children are in; nothing shown if it cannot be read.
+  const [nextOf, setNextOf] = useState<Record<string, { date: string; start: string }>>({})
+  const kidIds = students.map(s => s.id).join(',')
+  useEffect(() => {
+    if (!kidIds) return
+    let live = true
+    ;(async () => {
+      try {
+        const { data } = await supabase.from('bookings')
+          .select('student_id, class_sessions!inner(session_date, start_time)')
+          .in('student_id', kidIds.split(',')).eq('status', 'confirmed')
+          .gte('class_sessions.session_date', getTodayLA()).limit(300)
+          .abortSignal(AbortSignal.timeout(6000))
+        type Row = { student_id: string; class_sessions: { session_date: string; start_time: string } | null }
+        const now = getTodayLA()
+        const out: Record<string, { date: string; start: string }> = {}
+        for (const r of (data || []) as unknown as Row[]) {
+          const c = r.class_sessions
+          if (!c || c.session_date < now) continue
+          const key = c.session_date + c.start_time, had = out[r.student_id]
+          if (!had || key < had.date + had.start) out[r.student_id] = { date: c.session_date, start: c.start_time }
+        }
+        if (live) setNextOf(out)
+      } catch { /* say nothing */ }
+    })()
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kidIds])
+
   if (loading) return (
     // dvh, less the nav spacer above it: 100vh is taller than what Safari
     // shows, so the centre sat well below the middle (found 2026-10-15).
@@ -3225,6 +3256,11 @@ export default function BookingPage() {
                       <div style={{ fontSize: '13px', color: '#56647d' }}>
                         {s.current_level ? t('levels.levelN', { n: s.current_level }) : t('dash.pendingAssessment')}
                       </div>
+                      {s.current_level && nextOf[s.id] && (
+                        <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#2050a0', marginTop: '3px' }}>
+                          {t('booking.kidNext', { when: fmtDate(new Date(nextOf[s.id].date + 'T12:00:00Z'), dateLoc, { month: 'numeric', day: 'numeric', weekday: 'short', timeZone: 'UTC' }) + ' ' + formatTime(nextOf[s.id].start) })}
+                        </div>
+                      )}
                     </div>
                     {can && !on && <span aria-hidden="true" style={{ width: '24px', height: '24px', borderRadius: '50%', border: '2px solid #c5d3e6', flexShrink: 0 }} />}
                     {/* A swimmer still to be assessed is booked alone: say where a tap goes (50-role test). */}

@@ -63,6 +63,8 @@ const css = `
   .p-app .p-count span { margin-top: 4px; }
   .p-app .p-total { margin-top: 12px; padding-top: 12px; margin-bottom: 12px; }
   .p-app .p-total strong { font-size: 24px; }
+  .p-after { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: -4px 0 12px; font-size: 13.5px; color: #56647d; font-weight: 600; }
+  .p-after .pill { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; background: #e3f5ea; color: #17804a; font-size: 12.5px; font-weight: 800; white-space: nowrap; }
   .p-app-note { margin: 10px 4px 0 !important; }
   /* The same screen on the website, under its floating bar. */
   .p-app.p-web { padding-top: 104px; padding-bottom: 40px; }
@@ -81,6 +83,7 @@ const css = `
     .p-app .p-seg button { padding: 6px 4px; }
     .p-app .p-count { padding: 7px 8px; }
     .p-app .p-total { margin-top: 8px; padding-top: 8px; margin-bottom: 8px; }
+    .p-after { display: none; }
     .p-app .p-buy { min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
     .p-app-note { margin-top: 6px !important; }
     /* The still-to-assess card too (50-role test, 2026-11-05): one line on a short phone. */
@@ -242,7 +245,7 @@ function TeamButton({ signedIn }: { signedIn: boolean | null }) {
  * dollars and the points are shown side by side at every step -- a parent
  * should never have to work out what a number on this page is worth.
  */
-function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedIn: boolean | null; anyAssessed: boolean; app?: boolean; locked?: boolean }) {
+function TopUp({ signedIn, anyAssessed, app = false, locked = false, have = null }: { signedIn: boolean | null; anyAssessed: boolean; app?: boolean; locked?: boolean; have?: number | null }) {
   const t = useT()
   const locale = useLocale()
   const supabase = createClient()
@@ -423,6 +426,14 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedI
         <span>{t('points.buy.youGet')}</span>
         <strong>{valid ? t('points.buy.pointsFor', { n: num(chosen), price: money(chosen) }) : '—'}</strong>
       </div>
+      {/* What the family will have after paying (owner, 2026-12-18): the
+          same "enough for N 1-on-1" as the 我的 card. */}
+      {valid && have != null && (
+        <div className="p-after">
+          <span>{t('points.buy.after', { n: num(have + chosen) })}</span>
+          {Math.floor((have + chosen) / BASE_POINTS['1on1']) >= 1 && <span className="pill">{t('me.card.lessonsLeft', { n: Math.floor((have + chosen) / BASE_POINTS['1on1']) })}</span>}
+        </div>
+      )}
 
       {/* Signed out, the next step is the assessment, as on the Swim Team
           button (found 2026-10-08). Points cannot be spent until a swimmer
@@ -583,7 +594,7 @@ export default function PlansContent() {
             </div>
           </div>
         ))}
-        <TopUp signedIn={signedIn} anyAssessed={anyAssessed} app locked={signedIn === true && !anyAssessed && toAssess.length > 0} />
+        <TopUp signedIn={signedIn} anyAssessed={anyAssessed} app locked={signedIn === true && !anyAssessed && toAssess.length > 0} have={balance ? balance.bought + balance.gift : null} />
         <p className="p-fine p-app-note">{t('points.price.hour')}</p>
       </div>
     </BrandRoot>

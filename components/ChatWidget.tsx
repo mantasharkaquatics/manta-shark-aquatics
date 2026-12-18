@@ -64,6 +64,8 @@ function sitePath(url: string): string | null {
    the owner found that too much like a game the same day and chose the quiet
    school-colour version: light page, white bubbles, the family's own in navy,
    small round pictures, the school's notices as small cards. */
+const STARTERS = ['leave', 'move', 'makeup', 'pay'] as const
+
 const PAGE_CSS = `
 .pc { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; font-family: ${FONT_BODY}; background: ${BRAND.paper}; }
 .pc-mode { text-align: center; font-size: 12px; color: ${BRAND.mute}; padding: 6px 12px 7px; border-bottom: 1px solid #dfe7f2; }
@@ -121,6 +123,10 @@ const PAGE_CSS = `
    and 11px below; the photo and send buttons sit 16px in from the screen's
    edges. While the keyboard is down the row sits just above the home
    indicator (2px over its band -- owner: lower). */
+.pc-starts { display: flex; gap: 8px; overflow-x: auto; padding: 4px 16px 0; background: ${BRAND.paper}; scrollbar-width: none; }
+.pc-starts::-webkit-scrollbar { display: none; }
+.pc-starts button { flex: none; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #c9d8ee; background: #fff; color: ${BRAND.blue}; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.pc-starts button:disabled { opacity: .5; }
 .pc-inp { display: flex; gap: 10px; align-items: center; padding: 15px 16px max(11px, calc(var(--app-sab, 0px) + 2px)); background: ${BRAND.paper}; }
 .pc-inp:focus-within { padding-bottom: 11px; }
 /* Typing shows as the box's own edge turning blue, not a ring around it
@@ -1171,6 +1177,16 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
               <button type="button" className="pc-tcancel" onClick={clearPicked} disabled={photoBusy}>{t('common.cancel')}</button>
               <button type="button" className="pc-tsend" onClick={sendPhotos} disabled={photoBusy || !threadId}>{t('chat.photo.sendN', { n: picked.length })}</button>
             </div>
+          </div>
+        )}
+        {/* An empty conversation: four common questions, sent on a tap
+            (owner, 2026-12-18). Gone once anything is said. */}
+        {!guest && historyReady && items.length === 0 && !picked.length && (
+          <div className="pc-starts" role="group" aria-label={t('chat.start.label')}>
+            {STARTERS.map(k => (
+              <button key={k} type="button" className="tap-auto" disabled={sending || !threadId}
+                onMouseDown={e => e.preventDefault()} onClick={() => sendMessage(t('chat.start.' + k + '.text'))}>{t('chat.start.' + k)}</button>
+            ))}
           </div>
         )}
         <div className="pc-inp">
