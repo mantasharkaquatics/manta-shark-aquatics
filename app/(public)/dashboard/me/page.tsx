@@ -27,6 +27,7 @@ import LoadFailed from '@/components/LoadFailed'
 import { usePayReturn } from '@/lib/pay-redirect'
 import { lookOf } from '@/lib/swimmer-look'
 import CountUp from '@/components/ui/CountUp'
+import { BASE_POINTS } from '@/lib/points'
 
 /* 我的, the app's last tab (owner, 2026-10-27): everything about the family
    that is not a lesson -- the account, points and receipts, notifications,
@@ -59,6 +60,8 @@ html.msa-app .ac-root:has(.mx) { background: #e9eff7; }
 .mx-card .p .u { font-size: 14px; font-weight: 800; opacity: .9; }
 .mx-card .g { font-size: 12px; font-weight: 800; color: #1f7a57; background: #e6f6ec; border-radius: 999px; padding: 2px 8px; }
 .mx-card .low { display: block; font-size: 12.5px; font-weight: 800; color: #ffd28a; margin-top: 4px; }
+.mx-card .run { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,.75); }
+.mx-card .run .pill { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; background: rgba(120,220,160,.18); color: #9be8b8; font-weight: 800; white-space: nowrap; }
 .mx-card .owe { display: block; font-size: 12.5px; font-weight: 800; color: #ffb4ab; margin-top: 4px; }
 .mx-card .ft { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 12px; opacity: .8; }
 .mx-card .ft span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -97,6 +100,19 @@ html.msa-app .ac-root:has(.mx) { background: #e9eff7; }
 .mx-pl .bar i { display: block; height: 100%; background: #2fb36b; border-radius: 3px; }
 .mx-pl .go { margin-top: auto; padding-top: 6px; font-size: 12.5px; font-weight: 800; color: ${BRAND.blue}; }
 .mx-pl .go.renew { color: #a36100; }
+.mx-pl a.fx .top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.mx-pl a.fx .k { white-space: nowrap; }
+.mx-pl a.fx .pill { font-size: 11.5px; font-weight: 800; color: #17804a; background: #e3f5ea; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.mx-pl a.fx .when { margin-top: 7px; font-weight: 700; }
+.mx-pl a.fx .big { display: flex; align-items: baseline; gap: 4px; margin: 1px 0 6px; color: ${BRAND.navy}; }
+.mx-pl a.fx .big b { margin: 0; font-size: 32px; line-height: 1; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+.mx-pl a.fx .big span { font-size: 13px; font-weight: 800; }
+.mx-pl a.fx .bar { height: 7px; border-radius: 99px; margin: 0; }
+.mx-pl a.fx .bar i { background: ${BRAND.blue}; border-radius: 99px; }
+.mx-pl a.fx .ends { display: flex; justify-content: space-between; font-size: 11.5px; color: ${BRAND.mute}; font-weight: 600; margin-top: 5px; }
+.mx-pl a.fx .foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: auto; padding-top: 7px; font-size: 12px; color: ${BRAND.mute}; font-weight: 600; }
+.mx-pl a.fx .foot .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-pl a.fx .foot .go { margin: 0; padding: 0; flex: none; }
 .mx-pl button.mx-plc-btn { font: inherit; text-align: left; cursor: pointer; min-height: 0; }
 .mx-pl button.mx-plc-btn:focus-visible { outline: 3px solid #f7b733; outline-offset: 2px; }
 .mx-pl a.empty { width: auto; flex: 1; flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; }
@@ -125,6 +141,7 @@ html[lang="en"] .mx-pl small { font-size: 11.5px; }
 @media (max-height: 720px) {
   .mx { padding-top: 4px; padding-bottom: 0; }
   .mx-card { padding: 12px 16px 10px; } .mx-card .p { margin-top: 4px; } .mx-card .p b { font-size: 28px; }
+  .mx-card .run { display: none; }
   .mx-card .ft { margin-top: 6px; } .mx-qr { width: 44px; height: 44px; }
   .mx-r { margin-top: 8px; } .mx-r a, .mx-r button { gap: 4px; font-size: 11.5px; } .mx-r em { width: 40px; height: 40px; font-size: 18px; }
   .mx-sec { margin: 8px 2px 6px; }
@@ -144,7 +161,7 @@ const QR_MARK = (
 )
 
 type Wallet = WalletSummary
-type Fixed = { id: string; weekday: number; time: string; coachName: string; left: number; total?: number; last: string | null; renewOpen: boolean; studentNames: string[] }
+type Fixed = { id: string; weekday: number; time: string; coachName: string; left: number; total?: number; next?: string | null; last: string | null; renewOpen: boolean; studentNames: string[] }
 type Voucher = { id: string; studentId: string; student2Id: string | null; studentNames: string[]; expiresOn: string
   courseSlug: string; minutes: number; reason: string; usableFrom?: string | null; fromDate?: string | null; fromTime?: string | null }
 type Team = { id: string; student_id: string; student_name?: string; tier_name?: string; team_tier_id?: string | null; status?: string; is_prepaid?: boolean; expires_at?: string | null; cancels_at?: string | null
@@ -277,7 +294,11 @@ export default function MePage() {
     /** Opens here instead of going to href: a child's vouchers, two or more (決定 8). */
     list?: Voucher[]
     /** A Swim Team place: its card opens over 我的. */
-    team?: Team }
+    team?: Team
+    /** A fixed class, Rocket-style (owner, 2026-12-18, item 5): lessons
+        still to come in large type, a pill with the next date, and the
+        counts under the bar. */
+    big?: { left: number; total?: number; next?: string | null; last: string | null } }
   const cards: Card[] = []
   if (plans) {
     for (const f of plans.fixed) cards.push({
@@ -288,6 +309,7 @@ export default function MePage() {
       // The bar is what is left, so a full bar means plenty (2026-11-04).
       done: f.total ? Math.max(0, Math.min(1, f.left / f.total)) : undefined,
       act: t(viewer ? 'voucher.lineLink' : f.renewOpen ? 'fixed.renew' : 'fixed.manage'), actCls: f.renewOpen && !viewer ? 'renew' : undefined,
+      big: { left: f.left, total: f.total, next: f.next, last: f.last },
     })
     const byOwner = new Map<string, Voucher[]>()
     for (const v of plans.vouchers) { const k = [v.studentId, v.student2Id].filter(Boolean).sort().join('+'); byOwner.set(k, [...(byOwner.get(k) || []), v]) }
@@ -475,7 +497,12 @@ export default function MePage() {
               {wallet && wallet.balanceGranted > 0 && <span className="g">{t('dash.pointsGift', { n: wallet.balanceGranted.toLocaleString() })}</span>}
             </span>}
             {owe && wallet ? <span className="owe">{t('points.card.arrearsTitle', { n: wallet.arrears.toLocaleString() })}</span>
-              : wallet?.runway ? <span className="low">{t('dash.pointsLow')}</span> : null}
+              : wallet?.runway ? <span className="low">{t('dash.pointsLow')}</span>
+              /* What the points are worth in lessons (owner, 2026-12-18,
+                 Rocket-style item 4): 1-on-1 at its 30-minute price. */
+              : pays && wallet && Math.floor(wallet.balance / BASE_POINTS['1on1']) >= 1
+                ? <span className="run"><span className="pill">{t('me.card.lessonsLeft', { n: Math.floor(wallet.balance / BASE_POINTS['1on1']) })}</span><span>{t('me.card.perLesson', { n: BASE_POINTS['1on1'] })}</span></span>
+                : null}
             <span className="ft"><span>{me?.name ? me.email : ''}</span><span>{viewer ? t('app.me.account') : t('me.card.detail')} ›</span></span>
           </button>
           {kids.length > 0 && (
@@ -520,6 +547,18 @@ export default function MePage() {
               <span className="go">{c.act} ›</span>
             </button>
           ) : (
+            c.big ? (
+            <Link key={c.key} href={c.href} className="fx">
+              <span className="top"><span className="k">{c.kind}</span>{c.big.next && c.big.left > 0 && <span className="pill">{t('me.plan.next', { date: fmtDate(new Date(c.big.next + 'T12:00:00Z'), locale === 'en' ? 'en-US' : locale, { month: locale === 'en' ? 'short' : 'numeric', day: 'numeric', timeZone: 'UTC' }) })}</span>}</span>
+              <small className="when">{c.title}</small>
+              <span className="big"><b>{c.big.left}</b><span>{t('me.plan.toGo')}</span></span>
+              {c.done != null && <span className="bar" aria-hidden="true"><i style={{ width: `${Math.round(c.done * 100)}%` }} /></span>}
+              <span className="ends">{c.big.total
+                ? <><span>{t('me.plan.done', { n: Math.max(0, c.big.total - c.big.left) })}</span><span>{t('me.plan.of', { n: c.big.total })}</span></>
+                : <span>{t('me.plan.until', { date: c.big.last ? shortDate(c.big.last) : '—' })}</span>}</span>
+              <span className="foot"><span className="who">{c.who}</span><span className={'go' + (c.actCls ? ' ' + c.actCls : '')}>{c.act} ›</span></span>
+            </Link>
+            ) :
             <Link key={c.key} href={c.href}>
               <span className="k">{c.kind}</span>
               <b>{c.title}</b>

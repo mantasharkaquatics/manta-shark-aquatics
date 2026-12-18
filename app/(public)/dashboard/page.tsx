@@ -341,6 +341,23 @@ html.msa-app[data-text-size] [data-view="home"] .msa-hello h1 { font-size: 17px 
 .msa-nextline-main { flex: 1 1 13em; font-size: 15px; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 11px 4px 11px 14px; border: 0; background: none;
   font-family: inherit; text-align: left; color: #12254a; cursor: pointer }
 .msa-nextline-main .ic { font-size: 18px; flex: none }
+.msa-dtile { width: 40px; height: 40px; border-radius: 11px; background: #e8f0fb; color: #12254a; display: grid; align-content: center; justify-items: center; line-height: 1; flex: none }
+.msa-dtile small { font-size: 10px; font-weight: 800; color: #2050a0; letter-spacing: .5px }
+.msa-dtile b { font-size: 17px; font-weight: 800; margin-top: 2px }
+.msa-rpill { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 800; white-space: nowrap; flex: none }
+.msa-rpill.g { background: #e3f5ea; color: #17804a }
+.msa-rpill.b { background: #e8f0fb; color: #2050a0 }
+.msa-rpill-sm { height: 20px; font-size: 11.5px; padding: 0 8px }
+.msa-up7 { background: #fff; border: 1px solid #e3ebf6; border-radius: 20px; padding: 18px 16px 14px; margin: 0 0 18px; box-shadow: 0 6px 18px rgba(18,37,74,.06) }
+.msa-up7 h3 { margin: 0; font-size: 20px; font-weight: 800; color: #12254a }
+.msa-up7 p { margin: 4px 0 12px; font-size: 14px; color: #56647d; line-height: 1.5 }
+.msa-up7-cal { border: 1px solid #e3ebf6; border-radius: 14px; padding: 8px 4px 6px; display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 4px; text-align: center }
+.msa-up7-cal .w { font-size: 11px; color: #8a96ab; font-weight: 700; padding-bottom: 2px }
+.msa-up7-cal .d { position: relative; width: 34px; height: 34px; margin: 0 auto; display: grid; place-items: center; border-radius: 50%; font-size: 14px; font-weight: 600; color: #16294a }
+.msa-up7-cal .d.past { color: #b3bccb }
+.msa-up7-cal .d.today { background: #12254a; color: #fff; font-weight: 800 }
+.msa-up7-cal .d.has { background: #e8f0fb; color: #2050a0; font-weight: 800 }
+.msa-up7-cal .d.has::after, .msa-up7-cal .d.dot::after { content: ''; position: absolute; bottom: 3px; width: 5px; height: 5px; border-radius: 50%; background: #f09800 }
 .msa-nextline-main .tx { flex: 1; min-width: 0 }
 /* With the phone's large text the home still fits one screen (J52): the
    second line drops the coach (20-role test: the whole line went, 已報到
@@ -4609,8 +4626,12 @@ export default function DashboardPage() {
               <div className={'msa-nextline' + (hot ? ' hot' : '')}>
                 <div className="msa-nextline-row">
                   <button type="button" className="tap-auto msa-nextline-main" onClick={() => openLesson(next)}>
-                    <span className="ic" aria-hidden="true"><Icon name={hot ? 'pin' : 'calendar'} /></span>
-                    <span className="tx"><b><span>{names} ·</span> <span className="nw">{when} {formatTime(next.start_time)}</span></b><small>{sub}{coachPart && <span className="co">{sub ? ' · ' : ''}{coachPart}</span>}</small></span>
+                    {/* Not today: a date tile, the weekday, and how many days
+                        away (owner, 2026-12-18, Rocket-style item 1). */}
+                    {hot || isToday ? <span className="ic" aria-hidden="true"><Icon name={hot ? 'pin' : 'calendar'} /></span>
+                      : <span className="msa-dtile" aria-hidden="true"><small>{fmtDate(new Date(next.session_date + 'T12:00:00'), intlOf(locale), { month: 'short' })}</small><b>{Number(next.session_date.slice(8, 10))}</b></span>}
+                    <span className="tx"><b><span>{names} ·</span> <span className="nw">{isToday || next.session_date === plusDays(today, 1) ? when : fmtDate(new Date(next.session_date + 'T12:00:00'), intlOf(locale), { weekday: 'short' })} {formatTime(next.start_time)}</span></b><small>{sub}{coachPart && <span className="co">{sub ? ' · ' : ''}{coachPart}</span>}</small></span>
+                    {!isToday && getDaysUntil(next.session_date) >= 2 && <span className="msa-rpill g">{t('dash.daysAway', { n: getDaysUntil(next.session_date) })}</span>}
                     {!hot && <span className="go" aria-hidden="true">›</span>}
                   </button>
                   {hot && who && (
@@ -4798,6 +4819,37 @@ export default function DashboardPage() {
           {/* All the family's lessons into its calendar, kept up to date
               (owner, 2026-11-02; components/AddToCalendar). */}
           <AddToCalendar hasLessons={upcomingBookings.length > 0} />
+          {/* 接下來 7 天 (owner, 2026-12-18, Rocket-style item 2): how many
+              lessons this coming week, the nearest one, and two weeks as a
+              small calendar -- the days with a lesson blue with an amber dot. */}
+          {lessonView === 'list' && upcomingBookings.length > 0 && (() => {
+            const today = getTodayLA()
+            const live = upcomingBookings.filter(b => b.status !== 'cancelled')
+            const week = live.filter(b => getDaysUntil(b.session_date) >= 0 && getDaysUntil(b.session_date) <= 6)
+            const first = week[0]
+            const day0 = new Date(today + 'T12:00:00Z')
+            day0.setUTCDate(day0.getUTCDate() - day0.getUTCDay())
+            const has = new Set(live.map(b => b.session_date))
+            const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(day0); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10) })
+            const first1 = first ? String(first.student_name || '').trim().split(/\s+/)[0] : ''
+            return (
+              <section className="msa-up7" aria-label={t('dash.up7.title')}>
+                <h3>{t('dash.up7.title')}</h3>
+                <p>{first
+                  ? t(week.length === 1 ? 'dash.up7.oneLesson' : 'dash.up7.nLessons', {
+                      n: week.length,
+                      when: (getDaysUntil(first.session_date) === 0 ? t('dash.up.today') : getDaysUntil(first.session_date) === 1 ? t('dash.up.tomorrow')
+                        : fmtDate(new Date(first.session_date + 'T12:00:00'), intlOf(locale), { weekday: 'short' })) + ' ' + formatTime(first.start_time),
+                      who: first1,
+                    })
+                  : t('dash.up7.none')}</p>
+                <div className="msa-up7-cal" aria-hidden="true">
+                  {days.slice(0, 7).map(d => <span key={'w' + d} className="w">{fmtDate(new Date(d + 'T12:00:00Z'), intlOf(locale), { weekday: 'narrow', timeZone: 'UTC' })}</span>)}
+                  {days.map(d => <span key={d}><span className={'d' + (d < today ? ' past' : d === today ? ' today' + (has.has(d) ? ' dot' : '') : has.has(d) ? ' has' : '')}>{Number(d.slice(8, 10))}</span></span>)}
+                </div>
+              </section>
+            )
+          })()}
           {/* Swim Team practice is not a booking, so it is not in the lists:
               one line per swimmer says when it is, and opens the team card
               (20-role test: a team-only family read "no lessons"). */}
@@ -5079,6 +5131,7 @@ export default function DashboardPage() {
                         </span>
                         {du === 0 && <span style={{ fontSize: '10px', fontWeight: 700, background: AMBER, color: NAVY, borderRadius: '10px', padding: '2px 8px' }}>{t('dash.up.today')}</span>}
                         {du === 1 && <span style={{ fontSize: '10px', fontWeight: 700, background: '#eef2f8', color: '#56647d', borderRadius: '10px', padding: '2px 8px' }}>{t('dash.up.tomorrow')}</span>}
+                        {du >= 2 && <span className="msa-rpill b msa-rpill-sm">{t('dash.daysAway', { n: du })}</span>}
                         <span style={{ flex: 1, height: '1px', background: '#eef2f8' }} />
                         <span style={{ fontSize: '11px', color: '#56647d', whiteSpace: 'nowrap' }}>
                           {t(day.items.length === 1 ? 'dash.day.oneLesson' : 'dash.day.nLessons', { n: day.items.length })}
