@@ -1,4 +1,5 @@
 'use client'
+import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useT, useLocale } from '@/lib/i18n/provider'
@@ -9,6 +10,7 @@ import FitChips, { HAS_FIT } from '@/components/programs/FitChips'
 import { activeLocations, showLocations, type Location } from '@/lib/locations'
 import { placeName } from '@/lib/location-place'
 import { GROUP_CLASSES_OPEN } from '@/lib/points'
+import Icon from '@/components/ui/Icon'
 
 // The home page has one job: tell a new family how to start, in three steps,
 // and let them take the first one. Everything else on it -- the four ways to
@@ -20,6 +22,15 @@ const INK = BRAND.ink
 const AMBER = BRAND.amber
 const YELLOW = BRAND.yellow
 const BLUE = BRAND.blue
+
+// Small motion on top of the existing design (owner, 2026-12-18: "增強，
+// 改進，不是變差" -- layout, type, colours and words stay exactly as they
+// are). Sections below the first screen rise in as they are reached; the
+// sample child card fills its bar and counts to 66%. Nothing is hidden
+// until the page script runs (`fx-on`), anything already on screen at that
+// moment is marked shown first, and reduced motion gets none of it.
+const REVEAL = '.h-head, .h-prog, .h-note, .h-adapt .h-wrap > *, .h-pt, .h-phone, .h-q, .h-final .h-wrap > *, .h-steps, .h-pcard'
+const Arrow = () => <span className="fx-arrow">→</span>
 
 // Two pools (2026-10-09): `locations` is every pool, read by the page on the
 // server. While only one is open to families the hero names the region
@@ -48,6 +59,58 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
   }
   // Every swimmer already has a level: the next thing is a lesson, not the
   // assessment (same rule as /plans).
+  const rootRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root || typeof IntersectionObserver === 'undefined') return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const els = Array.from(root.querySelectorAll<HTMLElement>(REVEAL))
+    // Siblings that arrive together follow each other a little.
+    els.forEach(el => {
+      if (el.classList.contains('h-pcard')) return
+      const sibs = el.parentElement ? Array.from(el.parentElement.children).filter(c => els.includes(c as HTMLElement)) : []
+      const i = sibs.indexOf(el)
+      if (i > 0) el.style.transitionDelay = Math.min(i, 4) * 90 + 'ms'
+      el.classList.add('rv')
+    })
+    const vh = window.innerHeight
+    const shown = (el: HTMLElement) => {
+      el.classList.add('in')
+      // The stagger is for arriving only; hover should answer at once.
+      if (el.style.transitionDelay) setTimeout(() => { el.style.transitionDelay = '' }, 1200)
+      if (!el.classList.contains('h-pcard')) return
+      const b = el.querySelector('.pc b')
+      if (!b) return
+      const t0 = performance.now()
+      const step = (now: number) => {
+        const k = Math.min(1, (now - t0) / 1400)
+        b.textContent = Math.round(66 * (1 - Math.pow(1 - k, 3))) + '%'
+        if (k < 1) requestAnimationFrame(step)
+      }
+      requestAnimationFrame(step)
+    }
+    const io = new IntersectionObserver(entries => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue
+        io.unobserve(e.target)
+        shown(e.target as HTMLElement)
+      }
+    }, { threshold: 0.15 })
+    els.forEach(el => {
+      const r = el.getBoundingClientRect()
+      if (r.top < vh && r.bottom > 0 && !el.classList.contains('h-pcard')) el.classList.add('in')
+      else io.observe(el)
+    })
+    root.classList.add('fx-on')
+    return () => {
+      io.disconnect()
+      root.classList.remove('fx-on')
+      els.forEach(el => { el.classList.remove('rv', 'in'); el.style.transitionDelay = '' })
+      const b = root.querySelector('.h-pcard .pc b')
+      if (b) b.textContent = '66%'
+    }
+  }, [])
+
   const bookLabel = allAssessed ? t('common.ctaBookLesson') : t('home.hero.cta')
 
   // 1-on-4 shows only while group classes are open (lib/points GROUP_CLASSES_OPEN).
@@ -219,9 +282,46 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
              "Book a Swim Assessment" into three lines. */
           .h-ctas .h-btn { flex: 1 1 auto; }
         }
+
+        /* Motion (see REVEAL above). Only movement and shadow: no size,
+           place, colour or font changes once a thing has arrived. */
+        @media (prefers-reduced-motion: no-preference) {
+          .h-hero .h-eyebrow { animation: fxUp .9s cubic-bezier(.2,.7,.2,1) backwards; }
+          .h-hero h1 { animation: fxUp .9s .05s cubic-bezier(.2,.7,.2,1) backwards; }
+          .h-hero .h-lead { animation: fxUp .9s .25s cubic-bezier(.2,.7,.2,1) backwards; }
+          .h-hero .h-ctas { animation: fxUp .9s .38s cubic-bezier(.2,.7,.2,1) backwards; }
+          @keyframes fxUp { from { opacity: 0; transform: translateY(16px); } }
+
+          .fx-on .rv { transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1), box-shadow .25s; }
+          .fx-on .rv:not(.in) { opacity: 0; transform: translateY(18px); }
+
+          .h-root .h-btn, .h-prog .pr a { transition: transform .15s, box-shadow .2s, filter .2s, background .2s; }
+          .h-root .h-btn:active, .h-prog .pr a:active { transform: scale(.97); }
+          .h-root .h-btn.gold { box-shadow: 0 6px 18px -6px rgba(247,183,51,.55); }
+          .fx-arrow { display: inline-block; transition: transform .2s; }
+
+          .h-prog, .h-q { transition: transform .25s, box-shadow .25s, opacity .7s cubic-bezier(.2,.7,.2,1); }
+
+          .fx-on .h-pcard .h-bar i { transition: width 1.4s cubic-bezier(.2,.7,.1,1); }
+          .fx-on .h-pcard:not(.in) .h-bar i { width: 0; }
+          .h-pcard .lv i { animation: fxPulse 2.4s infinite; }
+          @keyframes fxPulse { 50% { box-shadow: 0 0 0 5px rgba(247,183,51,.25); } }
+
+          .fx-on .h-steps.in .h-step b { animation: fxPop .5s cubic-bezier(.3,1.6,.5,1) backwards; }
+          .fx-on .h-steps.in .h-step:nth-of-type(2) b { animation-delay: .25s; }
+          .fx-on .h-steps.in .h-step:nth-of-type(3) b { animation-delay: .5s; }
+          @keyframes fxPop { from { transform: scale(.4); opacity: 0; } }
+        }
+        @media (prefers-reduced-motion: no-preference) and (hover: hover) {
+          .h-root .h-btn:hover, .h-prog .pr a:hover { transform: translateY(-1px); filter: brightness(1.04); }
+          .h-root .h-btn.gold:hover { box-shadow: 0 10px 24px -8px rgba(247,183,51,.7); }
+          .h-root a:hover .fx-arrow, .h-root button:hover .fx-arrow { transform: translateX(4px); }
+          .h-prog:hover { transform: translateY(-4px); box-shadow: 0 18px 40px -18px rgba(18,37,74,.35); }
+          .h-q:hover { transform: translateY(-2px); box-shadow: 0 12px 28px -16px rgba(18,37,74,.25); }
+        }
       `}</style>
 
-      <div className={'h-root' + (locale.startsWith('zh') ? ' zh' : '')}>
+      <div ref={rootRef} className={'h-root' + (locale.startsWith('zh') ? ' zh' : '')}>
         {/* HERO: the promise on the left, the three steps on the right. */}
         <header className="h-hero">
           <div className="h-wrap">
@@ -230,7 +330,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
               <h1>{t('home.hero.title1')}<br /><em>{t('home.hero.title2')}</em></h1>
               <p className="h-lead">{t('home.hero.subtitle')}</p>
               <div className="h-ctas">
-                <button className="h-btn gold tap-auto" onClick={bookAssessment}>{bookLabel} →</button>
+                <button className="h-btn gold tap-auto" onClick={bookAssessment}>{bookLabel} <Arrow /></button>
                 <Link className="h-btn ghost tap-auto" href={localePath('/plans', locale)}>{t('home.hero.prices')}</Link>
               </div>
               <div className="h-facts">
@@ -277,7 +377,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
                       the way there is a button on every card (owner, 2026-11-04,
                       問題 10 選項 A), straight to the price list. */}
                   <div className="pr">
-                    <Link href={p.slug === 'team' && signedIn ? TEAM_CHECKOUT : localePath('/plans', locale) + (p.slug === 'team' ? '#team' : '#buy')}>{t('programs.card.seePrice')} →</Link>
+                    <Link href={p.slug === 'team' && signedIn ? TEAM_CHECKOUT : localePath('/plans', locale) + (p.slug === 'team' ? '#team' : '#buy')}>{t('programs.card.seePrice')} <Arrow /></Link>
                   </div>
                 </div>
               ))}
@@ -299,7 +399,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
                 <h2>{t('adapt.home.title')}</h2>
                 <p>{t('adapt.home.body')}</p>
               </div>
-              <Link className="h-btn gold tap-auto" href={localePath('/adaptive-swim', locale)}>{t('adapt.home.cta')} →</Link>
+              <Link className="h-btn gold tap-auto" href={localePath('/adaptive-swim', locale)}>{t('adapt.home.cta')} <Arrow /></Link>
             </div>
           </div>
         </section>
@@ -313,7 +413,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
                 <h2>{t('home.why.title')}</h2>
               </div>
               <div className="h-pts">
-                {[['7', 1], ['🎖', 2], ['✎', 3]].map(([icon, n]) => (
+                {([['7', 1], [<Icon key="m" name="medal" />, 2], [<Icon key="n" name="pencil" />, 3]] as const).map(([icon, n]) => (
                   <div className="h-pt" key={n}>
                     <i aria-hidden>{icon}</i>
                     <div>
@@ -339,7 +439,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
                   <div className="h-bar"><i /></div>
                   <div className="pc"><span>{t('stage.3.2.name')}</span><b>66%</b></div>
                   <div className="nx">
-                    <div><span className="ic">📅</span><span><small>{t('dash.next.lesson')}</small>{t('home.preview.next')}</span></div>
+                    <div><span className="ic"><Icon name="calendar" /></span><span><small>{t('dash.next.lesson')}</small>{t('home.preview.next')}</span></div>
                   </div>
                   <div className="two"><span>{t('dash.skillTree')}</span><span>{t('dash.records')}</span></div>
                 </div>
