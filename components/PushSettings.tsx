@@ -116,7 +116,7 @@ export default function PushSettings() {
               <small>{t(k === 'bookings' && role === 'viewer' ? 'push.settings.bookingsDescViewer' : `push.settings.${k}Desc`)}</small>
             </div>
             <button type="button" role="switch" aria-checked={on[k]} aria-label={t(`push.settings.${k}`)}
-              onClick={() => flip(k)} disabled={saving !== null} className="tap-auto ac-toggle">
+              onClick={() => flip(k)} disabled={saving !== null} aria-busy={saving === k || undefined} className="tap-auto ac-toggle">
               <span />
             </button>
           </div>

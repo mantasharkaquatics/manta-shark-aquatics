@@ -160,6 +160,7 @@ export function SafetyEditor({ parentPhone, onClose, onSaved }: { parentPhone?: 
   const t = useT()
   const [info, setInfo] = useState<Info | null>(null)
   const [loadErr, setLoadErr] = useState(false)
+  const [done, setDone] = useState(false)
   const [answers, setAnswers] = useState<Record<string, MedicalAnswer | null>>({})
   const [contact, setContact] = useState<EmergencyContact>({ name: '', relation: '', phone: '' })
   const [err, setErr] = useState<string | null>(null)
@@ -216,7 +217,10 @@ export function SafetyEditor({ parentPhone, onClose, onSaved }: { parentPhone?: 
     setSaving(false)
     if (!res || !res.ok) { setErr(t(safetyErrorKey(d?.code))); return }
     onSaved?.(!!d?.missing)
-    onClose()
+    // A moment of green "Saved" before the sheet goes, so the family sees it
+    // took (owner, 2026-12-18, preview item 3).
+    setDone(true)
+    setTimeout(onClose, 900)
   }
 
   // Pop-up kind ① (決定 9; J03): a sheet with its title, the who-sees line
@@ -248,9 +252,9 @@ export function SafetyEditor({ parentPhone, onClose, onSaved }: { parentPhone?: 
             </div>
             <div style={{ position: 'sticky', bottom: 0, background: '#f6f9fd', margin: '0 -20px', padding: '12px 20px calc(12px + env(safe-area-inset-bottom))', borderTop: '1px solid #e3eaf4' }}>
               {err && <p role="alert" style={{ ...S.err, margin: '0 0 8px' }}>{err}</p>}
-              <button type="button" onClick={save} disabled={saving}
-                style={{ width: '100%', minHeight: 48, padding: '12px', borderRadius: 10, border: 'none', background: BRAND.amber, color: BRAND.navy, fontWeight: 800, fontSize: 15, cursor: 'pointer', opacity: saving ? 0.6 : 1, fontFamily: 'inherit' }}>
-                {saving ? t('safety.saving') : t('safety.save')}
+              <button type="button" onClick={save} disabled={saving || done} aria-busy={saving || undefined} className={done ? 'msa-done msa-done-fill' : undefined}
+                style={{ width: '100%', minHeight: 48, padding: '12px', borderRadius: 10, border: 'none', background: BRAND.amber, color: BRAND.navy, fontWeight: 800, fontSize: 15, cursor: 'pointer', fontFamily: 'inherit' }}>
+                {done ? t('safety.saved') : saving ? t('safety.saving') : t('safety.save')}
               </button>
             </div>
           </div>

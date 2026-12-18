@@ -283,7 +283,7 @@ export default function AddToCalendar({ hasLessons = true }: { hasLessons?: bool
             // 2026-11-03: on a phone it is of no use and only puzzles).
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginTop: '10px' }}>
               <span style={{ fontSize: '12px', color: '#7a879c' }}>{google && !connect ? t('dash.sync.slow') : ''}</span>
-              <button type="button" className="tap-auto" onClick={copy} disabled={!feed}
+              <button type="button" className={'tap-auto' + (copied ? ' msa-done' : '')} onClick={copy} disabled={!feed}
                 style={{ border: 'none', background: 'none', padding: '4px 0', color: '#2050a0', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
                 {copied ? t('dash.sync.copied') : t('dash.sync.copy')}
               </button>

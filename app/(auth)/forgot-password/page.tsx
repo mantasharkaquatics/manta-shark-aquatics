@@ -81,7 +81,7 @@ export default function ForgotPasswordPage() {
             </div>
             {/* role="alert": read out when it appears; focus stays on the button (found 2026-10-15). */}
             {error && <p role="alert" className="text-red-600 text-sm">{error}</p>}
-            <button onClick={submit} disabled={sending}
+            <button onClick={submit} disabled={sending} aria-busy={sending || undefined}
               className="w-full bg-[#f09800] hover:bg-[#d98900] text-[#12254a] font-bold py-3 rounded-lg text-sm transition disabled:opacity-50">
               {sending ? t('forgot.sending') : t('forgot.send')}
             </button>

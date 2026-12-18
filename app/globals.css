@@ -527,3 +527,54 @@ html.msa-app .bk-steps { margin-bottom: 16px !important; }
 .sk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
 @keyframes sk-sweep { 100% { transform: translateX(100%) } }
 @media (prefers-reduced-motion: reduce) { .sk::after { animation: none; display: none } }
+
+/* Feedback on touch (owner, 2026-12-18: "都很好，這些都加強"; preview
+   items 1-8). Nothing here moves or recolours anything at rest: it only
+   answers a press, a wait, a success or a mistake. All of it uses the
+   `scale` property, not `transform`, so it composes with the transforms
+   controls already carry (translateY(-50%) eyes, the sheet swipe). */
+@media (prefers-reduced-motion: no-preference) {
+  /* 1. A press shows. Inline links are not transformable and are left alone. */
+  :where(button:not(:disabled), a[href], [role="button"]):active { scale: .97 }
+  :where(.msa-noscale, .msa-noscale *):active { scale: none }
+  /* 7. Dialogs and sheets fade in; components/ui/PopupExit fades them out. */
+  .msa-dlg-back, .msa-sheet-back { animation: msa-sheet-guard .35s, msa-dim-in .2s ease-out }
+  .msa-dlg { animation: msa-dlg-in .22s cubic-bezier(.2,.9,.3,1.15) }
+  .msa-popup-ghost { pointer-events: none !important; animation: msa-dim-out .18s ease-in forwards !important }
+  .msa-popup-ghost .msa-dlg { animation: msa-dlg-out .18s ease-in forwards }
+  .msa-popup-ghost .msa-sheet { animation: msa-sheet-out .2s ease-in forwards }
+  /* 8. The time just picked answers with a small bounce. */
+  .bk-body button[aria-pressed="true"] { animation: msa-pick .26s ease-out }
+}
+@keyframes msa-dim-in { from { background-color: rgba(14,29,59,0) } }
+@keyframes msa-dim-out { to { background-color: rgba(14,29,59,0) } }
+@keyframes msa-dlg-in { from { opacity: 0; scale: .94 } }
+@keyframes msa-dlg-out { to { opacity: 0; scale: .96 } }
+@keyframes msa-sheet-out { to { opacity: 0; translate: 0 40px } }
+@media (max-width: 640px) { @keyframes msa-sheet-out { to { translate: 0 100% } } }
+@keyframes msa-pick { 40% { scale: 1.06 } }
+
+/* 2. Working: a button sent on its way keeps its colour and gets a small
+   turning ring before its words, instead of fading to half (it read as
+   broken). Put aria-busy on the button that was pressed, not its neighbours. */
+button[aria-busy="true"]:not([role="switch"]) { opacity: 1 !important; cursor: progress }
+button[aria-busy="true"]:not([role="switch"])::before { content: ''; display: inline-block; flex: none; width: 1em; height: 1em;
+  margin-right: .5em; vertical-align: -.15em; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
+  animation: msa-spin .7s linear infinite }
+@keyframes msa-spin { to { rotate: 360deg } }
+
+/* 3. Done: green with a drawn tick for a moment (.msa-done, set for ~1s). */
+.msa-done { color: #17804a !important; border-color: #b7e0cc !important }
+.msa-done.msa-done-fill { background: #2e9d6a !important; color: #fff !important }
+.msa-done::before { content: ''; display: inline-block; flex: none; width: 1em; height: 1em; margin-right: .35em; vertical-align: -.15em;
+  background: currentColor; -webkit-mask: var(--msa-tick) center / contain no-repeat; mask: var(--msa-tick) center / contain no-repeat }
+:root { --msa-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") }
+
+/* 4. A wrong answer: the field turns red and gives one small shake. */
+.msa-bad { border-color: #dc2626 !important; box-shadow: 0 0 0 2px rgba(220,38,38,.12) !important }
+@media (prefers-reduced-motion: no-preference) {
+  .msa-shake { animation: msa-shake .4s }
+  .msa-fade-in { animation: msa-fade-in .25s ease-out }
+}
+@keyframes msa-shake { 20% { translate: -6px 0 } 40% { translate: 5px 0 } 60% { translate: -3px 0 } 80% { translate: 2px 0 } }
+@keyframes msa-fade-in { from { opacity: 0; translate: 0 -4px } }

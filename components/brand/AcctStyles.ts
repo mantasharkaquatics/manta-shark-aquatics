@@ -102,6 +102,15 @@ html.msa-app .ac-empty .ac-sub { font-size: 13px !important; }
 .ac-toggle span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff;
   box-shadow: 0 1px 3px rgba(0,0,0,0.2); transition: left .2s; }
 .ac-toggle[aria-checked="true"] span { left: 23px; }
+/* 6. The knob springs across and stretches under the finger; while the
+   choice is being saved a ring turns inside it (owner, 2026-12-18). */
+@media (prefers-reduced-motion: no-preference) {
+  .ac-toggle span { transition: left .32s cubic-bezier(.3,1.5,.5,1), width .15s; }
+  .ac-toggle:not(:disabled):active span { width: 25px; }
+  .ac-toggle[aria-checked="true"]:not(:disabled):active span { left: 18px; }
+  .ac-toggle[aria-busy="true"] span::after { content: ''; position: absolute; inset: 4px; border-radius: 50%;
+    border: 2px solid #cfd8e6; border-top-color: #2e9d6a; animation: msa-spin .7s linear infinite; }
+}
 /* A 44px finger target around the small switch, the look unchanged (50-role test, 2026-11-05). */
 .ac-toggle::after { content: ''; position: absolute; inset: -9px -2px; }
 /* A small text button with a 44px finger target. */

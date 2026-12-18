@@ -135,7 +135,7 @@ function ResetForm() {
             </div>
             {/* role="alert": read out when it appears; focus stays on the button (found 2026-10-15). */}
             {error && <p role="alert" className="text-red-600 text-sm">{error}</p>}
-            <button onClick={save} disabled={saving}
+            <button onClick={save} disabled={saving} aria-busy={saving || undefined}
               className="w-full bg-[#f09800] hover:bg-[#d98900] text-[#12254a] font-bold py-3 rounded-lg text-sm transition disabled:opacity-50">
               {saving ? t('reset.saving') : t('reset.save')}
             </button>

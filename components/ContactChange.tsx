@@ -69,7 +69,7 @@ export default function ContactChange({ field, onClose, onDone }: { field: 'emai
               onKeyDown={e => { if (e.key === 'Enter') send() }} />
             <p style={{ fontSize: 12.5, color: BRAND.mute, lineHeight: 1.6, margin: 0 }}>{t(field === 'email' ? 'account.contact.hintEmail' : 'account.contact.hintPhone')}</p>
             {err && <p role="alert" style={{ fontSize: 13, color: '#c0392b', margin: 0 }}>{err}</p>}
-            <button type="button" onClick={send} disabled={busy || !value.trim()}
+            <button type="button" onClick={send} disabled={busy || !value.trim()} aria-busy={busy || undefined}
               style={{ padding: 12, borderRadius: 10, border: 'none', background: BRAND.amber, color: BRAND.navy, fontWeight: 800, cursor: 'pointer', opacity: busy || !value.trim() ? 0.6 : 1 }}>
               {busy ? t('account.contact.sending') : t('account.contact.sendCode')}
             </button>
@@ -82,7 +82,7 @@ export default function ContactChange({ field, onClose, onDone }: { field: 'emai
               onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code"
               onKeyDown={e => { if (e.key === 'Enter') confirm() }} />
             {err && <p role="alert" style={{ fontSize: 13, color: '#c0392b', margin: 0 }}>{err}</p>}
-            <button type="button" onClick={confirm} disabled={busy || code.length !== 6}
+            <button type="button" onClick={confirm} disabled={busy || code.length !== 6} aria-busy={busy || undefined}
               style={{ padding: 12, borderRadius: 10, border: 'none', background: BRAND.amber, color: BRAND.navy, fontWeight: 800, cursor: 'pointer', opacity: busy || code.length !== 6 ? 0.6 : 1 }}>
               {busy ? t('account.contact.confirming') : t('account.contact.confirm')}
             </button>

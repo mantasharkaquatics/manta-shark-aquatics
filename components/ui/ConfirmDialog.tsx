@@ -32,7 +32,7 @@ export default function ConfirmDialog({ eyebrow, title, children, noLabel, yesLa
         <div className="msa-dlg-acts">
           <button type="button" className="msa-dlg-no" onClick={onNo} disabled={busy}>{noLabel || t(yesLabel ? 'common.no' : 'common.close')}</button>
           {yesLabel && onYes && (
-            <button type="button" className={'msa-dlg-yes' + (danger ? ' danger' : '')} onClick={onYes} disabled={busy || yesDisabled}>{yesLabel}</button>
+            <button type="button" className={'msa-dlg-yes' + (danger ? ' danger' : '')} onClick={onYes} disabled={busy || yesDisabled} aria-busy={busy || undefined}>{yesLabel}</button>
           )}
         </div>
       </div>

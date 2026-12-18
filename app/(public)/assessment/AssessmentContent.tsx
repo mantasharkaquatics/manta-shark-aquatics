@@ -33,7 +33,7 @@ function BookAssessmentButton({ label }: { label: string }) {
   }
 
   return (
-    <button type="button" className="b-btn gold" onClick={go} disabled={busy}>
+    <button type="button" className="b-btn gold" onClick={go} disabled={busy} aria-busy={busy || undefined}>
       {busy ? '…' : label}
     </button>
   )

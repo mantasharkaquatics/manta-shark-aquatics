@@ -891,7 +891,7 @@ export default function RegisterClient() {
             <div className="flex gap-3 pt-2">
               <button onClick={() => { setStep(1); setError('') }}
                 className="flex-1 border border-[#d5e0ef] text-[#16294a] py-3 rounded-lg font-semibold hover:bg-[#f6f9fd] transition-colors text-sm">{t('register.back')}</button>
-              <button onClick={handleSubmit} disabled={loading}
+              <button onClick={handleSubmit} disabled={loading} aria-busy={loading || undefined}
                 className="flex-1 bg-[#f09800] hover:bg-[#d98900] text-[#12254a] py-3 rounded-lg font-bold hover:opacity-90 transition text-sm disabled:opacity-50">
                 {loading ? t('register.creating') : t('register.createAccount')}
               </button>

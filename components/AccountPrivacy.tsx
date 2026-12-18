@@ -97,7 +97,7 @@ export default function AccountPrivacy() {
             {acct.mediaAt && <small style={{ display: 'block', marginTop: 4 }}>{t(acct.media ? 'account.media.onSince' : 'account.media.offSince', { date: day(acct.mediaAt) })}{acct.media && acct.mediaVersion ? t('account.media.version', { v: acct.mediaVersion }) : ''}</small>}
           </div>
           <button type="button" role="switch" aria-checked={acct.media} aria-label={t('account.media.title')}
-            onClick={toggleMedia} disabled={busy === 'media'} className="tap-auto ac-toggle">
+            onClick={toggleMedia} disabled={busy === 'media'} aria-busy={busy === 'media' || undefined} className="tap-auto ac-toggle">
             <span />
           </button>
         </section>

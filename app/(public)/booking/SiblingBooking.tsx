@@ -241,7 +241,7 @@ export default function SiblingBooking({ students, courses, location, balance, o
           {total > balance ? (
             <p style={{ color: '#c0392b', margin: 0 }}>{t('booking.short.body', { have: t('points.unit', { n: balance.toLocaleString('en-US') }), need: total.toLocaleString('en-US') })} <a href="/plans#buy" style={{ color: '#1f5fbf', fontWeight: 700 }}>{t('booking.short.cta')}</a></p>
           ) : (
-            <button type="button" onClick={confirm} disabled={busy}
+            <button type="button" onClick={confirm} disabled={busy} aria-busy={busy || undefined}
               style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: BRAND.amber, color: NAVY, fontWeight: 800, fontSize: 16, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>
               {busy ? t('sib.booking') : t('sib.confirm')}
             </button>

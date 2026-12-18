@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
@@ -25,6 +25,24 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  // Which box was wrong, and a counter that restarts its shake (owner,
+  // 2026-12-18, preview item 4): the box turns red and gives one small
+  // shake, as the iPhone's passcode does; typing in it clears the red.
+  const [bad, setBad] = useState<'email' | 'password' | null>(null)
+  const [shake, setShake] = useState(0)
+  const wrong = (box: 'email' | 'password', msg: string) => { setBad(box); setShake(n => n + 1); setError(msg) }
+  const emailBox = useRef<HTMLDivElement>(null)
+  const pwBox = useRef<HTMLDivElement>(null)
+  // Restarted by hand rather than by remounting the box, which would take
+  // the focus (and the phone's keyboard) away from it.
+  useEffect(() => {
+    const el = (bad === 'email' ? emailBox : bad === 'password' ? pwBox : null)?.current
+    if (!el || !shake) return
+    el.classList.remove('msa-shake'); void el.offsetWidth; el.classList.add('msa-shake')
+    const off = setTimeout(() => el.classList.remove('msa-shake'), 450)
+    return () => clearTimeout(off)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shake])
   const router = useRouter()
   const supabase = createClient()
 
@@ -66,13 +84,16 @@ export default function LoginPage() {
     // Checked here first: an empty form went to the server and came back in
     // English (14-role test 2, J41).
     const e = email.trim()
-    if (!e || !looksLikeEmail(e)) { setError(t('forgot.err.email')); return }
-    if (!password) { setError(t('login.err.password')); return }
+    if (!e || !looksLikeEmail(e)) { wrong('email', t('forgot.err.email')); return }
+    if (!password) { wrong('password', t('login.err.password')); return }
     setLoading(true)
     setError('')
+    setBad(null)
     const { error } = await supabase.auth.signInWithPassword({ email: e, password })
     if (error) {
-      setError(tErr(error.message))
+      // Wrong email or password reads on the password box: that is the one
+      // to type again.
+      wrong('password', tErr(error.message))
       setLoading(false)
     } else {
       const { data: { user } } = await supabase.auth.getUser()
@@ -111,22 +132,27 @@ export default function LoginPage() {
         <div className="space-y-4">
           <div>
             <label htmlFor="login-email" className="block text-sm font-medium text-[#16294a] mb-1.5">{t('login.email')}</label>
-            <input id="login-email" type="email" value={email} onChange={e => setEmail(e.target.value)}
-              autoComplete="email" inputMode="email"
-              className={field}
+            <div ref={emailBox}>
+            <input id="login-email" type="email" value={email} onChange={e => { setEmail(e.target.value); if (bad === 'email') setBad(null) }}
+              autoComplete="email" inputMode="email" aria-invalid={bad === 'email' || undefined}
+              className={field + (bad === 'email' ? ' msa-bad' : '')}
               placeholder="you@example.com" />
+            </div>
           </div>
           <div>
             <div className="flex items-baseline justify-between gap-3 mb-1.5">
               <label htmlFor="login-password" className="block text-sm font-medium text-[#16294a]">{t('login.password')}</label>
               <Link href="/forgot-password" onClick={() => { try { if (email.trim()) sessionStorage.setItem('msa_forgot_email', email.trim()) } catch {} }} className="text-sm text-[#2050a0] hover:underline font-semibold">{t('login.forgot')}</Link>
             </div>
-            <PasswordField id="login-password" value={password} onChange={setPassword} onEnter={handleLogin}
-              autoComplete="current-password" className={field} placeholder="••••••••" />
+            <div ref={pwBox}>
+              <PasswordField id="login-password" value={password} onChange={v => { setPassword(v); if (bad === 'password') setBad(null) }} onEnter={handleLogin}
+                autoComplete="current-password" className={field + (bad === 'password' ? ' msa-bad' : '')} placeholder="••••••••"
+                invalid={bad === 'password'} />
+            </div>
           </div>
           {/* role="alert": read out when it appears; focus stays on the button (found 2026-10-15). */}
-          {error && <p role="alert" className="text-red-600 text-sm">{error}</p>}
-          <button onClick={handleLogin} disabled={loading}
+          {error && <p key={shake} role="alert" className="text-red-600 text-sm msa-fade-in">{error}</p>}
+          <button onClick={handleLogin} disabled={loading} aria-busy={loading || undefined}
             className="w-full bg-[#f09800] hover:bg-[#d98900] text-[#12254a] font-bold py-3 rounded-lg text-sm transition disabled:opacity-50">
             {loading ? t('login.signingIn') : t('login.signIn')}
           </button>

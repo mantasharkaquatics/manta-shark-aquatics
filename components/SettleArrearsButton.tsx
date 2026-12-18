@@ -38,7 +38,7 @@ export default function SettleArrearsButton({ owed, style, className }: { owed: 
 
   return (
     <div>
-      <button type="button" onClick={settle} disabled={busy} className={className} style={style}>
+      <button type="button" onClick={settle} disabled={busy} aria-busy={busy || undefined} className={className} style={style}>
         {busy ? '…' : t('points.card.arrearsCta', { amount: pay.toLocaleString('en-US') })}
       </button>
       {pay > owed && (

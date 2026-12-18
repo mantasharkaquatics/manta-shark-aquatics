@@ -23,14 +23,23 @@ export default function PasswordField({
 }) {
   const t = useT()
   const [shown, setShown] = useState(false)
-  return (
+  // Caps Lock on a computer turns every password wrong without a word
+  // (owner, 2026-12-18, preview item 5). Read from the keys pressed in this
+  // box; a phone keyboard never reports it, so the line never shows there.
+  const [caps, setCaps] = useState(false)
+  const readCaps = (e: React.KeyboardEvent | React.MouseEvent) => {
+    if (typeof e.getModifierState === 'function') setCaps(e.getModifierState('CapsLock'))
+  }
+  return (<>
     <div className="relative">
       <input
         id={id}
         type={shown ? 'text' : 'password'}
         value={value}
         onChange={e => onChange(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter' && onEnter) onEnter() }}
+        onKeyDown={e => { readCaps(e); if (e.key === 'Enter' && onEnter) onEnter() }}
+        onKeyUp={readCaps}
+        onBlur={() => setCaps(false)}
         autoComplete={autoComplete}
         placeholder={placeholder}
         aria-describedby={describedBy}
@@ -65,5 +74,13 @@ export default function PasswordField({
         )}
       </button>
     </div>
-  )
+    {caps && (
+      <p role="status" className="msa-fade-in" style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '6px 0 0', fontSize: 12.5, fontWeight: 600, color: '#a36100' }}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 4l7 8h-4v6H9v-6H5z" />
+        </svg>
+        {t('auth.capsLock')}
+      </p>
+    )}
+  </>)
 }

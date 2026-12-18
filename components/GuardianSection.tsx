@@ -120,7 +120,7 @@ export default function GuardianSection({ mainName }: { mainName: string }) {
                   <p style={{ margin: '0 0 10px', fontSize: 14, color: '#16294a' }}>{t('account.guardian.removeConfirm', { name: nameOf(g) })}</p>
                   <div className="ac-pair">
                     <button type="button" className="ac-btn line" disabled={busy} onClick={() => setConfirming(null)}>{t('common.cancel')}</button>
-                    <button type="button" className="ac-btn gold" disabled={busy} onClick={() => remove(g)}>
+                    <button type="button" className="ac-btn gold" disabled={busy} aria-busy={busy || undefined} onClick={() => remove(g)}>
                       {busy ? t('account.guardian.removing') : t('account.guardian.remove')}
                     </button>
                   </div>
@@ -182,7 +182,7 @@ export default function GuardianSection({ mainName }: { mainName: string }) {
           {err && <div className="ac-err" role="alert" style={{ marginTop: 0, marginBottom: 12 }}>{err}</div>}
           <div className="ac-pair">
             <button type="button" className="ac-btn line" disabled={busy} onClick={() => { setOpen(false); setErr(null) }}>{t('common.cancel')}</button>
-            <button type="button" className="ac-btn gold" disabled={busy || !first.trim() || !last.trim() || !email.trim()} onClick={invite}>
+            <button type="button" className="ac-btn gold" disabled={busy || !first.trim() || !last.trim() || !email.trim()} aria-busy={busy || undefined} onClick={invite}>
               {busy ? t('account.guardian.sending') : t('account.guardian.send')}
             </button>
           </div>

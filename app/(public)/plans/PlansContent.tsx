@@ -438,7 +438,7 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false }: { signedI
           </p>
         </>
       ) : (
-        <button type="button" className="b-btn gold p-buy" onClick={buy} disabled={!valid || busy}>
+        <button type="button" className="b-btn gold p-buy" onClick={buy} disabled={!valid || busy} aria-busy={busy || undefined}>
           {busy ? t('points.buy.busy') : t('points.buy.cta')}
         </button>
       )}

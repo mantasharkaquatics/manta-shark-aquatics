@@ -502,8 +502,8 @@ export default function FixedClassPage() {
               <p>{t('booking.policy.fixedEnd')}</p>
               <div className="msa-dlg-acts">
                 <button className="msa-dlg-no" onClick={() => setRenewAsk(false)} disabled={busy}>{t('common.no')}</button>
-                <button className="msa-dlg-yes" disabled={busy}
-                  onClick={async () => { await confirmRenew(); setRenewAsk(false) }}>{busy ? '…' : t('fixedPage.renew.ask.yes')}</button>
+                <button className="msa-dlg-yes" disabled={busy} aria-busy={busy || undefined}
+                  onClick={async () => { await confirmRenew(); setRenewAsk(false) }}>{t('fixedPage.renew.ask.yes')}</button>
               </div>
             </div>
           </div>

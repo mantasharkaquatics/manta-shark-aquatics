@@ -5038,10 +5038,13 @@ export default function BookingPage() {
               <button
                 onClick={handleConfirm}
                 disabled={submitting || arrearsBlocks || (!isTrial && !isReschedule && (recurPlan.length > 0 ? recurTotal : bookingCost) > balance)}
+                aria-busy={submitting || undefined}
                 style={{
                   flex: 2, padding: '14px',
-                  background: submitting ? '#eef2f8' : AMBER,
-                  color: submitting ? '#56647d' : NAVY,
+                  // Working keeps the button's colour and turns a ring in it
+                  // (globals.css aria-busy; owner, 2026-12-18).
+                  background: AMBER,
+                  color: NAVY,
                   border: 'none', borderRadius: '10px',
                   fontSize: '15px', fontWeight: 800,
                   cursor: submitting || arrearsBlocks ? 'not-allowed' : 'pointer',

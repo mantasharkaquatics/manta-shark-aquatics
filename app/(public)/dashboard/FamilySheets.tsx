@@ -541,7 +541,7 @@ export function ReferralCard({ focus }: { focus: boolean }) {
         <span style={{ flex: 1, background: '#fff', border: '1px dashed #c9d8ee', borderRadius: '8px', padding: '9px 12px', fontFamily: 'ui-monospace, Menlo, monospace', fontSize: '17px', fontWeight: 700, letterSpacing: '3px', color: GOLD, textAlign: 'center' }}>
           {data.code}
         </span>
-        <button className="tap-auto" onClick={share}
+        <button className={'tap-auto' + (copied ? ' msa-done' : '')} onClick={share}
           style={{ background: 'none', border: '1px solid #c9d8ee', color: GOLD, borderRadius: '8px', padding: '0 14px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
           {copied ? t('ref.copied') : t('ref.share')}
         </button>
