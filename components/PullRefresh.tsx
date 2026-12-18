@@ -7,7 +7,7 @@ import { tabOfPath } from '@/lib/tab-panel'
 import { askRefresh } from '@/lib/refresh'
 
 /* Pull down to read again (owner, 2026-12-18, next-batch item 1), in the app
-   on 首頁, 課表 and 訊息. The page itself does not move -- iOS already gives
+   on 首頁, 課表, 訊息 and 我的. The page itself does not move -- iOS already gives
    its own bounce at the top -- a small ring comes down under the top bar,
    turns with the finger, and past PULL spins while the page on screen
    reloads (lib/refresh). Only from the very top of the window and of
@@ -51,7 +51,7 @@ export default function PullRefresh() {
       live = false
       if (busy || !appLook() || e.touches.length !== 1) return
       const k = tab()
-      if (k !== 'home' && k !== 'schedule' && k !== 'chat') return
+      if (k !== 'home' && k !== 'schedule' && k !== 'chat' && k !== 'me') return
       if (window.scrollY > 0 || document.documentElement.classList.contains('msa-kb')) return
       if (sheetOpen()) return
       const t = e.target as Element | null

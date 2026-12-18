@@ -66,7 +66,7 @@ export default function ContactChange({ field, onClose, onDone }: { field: 'emai
             <input id="cc-value" style={input} value={value} onChange={e => setValue(e.target.value)} autoFocus
               type={field === 'email' ? 'email' : 'tel'} inputMode={field === 'email' ? 'email' : 'tel'} autoComplete={field === 'email' ? 'email' : 'tel'}
               placeholder={field === 'email' ? 'name@example.com' : '(714) 555-0123'}
-              onKeyDown={e => { if (e.key === 'Enter') send() }} />
+              data-enter="go" onKeyDown={e => { if (e.key === 'Enter') send() }} />
             <p style={{ fontSize: 12.5, color: BRAND.mute, lineHeight: 1.6, margin: 0 }}>{t(field === 'email' ? 'account.contact.hintEmail' : 'account.contact.hintPhone')}</p>
             {err && <p role="alert" style={{ fontSize: 13, color: '#c0392b', margin: 0 }}>{err}</p>}
             <button type="button" onClick={send} disabled={busy || !value.trim()} aria-busy={busy || undefined}
@@ -80,7 +80,7 @@ export default function ContactChange({ field, onClose, onDone }: { field: 'emai
             <label htmlFor="cc-code" style={{ fontSize: 14, color: BRAND.mute }}>{t('account.contact.code')}</label>
             <input id="cc-code" style={{ ...input, letterSpacing: 6, fontWeight: 700, textAlign: 'center' }} value={code} autoFocus
               onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code"
-              onKeyDown={e => { if (e.key === 'Enter') confirm() }} />
+              data-enter="go" onKeyDown={e => { if (e.key === 'Enter') confirm() }} />
             {err && <p role="alert" style={{ fontSize: 13, color: '#c0392b', margin: 0 }}>{err}</p>}
             <button type="button" onClick={confirm} disabled={busy || code.length !== 6} aria-busy={busy || undefined}
               style={{ padding: 12, borderRadius: 10, border: 'none', background: BRAND.amber, color: BRAND.navy, fontWeight: 800, cursor: 'pointer', opacity: busy || code.length !== 6 ? 0.6 : 1 }}>

@@ -23,6 +23,7 @@ import { tDb, dateTag, joinList, getT, isLocale, browserLocale, LOCALE_COOKIE, t
 import { errorKey, errorKeyFor } from '@/lib/i18n/errors'
 import { loadDict } from '@/lib/i18n/load'
 import NoticeModal from '@/components/NoticeModal'
+import { showToast } from '@/components/ui/Toast'
 import { Bone, SkeletonArea } from '@/components/ui/Skeleton'
 import TeamCard, { TeamSwipe } from './TeamCard'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
@@ -1570,6 +1571,16 @@ export default function DashboardPage() {
   const [doneMsg, setDoneMsg] = useState<string | null>(null)
   // The voucher just made, so the notice can book the make-up (J45).
   const [doneVoucher, setDoneVoucher] = useState<string | null>(null)
+  const [doneSub, setDoneSub] = useState<string | null>(null)
+  // Done: one line at the foot (components/ui/Toast; owner, 2026-12-18), no
+  // 完成了 sheet to close. A voucher's line carries 預約補課.
+  useEffect(() => {
+    if (!doneMsg) return
+    const v = doneVoucher
+    showToast({ text: doneMsg, sub: doneSub, action: v ? { label: t('dash.toast.bookMakeup'), onClick: () => router.push('/booking?voucher=' + v) } : undefined })
+    setDoneMsg(null); setDoneVoucher(null); setDoneSub(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doneMsg])
   // Server errors arrive in English. A known one becomes its translation; the
   // fallback key covers an empty body. Unknown text still shows, on purpose.
   const errText = (raw: string | null | undefined, fallbackKey: string) => {
@@ -3100,9 +3111,10 @@ export default function DashboardPage() {
         setNotice(errText(j.error, 'dash.cancelFailed'))
       } else if (j.outcome === 'voucher' && j.voucher_expires) {
         setDoneVoucher(typeof j.voucher_id === 'string' && !viewer ? j.voucher_id : null)
-        setDoneMsg(j.voucher_from
-          ? t('dash.cancelDone.voucherWindow', { from: shortDate(laterOf(j.voucher_from, getTodayLA())), to: shortDate(j.voucher_expires) })
-          : t('dash.cancelDone.voucher', { date: shortDate(j.voucher_expires) }))
+        setDoneSub(j.voucher_from
+          ? t('dash.toast.voucherWindow', { from: shortDate(laterOf(j.voucher_from, getTodayLA())), to: shortDate(j.voucher_expires) })
+          : t('dash.toast.voucherUntil', { date: shortDate(j.voucher_expires) }))
+        setDoneMsg(t('dash.toast.voucher'))
       } else if (j.outcome === 'restore') {
         setDoneMsg(t('dash.cancelDone.voucherBack'))
       } else {
@@ -4721,8 +4733,7 @@ export default function DashboardPage() {
 
         {/* Reschedule Action Modal */}
       <NoticeModal title={t('common.noticeTitle')} message={notice} closeLabel={t('common.close')} onClose={() => setNotice(null)} />
-      <NoticeModal title={t('dash.cancelDone.title')} message={doneMsg} closeLabel={t('common.close')} onClose={() => { setDoneMsg(null); setDoneVoucher(null) }}
-        action={doneVoucher ? { label: t('dash.cancelDone.bookMakeup'), onClick: () => router.push('/booking?voucher=' + doneVoucher) } : undefined} />
+
       <NoticeModal title={t('dash.trial.title')} message={trialMsg} onClose={() => setTrialMsg(null)}
         action={view === 'home' || appHome ? { label: t('dash.trial.toSchedule'), onClick: () => router.push('/dashboard/schedule') } : undefined} />
       {trialUnpaid && (

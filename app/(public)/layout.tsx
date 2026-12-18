@@ -7,6 +7,8 @@ import SheetSwipe from '@/components/SheetSwipe'
 import PopupExit from '@/components/ui/PopupExit'
 import PullRefresh from '@/components/PullRefresh'
 import OfflineBar from '@/components/OfflineBar'
+import EnterNext from '@/components/EnterNext'
+import { Toaster } from '@/components/ui/Toast'
 import TabHost from '@/components/TabPager'
 import { FONT_BODY } from '@/lib/brand'
 import BrandStyles from '@/components/brand/BrandStyles'
@@ -33,6 +35,8 @@ export default async function PublicLayout({ children }: { children: React.React
       <PopupExit />
       <PullRefresh />
       <OfflineBar />
+      <EnterNext />
+      <Toaster />
       <main id="main-content" tabIndex={-1} style={{ display: 'flex', flexDirection: 'column' }}>
         {/* Inside the app, the five tabs' pages side by side (components/TabPager). */}
         <TabHost>{children}</TabHost>

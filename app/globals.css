@@ -641,3 +641,26 @@ html.msa-app .msa-nf { min-height: 100dvh; background-size: 0 0, auto, auto }
 @keyframes msa-done-ring { from { stroke-dashoffset: 214 } }
 @keyframes msa-done-tick { from { stroke-dashoffset: 50 } }
 @keyframes msa-done-up { from { opacity: 0; translate: 0 10px } }
+
+/* components/ui/Toast (owner, 2026-12-18): a line at the foot, over the
+   app's tabs. */
+.msa-toast {
+  position: fixed; left: 12px; right: 12px; bottom: 20px; z-index: 90;
+  max-width: 520px; margin: 0 auto;
+  display: flex; align-items: center; gap: 10px;
+  background: #12254a; color: #fff; border-radius: 14px; padding: 12px 14px;
+  font-size: 14px; font-weight: 700; line-height: 1.35;
+  box-shadow: 0 10px 26px rgba(18,37,74,.3); cursor: pointer;
+}
+html.msa-app .msa-toast { bottom: calc(var(--app-tab-h, 96px) + 10px) }
+.msa-toast .ok { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #1f7a57; display: grid; place-items: center; font-size: 13px }
+.msa-toast .tx { flex: 1; min-width: 0 }
+.msa-toast small { display: block; font-size: 12px; font-weight: 600; opacity: .75; margin-top: 2px }
+.msa-toast .go { flex: none; background: none; border: 0; padding: 6px 0 6px 6px; color: #f7b733; font: inherit; font-weight: 800; cursor: pointer; white-space: nowrap }
+.msa-toast { animation: msa-toast-in .28s cubic-bezier(.2,.8,.2,1) both }
+.msa-toast.out { animation: msa-toast-out .22s ease-in both }
+@keyframes msa-toast-in { from { opacity: 0; translate: 0 16px } }
+@keyframes msa-toast-out { to { opacity: 0; translate: 0 16px } }
+@media (prefers-reduced-motion: reduce) {
+  .msa-toast, .msa-toast.out { animation-duration: .01s }
+}

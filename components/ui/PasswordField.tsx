@@ -37,6 +37,7 @@ export default function PasswordField({
         type={shown ? 'text' : 'password'}
         value={value}
         onChange={e => onChange(e.target.value)}
+        data-enter={onEnter ? 'go' : undefined}
         onKeyDown={e => { readCaps(e); if (e.key === 'Enter' && onEnter) onEnter() }}
         onKeyUp={readCaps}
         onBlur={() => setCaps(false)}

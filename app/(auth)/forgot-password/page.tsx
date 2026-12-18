@@ -76,6 +76,7 @@ export default function ForgotPasswordPage() {
             <div>
               <label htmlFor="fp-email" className="block text-sm font-medium text-[#16294a] mb-1.5">{t('login.email')}</label>
               <input id="fp-email" type="email" value={email} onChange={e => setEmail(e.target.value)}
+                data-enter="go"
                 onKeyDown={e => { if (e.key === 'Enter') submit() }}
                 autoComplete="email" inputMode="email" className={field} placeholder="you@example.com" />
             </div>
