@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon (owner, 2026-12-18, third batch item 3). Each
+     opens mantashark://open?next=..., which AppBridge already follows. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="checkin"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_qr"
+        android:shortcutShortLabel="@string/shortcut_checkin">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="branded.com.mantasharkaquaticss"
+            android:targetClass="branded.com.mantasharkaquaticss.MainActivity"
+            android:data="mantashark://open?next=%2Fdashboard%2Fme%3Fqr%3D1" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="book"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_book"
+        android:shortcutShortLabel="@string/shortcut_book">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="branded.com.mantasharkaquaticss"
+            android:targetClass="branded.com.mantasharkaquaticss.MainActivity"
+            android:data="mantashark://open?next=%2Fbooking" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="chat"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_chat"
+        android:shortcutShortLabel="@string/shortcut_chat">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="branded.com.mantasharkaquaticss"
+            android:targetClass="branded.com.mantasharkaquaticss.MainActivity"
+            android:data="mantashark://open?next=%2Fdashboard%2Fchat" />
+    </shortcut>
+</shortcuts>

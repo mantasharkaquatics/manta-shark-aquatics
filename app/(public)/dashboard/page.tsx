@@ -474,6 +474,7 @@ html.msa-app [data-view="schedule"] .msa-main { padding-bottom: 0 }
 .msa-lesson-name { font-size: 17px; font-weight: 800; letter-spacing: -0.2px; line-height: 1.2; margin: 0 }
 .msa-lesson-pill { flex-shrink: 0; margin-left: auto }
 .msa-day-head { display: flex; align-items: center; gap: 8px; margin: 14px 2px 0 }
+.msa-lesson-soon { display: flex; width: fit-content; align-items: center; gap: 5px; font-size: 12px; font-weight: 800; color: #8a5300; background: #fdecc8; border-radius: 999px; padding: 3px 10px; margin-bottom: 6px; white-space: nowrap }
 /* The lesson sheet (app only, see lessonSheet). In the list the card is one
    big tap target with a › on its right; its buttons wait in the sheet. */
 .msa-lesson-tap { position: relative; cursor: pointer; padding-right: 40px !important; -webkit-tap-highlight-color: transparent }
@@ -3401,8 +3402,21 @@ export default function DashboardPage() {
   const isToday = daysUntil === 0
   const isTomorrow = daysUntil === 1
   const statusColor = (booking.pending_action === 'reschedule' || booking.pending_action === 'reschedule_initiator') ? GOLD : (STATUS_COLORS[booking.status] || GOLD)
+  // Today's lesson stands out and says how soon, as the home line does (owner,
+  // 2026-12-18, third batch item 4): the last two hours "N 分鐘後開始", then
+  // "正在上課" until it ends. Redrawn each minute by the page's clock.
+  const live = isToday && booking.status === 'confirmed' && !booking.pending_action
+  const soon = (() => {
+    if (!live || !booking.start_time || !booking.end_time) return null
+    const m = (x: string) => { const [h, mi] = x.split(':').map(Number); return h * 60 + mi }
+    const now = getNowMinutesLA(), left = m(booking.start_time) - now
+    if (left > 0) return left <= 120 ? t('dash.nextLine.inMin', { n: left }) : null
+    return now < m(booking.end_time) ? t('dash.nextLine.now') : null
+  })()
   return (
-    <div key={booking.id} {...tapProps(booking, inSheet)} style={{ background: '#fff', border: `1px solid ${isToday ? GOLD + '40' : '#e3ebf6'}` }}>
+    <div key={booking.id} {...tapProps(booking, inSheet)} style={live
+      ? { background: '#fffaf0', border: `1px solid ${GOLD}66`, boxShadow: `inset 4px 0 0 ${AMBER}` }
+      : { background: '#fff', border: `1px solid ${isToday ? GOLD + '40' : '#e3ebf6'}` }}>
       {!inSheet && tappable(booking) && <button type="button" className="msa-lesson-chev tap-auto" aria-label={t('dash.lsheet.open', { name: booking.student_name || '' })} onClick={() => setLessonSheet(booking.id)}>›</button>}
       <div className="msa-lesson-date" style={{ background: isToday ? AMBER : '#f6f9fd' }}>
         <div style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: isToday ? NAVY : '#56647d' }}>
@@ -3414,6 +3428,7 @@ export default function DashboardPage() {
       </div>
         <div className="msa-lesson-head">
           <span className="msa-lesson-meta">
+            {soon && <span className="msa-lesson-soon"><Icon name="clock" />{soon}</span>}
             <b>{booking.is_trial ? t('common.assessment') : (booking.course_type_id ? tDb(locale, 'course_types', booking.course_type_id, booking.course_name) : booking.course_name)}</b>
             {!booking._group && <> · {formatTime(booking.start_time)} – {formatTime(booking.end_time)}</>}
             {!booking._group && booking.coach_name ? <> · {t('dash.up.coach', { name: booking.coach_name })}</> : null}

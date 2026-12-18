@@ -605,3 +605,39 @@ html.msa-app:has(.msa-page-in, .msa-page-back) body { overflow-x: clip }
 /* The 404 in the app fills the screen with its own navy (components/NotFoundBody). */
 html.msa-app body:has(.msa-nf) { background: #1b3a72 }
 html.msa-app .msa-nf { min-height: 100dvh; background-size: 0 0, auto, auto }
+
+/* Points arriving (components/ui/CountUp; owner, 2026-12-18): "+N" rises
+   beside the number and fades. Sits on the number's own box (position:
+   relative there), so it never moves the line. */
+.msa-count-plus {
+  position: absolute; left: 2px; bottom: 100%;
+  font-size: 13px; font-weight: 900; color: #f7b733; white-space: nowrap;
+  pointer-events: none; opacity: 0;
+  animation: msa-count-plus 1.2s ease-out both;
+}
+@keyframes msa-count-plus {
+  0% { opacity: 0; translate: 0 8px }
+  20% { opacity: 1 }
+  100% { opacity: 0; translate: 0 -22px }
+}
+
+/* A finished booking (components/ui/DoneMark; owner, 2026-12-18). */
+.msa-done-mark { display: inline-block }
+.msa-done-mark circle { fill: #e3f6ea; stroke: #1f7a57; stroke-width: 3; stroke-dasharray: 214 }
+.msa-done-mark path { fill: none; stroke: #1f7a57; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 50 }
+@media (prefers-reduced-motion: no-preference) {
+  .msa-done-mark { animation: msa-done-pop .5s cubic-bezier(.3,1.6,.5,1) both }
+  .msa-done-mark circle { animation: msa-done-ring .45s ease-out both }
+  .msa-done-mark path { animation: msa-done-tick .35s .35s ease-out both }
+  .msa-done-card > * { animation: msa-done-up .4s ease-out both }
+  .msa-done-card > :nth-child(1) { animation: none }
+  .msa-done-card > :nth-child(2) { animation-delay: .42s }
+  .msa-done-card > :nth-child(3) { animation-delay: .5s }
+  .msa-done-card > :nth-child(4) { animation-delay: .58s }
+  .msa-done-card > :nth-child(5) { animation-delay: .66s }
+  .msa-done-card > :nth-child(n+6) { animation-delay: .74s }
+}
+@keyframes msa-done-pop { from { scale: .4; opacity: 0 } }
+@keyframes msa-done-ring { from { stroke-dashoffset: 214 } }
+@keyframes msa-done-tick { from { stroke-dashoffset: 50 } }
+@keyframes msa-done-up { from { opacity: 0; translate: 0 10px } }

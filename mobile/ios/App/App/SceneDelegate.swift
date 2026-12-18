@@ -13,6 +13,17 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+
+        AppShortcuts.install()
+        if let item = connectionOptions.shortcutItem {
+            // Cold start: the page reads it with App.getLaunchUrl() once it is up
+            // (components/AppBridge); the event below is for a page already there.
+            AppShortcuts.open(item)
+        }
+    }
+
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(AppShortcuts.open(shortcutItem))
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
@@ -162,5 +173,41 @@ class AppViewController: CAPBridgeViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         webView?.scrollView.contentInsetAdjustmentBehavior = .never
+    }
+}
+
+/// Long-press the app icon: 報到 QR, 預約, 訊息 (owner, 2026-12-18, third
+/// batch item 3). Set at each start, so they appear once the app has been
+/// opened, in the phone's language. Each one goes through the same
+/// mantashark://open?next= link as the return from paying, which AppBridge
+/// follows (and reads with getLaunchUrl on a cold start).
+enum AppShortcuts {
+    private static let items: [(type: String, path: String, symbol: String, en: String, hant: String, hans: String)] = [
+        ("checkin", "/dashboard/me?qr=1", "qrcode", "Check-in QR", "報到 QR", "签到 QR"),
+        ("book", "/booking", "calendar.badge.plus", "Book", "預約", "预约"),
+        ("chat", "/dashboard/chat", "message", "Messages", "訊息", "消息"),
+    ]
+
+    static func install() {
+        let lang = Locale.preferredLanguages.first ?? "en"
+        let pick: ((String, String, String)) -> String = { t in
+            if lang.hasPrefix("zh-Hans") || lang.hasPrefix("zh-CN") || lang.hasPrefix("zh-SG") { return t.2 }
+            if lang.hasPrefix("zh") { return t.1 }
+            return t.0
+        }
+        UIApplication.shared.shortcutItems = items.map {
+            UIApplicationShortcutItem(type: $0.type, localizedTitle: pick(($0.en, $0.hant, $0.hans)),
+                                      localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: $0.symbol))
+        }
+    }
+
+    @discardableResult
+    static func open(_ item: UIApplicationShortcutItem) -> Bool {
+        guard let found = items.first(where: { $0.type == item.type }) else { return false }
+        var c = URLComponents()
+        c.scheme = "mantashark"; c.host = "open"
+        c.queryItems = [URLQueryItem(name: "next", value: found.path)]
+        guard let url = c.url else { return false }
+        return ApplicationDelegateProxy.shared.application(UIApplication.shared, open: url)
     }
 }

@@ -31,6 +31,11 @@
                 <data android:scheme="mantashark" />
             </intent-filter>
 
+            <!-- Long-press shortcuts: 報到 QR, 預約, 訊息 (owner, 2026-12-18). -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+
         </activity>
 
         <!-- Notifications in the shade: the mascot in white, tinted logo blue. -->

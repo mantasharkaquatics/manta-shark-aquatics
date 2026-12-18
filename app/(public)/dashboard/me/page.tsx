@@ -26,6 +26,7 @@ import Icon from '@/components/ui/Icon'
 import LoadFailed from '@/components/LoadFailed'
 import { usePayReturn } from '@/lib/pay-redirect'
 import { lookOf } from '@/lib/swimmer-look'
+import CountUp from '@/components/ui/CountUp'
 
 /* 我的, the app's last tab (owner, 2026-10-27): everything about the family
    that is not a lesson -- the account, points and receipts, notifications,
@@ -156,6 +157,8 @@ const plusDays = (d: string, n: number) => { const x = new Date(d + 'T12:00:00Z'
 // A no-break space: "9:10 / AM" never splits (14-role test 2, J53, J117).
 const time12 = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')}\u00a0${h >= 12 ? 'PM' : 'AM'}` }
 const noSubscribe = () => () => {}
+
+const qrAsked = { current: false }
 
 export default function MePage() {
   const t = useT()
@@ -425,6 +428,21 @@ export default function MePage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [pickQr, sheet])
+  // The app icon's 報到 QR shortcut lands here with ?qr=1 (owner, 2026-12-18):
+  // the same as tapping the card's QR, once the swimmers are in.
+  // Kept outside the component: the tab pager may draw this page twice
+  // while it starts the tab afresh, and the first one removes ?qr=.
+  useEffect(() => {
+    if (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('qr') !== '1') return
+    qrAsked.current = true
+    try { const u = new URL(window.location.href); u.searchParams.delete('qr'); window.history.replaceState(null, '', u.toString()) } catch {}
+  }, [])
+  useEffect(() => {
+    if (!qrAsked.current || kids.length === 0) return
+    qrAsked.current = false
+    openQr()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kids])
 
   const owe = !!wallet && (wallet.arrears > 0 || wallet.balance < 0)
   const name = me ? (me.name || me.email) : t('common.loading')
@@ -452,7 +470,7 @@ export default function MePage() {
             {viewer && me?.family && <span className="low" style={{ color: '#cfe0ff' }}>{t('dash.viewer.short', { name: me.family })}</span>}
             {pays && <span className="p">
               {walletErr && !wallet ? <span className="u">{t('me.card.walletErr')}</span>
-                : wallet ? <><b>{wallet.balancePurchased.toLocaleString()}</b><span className="u">{t('dash.pointsUnit')}</span></>
+                : wallet ? <><b style={{ position: 'relative' }}><CountUp value={wallet.balancePurchased} id="bought" /></b><span className="u">{t('dash.pointsUnit')}</span></>
                 : <Bone dark w={110} h={34} r={10} />}
               {wallet && wallet.balanceGranted > 0 && <span className="g">{t('dash.pointsGift', { n: wallet.balanceGranted.toLocaleString() })}</span>}
             </span>}

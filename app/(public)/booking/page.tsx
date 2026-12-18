@@ -31,6 +31,7 @@ import FamilyBooking, { peekFamilyResume } from './FamilyBooking'
 import { SectionTitle, DoneRow, SelectCard, StepBar, COURSE_COLORS, CourseIcon, AmPmColumns, hh12, TimeLabel, useRovingDays } from './parts'
 import Sheet from '@/components/ui/Sheet'
 import Icon from '@/components/ui/Icon'
+import DoneMark from '@/components/ui/DoneMark'
 import { findFamily, myFamilyRole, signedInUser } from '@/lib/my-parent'
 import { MascotEmpty, MascotTip } from '@/components/MascotHelper'
 import { Bone, SkeletonArea, SkeletonCards, SkeletonTimes } from '@/components/ui/Skeleton'
@@ -2913,14 +2914,14 @@ export default function BookingPage() {
 
   if (success) return (
     <div className="msa-fill" style={{ minHeight: 'calc(100dvh - var(--nav-space, 0px))', ...PAGE_BG, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingLeft: '24px', paddingRight: '24px', paddingBottom: '24px' }}>
-      <div style={{
+      <div className="msa-done-card" style={{
         background: '#fff', borderRadius: '20px', padding: '48px', boxShadow: '0 16px 40px rgba(18,37,74,0.12)',
         textAlign: 'center', maxWidth: '480px', width: '100%',
         border: `1px solid ${GOLD}30`,
       }}>
         {recurPlan.length > 0 ? (
           <>
-            <div style={{ fontSize: '56px', marginBottom: '16px', color: '#1f7a57', lineHeight: 1 }}><Icon name="check" size={56} /></div>
+            <div style={{ marginBottom: '14px', lineHeight: 0 }}><DoneMark /></div>
             <h2 style={{ fontFamily: FONT_DISPLAY, fontSize: '28px', fontWeight: 900, color: '#16294a', marginBottom: '12px' }}>
               {t('booking.recur.successBooked', { n: recurBooked })}
             </h2>
@@ -2991,7 +2992,7 @@ export default function BookingPage() {
           </>
         ) : (
           <>
-            <div style={{ fontSize: '56px', marginBottom: '16px', color: '#1f7a57', lineHeight: 1 }}><Icon name="check" size={56} /></div>
+            <div style={{ marginBottom: '14px', lineHeight: 0 }}><DoneMark /></div>
             <h2 style={{ fontFamily: FONT_DISPLAY, fontSize: '28px', fontWeight: 900, color: '#16294a', marginBottom: '12px' }}>
               {isReschedule ? t('booking.success.rescheduled') : t('booking.success.booked')}
             </h2>

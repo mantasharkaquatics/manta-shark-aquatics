@@ -17,6 +17,7 @@ import { useDialogFocus } from '@/lib/use-dialog-focus'
 import Icon from '@/components/ui/Icon'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { openChat } from '@/lib/chat-open'
+import CountUp from '@/components/ui/CountUp'
 
 const NAVY = BRAND.navy
 const GOLD = BRAND.blue
@@ -308,8 +309,8 @@ export function PointsCard({ w, onBuy, zelle, historyFirst = false }: { w: Walle
       {w.balanceGranted > 0 && (
         <div style={{ fontSize: '12px', color: '#56647d', marginBottom: '4px' }}>{t('points.card.purchasedLabel')}</div>
       )}
-      <div style={{ fontFamily: FONT_DISPLAY, fontSize: '36px', fontWeight: 900, color: GOLD, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
-        {w.balancePurchased.toLocaleString()}
+      <div style={{ fontFamily: FONT_DISPLAY, fontSize: '36px', fontWeight: 900, color: GOLD, lineHeight: 1, fontVariantNumeric: 'tabular-nums', position: 'relative' }}>
+        <CountUp value={w.balancePurchased} id="bought" />
       </div>
       <div style={{ fontSize: '12px', color: '#56647d', marginTop: '4px', marginBottom: '14px' }}>
         {/* This line used to read "worth $1,985", which was the single

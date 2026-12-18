@@ -4,4 +4,8 @@
     <string name="title_activity_main">Manta Shark</string>
     <string name="package_name">branded.com.mantasharkaquaticss</string>
     <string name="custom_url_scheme">branded.com.mantasharkaquaticss</string>
+    <!-- Long-press shortcuts on the app icon (owner, 2026-12-18). -->
+    <string name="shortcut_checkin">Check-in QR</string>
+    <string name="shortcut_book">Book</string>
+    <string name="shortcut_chat">Messages</string>
 </resources>

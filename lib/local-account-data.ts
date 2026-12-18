@@ -13,7 +13,7 @@ const SESSION_PREFIXES = ['msa_scroll:']
    gets their own; the same parent signing in again gets the same link back
    with its ✓ -- forgetting it made a second subscription, every lesson twice. */
 const LOCAL_KEYS = ['msa_cal_card_seen', 'msa_celebrated', 'msa_monthly_seen']
-const LOCAL_PREFIXES = ['msa_qr_v1:', 'msa_times_seen:']
+const LOCAL_PREFIXES = ['msa_qr_v1:', 'msa_times_seen:', 'msa_count:']
 
 function sweep(store: Storage, keys: string[], prefixes: string[]) {
   for (const k of keys) store.removeItem(k)

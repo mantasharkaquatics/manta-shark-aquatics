@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="shortcut_checkin">签到 QR</string>
+    <string name="shortcut_book">预约</string>
+    <string name="shortcut_chat">消息</string>
+</resources>

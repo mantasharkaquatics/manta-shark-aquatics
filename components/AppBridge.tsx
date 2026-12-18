@@ -90,6 +90,23 @@ export default function AppBridge() {
       if (safe) router.push(safe)
       back()
     })
+    // Opened from a long-press shortcut on the app icon (owner, 2026-12-18):
+    // on a cold start the link came before this page could listen, so read
+    // it once. Kept per tab session, so a reload does not open it again.
+    try {
+      const get = (app as unknown as { getLaunchUrl?: () => Promise<{ url?: string } | undefined> }).getLaunchUrl
+      if (get && !sessionStorage.getItem('msa_launch_seen')) {
+        sessionStorage.setItem('msa_launch_seen', '1')
+        get.call(app).then(r => {
+          const url = r?.url || ''
+          if (!url.startsWith('mantashark://open')) return
+          let next: string | null = null
+          try { next = new URL(url.replace('mantashark://', 'https://x/')).searchParams.get('next') } catch { /* bad link */ }
+          const safe = sanitizeNext(next)
+          if (safe && safe !== window.location.pathname + window.location.search) router.push(safe)
+        }).catch(() => {})
+      }
+    } catch { /* older build */ }
     on(browserPlugin() as NativeListenable | null, 'browserFinished', back)
     return () => {
       handles.forEach(h => Promise.resolve(h).then(x => { try { (x as { remove?: () => unknown } | null)?.remove?.() } catch { /* gone */ } }).catch(() => {}))
