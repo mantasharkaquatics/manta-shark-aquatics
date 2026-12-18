@@ -104,17 +104,22 @@ export function pushOfEmail(p: EmailPayload): PushMessage | null {
             ? { title: t('push.reminder.logTitle'), body: t(coach ? 'push.booked.body' : 'push.booked.bodyNoCoach', v) }
             : { title: t('push.reminder.title'), body: t(coach ? 'push.reminder.body' : 'push.reminder.bodyNoCoach', v) }
         case 'booking_confirmed':
-          return { title: t('push.booked.title'), body: t(coach ? 'push.booked.body' : 'push.booked.bodyNoCoach', v) }
+          return { title: t('push.booked.title', v), body: t(coach ? 'push.booked.line' : 'push.booked.lineNoCoach', v) }
         case 'booking_series_confirmed': {
           const first = { ...v, day: dayText(L, t, dates[0], abs), time: startOf(times[0] || p.time) }
           return dates.length > 1
             ? { title: t('push.series.title'), body: t('push.series.body', { ...first, n: dates.length }) }
-            : { title: t('push.booked.title'), body: t(coach ? 'push.booked.body' : 'push.booked.bodyNoCoach', first) }
+            : { title: t('push.booked.title', first), body: t(coach ? 'push.booked.line' : 'push.booked.lineNoCoach', first) }
         }
         case 'booking_rescheduled':
           return { title: t('push.moved.title'), body: t(coach ? 'push.moved.body' : 'push.moved.bodyNoCoach', v) }
         case 'booking_cancelled':
-          return { title: t('push.cancel.title'), body: t('push.cancel.body', v) }
+          return {
+            title: t('push.cancel.title', v),
+            body: p.refundKind === 'points' ? t('push.cancel.bodyPoints', v)
+              : p.refundKind === 'voucher' ? t('push.cancel.bodyVoucher', v)
+              : t('push.cancel.body', v),
+          }
         case 'block_cancellation_notice':
           return p.closureReasonKey
             ? { title: t('push.closure.title'), body: t('push.closure.body', { ...v, reason: closureReasonText(t, p) }) }

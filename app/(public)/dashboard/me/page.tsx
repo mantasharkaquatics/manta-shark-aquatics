@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTabPanel } from '@/lib/tab-panel'
+import { useOnRefresh } from '@/lib/refresh'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -97,7 +98,14 @@ html.msa-app .ac-root:has(.mx) { background: #e9eff7; }
 .mx-pl .go.renew { color: #a36100; }
 .mx-pl button.mx-plc-btn { font: inherit; text-align: left; cursor: pointer; min-height: 0; }
 .mx-pl button.mx-plc-btn:focus-visible { outline: 3px solid #f7b733; outline-offset: 2px; }
-.mx-pl a.empty { width: auto; flex: 1; align-items: center; justify-content: center; text-align: center; min-height: 92px; }
+.mx-pl a.empty { width: auto; flex: 1; flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; }
+/* Nothing yet: one line -- an icon, what a weekly class is for, a button
+   (owner, 2026-12-18, next-batch item 4; it was a large card with a grey
+   line at the top and a link at the bottom). */
+.mx-pl a.empty .ic { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #e8f0fb; color: ${BRAND.blue}; display: grid; place-items: center; font-size: 20px; }
+.mx-pl a.empty .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mx-pl a.empty .tx b { margin: 0; font-size: 14.5px; }
+.mx-pl a.empty .go { flex: none; margin: 0; padding: 8px 14px; border-radius: 999px; background: ${BRAND.navy}; color: #fff; font-size: 13px; }
 /* Four small buttons. */
 .mx-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .mx-mini button { border: 0; font-family: inherit; cursor: pointer; text-align: left; }
@@ -203,6 +211,7 @@ export default function MePage() {
     if (now && !wasActive.current) again.current()
     wasActive.current = now
   }, [panel?.active])
+  useOnRefresh(() => again.current(), panel?.active ?? true)
 
   useEffect(() => {
     let live = true
@@ -519,7 +528,7 @@ export default function MePage() {
           {plans && !cards.length && !plansErr && (
             viewer
               ? <span className="empty" style={{ flex: 1, background: '#fff', borderRadius: 16, padding: 14, textAlign: 'center', color: BRAND.mute, fontSize: 13.5, fontWeight: 700 }}>{t('me.plans.empty')}</span>
-              : <Link href="/booking" className="empty"><small>{t('me.plans.empty')}</small><span className="go">{t('me.plans.book')} ›</span></Link>
+              : <Link href="/booking" className="empty"><span className="ic" aria-hidden="true"><Icon name="calendar" /></span><span className="tx"><b>{t('me.plans.empty')}</b><small>{t('me.plans.emptyHint')}</small></span><span className="go">{t('me.plans.book')}</span></Link>
           )}
         </nav>
 

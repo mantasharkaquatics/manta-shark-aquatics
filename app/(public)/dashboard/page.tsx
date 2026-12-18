@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { createPortal } from 'react-dom'
 import { usePathname, useRouter } from 'next/navigation'
 import { useTabPanel } from '@/lib/tab-panel'
+import { useOnRefresh } from '@/lib/refresh'
 import { TIMES_SEEN_KEY } from '@/lib/swim-times'
 import { createClient } from '@/lib/supabase/client'
 import dynamic from 'next/dynamic'
@@ -2297,6 +2298,8 @@ export default function DashboardPage() {
     if (now && !wasActive.current) refreshRef.current(true)
     wasActive.current = now
   }, [panel?.active])
+  // Pull-down in the app, and the connection coming back (lib/refresh).
+  useOnRefresh(() => refreshRef.current(true), panel?.active ?? true)
   useEffect(() => {
     refreshRef.current = (full: boolean) => {
       fetchAll({ progress: full })

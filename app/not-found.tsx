@@ -36,7 +36,8 @@ export default function NotFound() {
         <main id="main-content" tabIndex={-1} style={{ display: 'flex', flexDirection: 'column' }}>
           <NotFoundBody />
         </main>
-        <Footer />
+        {/* Not in the phone app: a lost family there needs the way back, not the site map. */}
+        <div className="msa-web-only"><Footer /></div>
       </div>
     </LocaleProvider>
   )

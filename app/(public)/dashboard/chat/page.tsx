@@ -1,6 +1,7 @@
 'use client'
 import { SkeletonBubbles, SkeletonRows } from '@/components/ui/Skeleton'
 import { useTabPanel } from '@/lib/tab-panel'
+import { useOnRefresh } from '@/lib/refresh'
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -149,6 +150,7 @@ export default function ChatPage() {
     if (now && !wasActive.current) loadInbox()
     wasActive.current = now
   }, [panel?.active, loadInbox])
+  useOnRefresh(() => loadInbox(), panel?.active ?? true)
 
   // Opening the list marks what it shows read on the server: the
   // announcements and the notices; the app's top bar drops its number.

@@ -16,7 +16,7 @@ export default function NotFoundBody() {
   const locale = useLocale()
   return (
     <BrandRoot>
-      <header className="b-hero">
+      <header className="b-hero msa-nf">
         <div className="b-wrap">
           <p className="b-eyebrow">{t('notFound.eyebrow')}</p>
           <h1>{t('notFound.title')}</h1>
@@ -24,7 +24,9 @@ export default function NotFoundBody() {
           <div className="b-ctas">
             <Link href={localePath('/', locale)} className="b-btn gold">{t('notFound.home')}</Link>
             <Link href={localePath('/programs', locale)} className="b-btn ghost">{t('notFound.programs')}</Link>
-            <Link href={localePath('/assessment', locale)} className="b-btn ghost">{t('notFound.assessment')}</Link>
+            {/* In the app: home and programmes only (owner, 2026-12-18, next-batch
+                item 5); booking an assessment is the website's way in. */}
+            <Link href={localePath('/assessment', locale)} className="b-btn ghost msa-web-only">{t('notFound.assessment')}</Link>
           </div>
         </div>
       </header>

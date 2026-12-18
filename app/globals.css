@@ -578,3 +578,30 @@ button[aria-busy="true"]:not([role="switch"])::before { content: ''; display: in
 }
 @keyframes msa-shake { 20% { translate: -6px 0 } 40% { translate: 5px 0 } 60% { translate: -3px 0 } 80% { translate: 2px 0 } }
 @keyframes msa-fade-in { from { opacity: 0; translate: 0 -4px } }
+
+/* Pull down to read again, in the app (components/PullRefresh). */
+.msa-ptr { position: fixed; z-index: 60; left: 50%; top: calc(var(--app-bar-h, 72px) - 18px); margin-left: -16px; width: 32px; height: 32px;
+  border-radius: 50%; background: #fff; box-shadow: 0 3px 10px rgba(18,37,74,.16); display: grid; place-items: center;
+  opacity: 0; pointer-events: none; transition: opacity .2s, translate .25s; }
+.msa-ptr i { width: 15px; height: 15px; border-radius: 50%; border: 2.2px solid #2050a0; border-right-color: transparent; }
+.msa-ptr.ready i { border-color: #2050a0; border-right-color: transparent; border-width: 2.6px }
+.msa-ptr.spin i { animation: msa-spin .7s linear infinite }
+html:not(.msa-app) .msa-ptr { display: none }
+
+/* No connection (components/OfflineBar): under the top bar, over the page. */
+.msa-offline { position: fixed; z-index: 1200; left: 12px; right: 12px; top: calc(var(--nav-space, 72px) + 6px); max-width: 520px; margin: 0 auto;
+  display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: #12254a; color: #fff;
+  font-size: 13.5px; font-weight: 700; line-height: 1.4; box-shadow: 0 8px 24px rgba(14,29,59,.25); pointer-events: none }
+@media (prefers-reduced-motion: no-preference) { .msa-offline { animation: msa-fade-in .25s ease-out } }
+
+/* App pages outside the tabs slide in (components/TabPager TabHost). */
+@media (prefers-reduced-motion: no-preference) {
+  html.msa-app .msa-page-in { animation: msa-page-in .3s cubic-bezier(.2,.8,.2,1) }
+  html.msa-app .msa-page-back { animation: msa-page-back .3s cubic-bezier(.2,.8,.2,1) }
+}
+@keyframes msa-page-in { from { translate: 40% 0; opacity: .4 } }
+@keyframes msa-page-back { from { translate: -25% 0; opacity: .5 } }
+html.msa-app:has(.msa-page-in, .msa-page-back) body { overflow-x: clip }
+/* The 404 in the app fills the screen with its own navy (components/NotFoundBody). */
+html.msa-app body:has(.msa-nf) { background: #1b3a72 }
+html.msa-app .msa-nf { min-height: 100dvh; background-size: 0 0, auto, auto }

@@ -86,6 +86,32 @@ export default function TabHost({ children }: { children: React.ReactNode }) {
     })
     return () => subscription.unsubscribe()
   }, [app])
+  /* Pages outside the five tabs slide in from the right, and back out the
+     way they came (owner, 2026-12-18, next-batch item 2: like the iPhone's
+     Settings). Only when a page that is not a tab is involved -- tab to tab
+     is the pager's own swipe. The whole <main> moves for 300ms with the
+     `translate` property; reduced motion gets none of it (globals.css). */
+  const lastPath = useRef(pathname)
+  const popped = useRef(false)
+  useEffect(() => {
+    const onPop = () => { popped.current = true }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+  useEffect(() => {
+    const was = lastPath.current
+    lastPath.current = pathname
+    const back = popped.current
+    popped.current = false
+    if (!app || was === pathname || (tabOfPath(was) && here)) return
+    const main = document.getElementById('main-content')
+    if (!main) return
+    main.classList.remove('msa-page-in', 'msa-page-back')
+    void main.offsetWidth
+    main.classList.add(back ? 'msa-page-back' : 'msa-page-in')
+    const off = setTimeout(() => main.classList.remove('msa-page-in', 'msa-page-back'), 400)
+    return () => clearTimeout(off)
+  }, [app, pathname, here])
   if (!app || (!here && !started) || signedOut) return <>{children}</>
   return (
     <>

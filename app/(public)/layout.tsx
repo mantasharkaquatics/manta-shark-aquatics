@@ -5,6 +5,8 @@ import GlobalChat from '@/components/GlobalChat'
 import AppShell from '@/components/AppShell'
 import SheetSwipe from '@/components/SheetSwipe'
 import PopupExit from '@/components/ui/PopupExit'
+import PullRefresh from '@/components/PullRefresh'
+import OfflineBar from '@/components/OfflineBar'
 import TabHost from '@/components/TabPager'
 import { FONT_BODY } from '@/lib/brand'
 import BrandStyles from '@/components/brand/BrandStyles'
@@ -29,6 +31,8 @@ export default async function PublicLayout({ children }: { children: React.React
       <AppShell />
       <SheetSwipe />
       <PopupExit />
+      <PullRefresh />
+      <OfflineBar />
       <main id="main-content" tabIndex={-1} style={{ display: 'flex', flexDirection: 'column' }}>
         {/* Inside the app, the five tabs' pages side by side (components/TabPager). */}
         <TabHost>{children}</TabHost>

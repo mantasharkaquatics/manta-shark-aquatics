@@ -14,6 +14,7 @@ import { fmtDate } from '@/lib/fmt-date'
 import Icon from '@/components/ui/Icon'
 import { createPortal } from 'react-dom'
 import { useDialogFocus } from '@/lib/use-dialog-focus'
+import { useOnRefresh } from '@/lib/refresh'
 
 // Palette B (2026-09): a navy header on a white window, the family's own
 // messages in the LOGO blue, the school's in white. The launcher is blue so it
@@ -826,6 +827,8 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
   // A family has one thread for life; read oldest-first with no limit, the
   // 1,000-row cap cut off the NEWEST messages once a thread grew past it, so
   // the desk's latest reply was not on screen.
+  // Pull-down and coming back online read the conversation again (lib/refresh).
+  useOnRefresh(() => { if (threadId) loadMessages() }, panelOn)
   async function loadMessages() {
     const [{ data }, { data: th }] = await Promise.all([
       supabase
