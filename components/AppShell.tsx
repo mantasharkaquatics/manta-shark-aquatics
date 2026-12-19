@@ -8,6 +8,7 @@ import { useT, useLocale } from '@/lib/i18n/provider'
 import { LOCALES, type Locale } from '@/lib/i18n'
 import { appLook, coverViewport, appBadgePlugin, APP_SET_LOCALE_EVENT } from '@/lib/native-app'
 import { myFamilyRole } from '@/lib/my-parent'
+import { useMeSeen } from '@/lib/me-seen'
 import { useFamilyRole } from '@/lib/use-viewer'
 import { chatIsOpen, onChatStateChange, chatUnread, CHAT_UNREAD_EVENT, CHAT_READ_EVENT, INBOX_OPEN_EVENT, INBOX_SEEN_EVENT } from '@/lib/chat-open'
 import { BRAND, FONT_BODY } from '@/lib/brand'
@@ -203,7 +204,10 @@ export default function AppShell() {
      comes back to the front, at most once a minute; not on the timer, since
      these change only when the family or the desk does something. A
      view-only member gets 401 and no dot. */
-  const [meDot, setMeDot] = useState(false)
+  const [meItems, setMeItems] = useState<string[]>([])
+  // Once looked at on 我的, a thing no longer lights the dot (lib/me-seen.ts).
+  const meSeenKeys = useMeSeen()
+  const meDot = meItems.some(k => !meSeenKeys.has(k))
   const meAsked = useRef(0)
   // Leaving 我的, where the family may have just settled it: ask again.
   const wasMe = useRef(false)
@@ -218,8 +222,8 @@ export default function AppShell() {
     const ask = () => {
       if (document.visibilityState === 'hidden' || Date.now() - meAsked.current < 60000) return
       meAsked.current = Date.now()
-      fetch('/api/parent/attention', { cache: 'no-store' }).then(r => (r.ok ? r.json() : r.status === 401 ? { attention: false } : null))
-        .then(d => { if (live && d) setMeDot(!!d.attention) }).catch(() => {})
+      fetch('/api/parent/attention', { cache: 'no-store' }).then(r => (r.ok ? r.json() : r.status === 401 ? { items: [] } : null))
+        .then(d => { if (live && d) setMeItems(Array.isArray(d.items) ? d.items : []) }).catch(() => {})
     }
     ask()
     document.addEventListener('visibilitychange', ask)

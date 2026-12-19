@@ -26,6 +26,7 @@ import Icon from '@/components/ui/Icon'
 import LoadFailed from '@/components/LoadFailed'
 import { usePayReturn } from '@/lib/pay-redirect'
 import { lookOf } from '@/lib/swimmer-look'
+import { useMeSeen, markMeSeen } from '@/lib/me-seen'
 import CountUp from '@/components/ui/CountUp'
 import { BASE_POINTS } from '@/lib/points'
 
@@ -69,6 +70,11 @@ html.msa-app .ac-root:has(.mx) { background: #e9eff7; }
 .mx-qr { position: absolute; top: 14px; right: 14px; z-index: 1; width: 52px; height: 52px; border-radius: 10px; border: 0; padding: 6px;
   background: #fff; cursor: pointer; display: grid; place-items: center; }
 .mx-qr svg { width: 100%; height: 100%; display: block; }
+/* The red dot that matches the 我的 tab's (owner, 2026-12-19): on the card
+   that needs the family, gone once tapped (lib/me-seen.ts). */
+.mx-pl a, .mx-pl .mx-plc { position: relative; }
+.mx-dot { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #d93825; border: 2px solid #fff; box-sizing: content-box; }
+.mx-dot.in { position: static; display: inline-block; vertical-align: 1px; margin-right: 6px; border-color: transparent; }
 /* The word under the mark (audit 2026-12-19 #12): the same 52px square. */
 .mx-qr { padding: 5px 6px 3px; grid-template-rows: minmax(0, 1fr) auto; gap: 1px; }
 .mx-qr svg { width: auto; height: 100%; aspect-ratio: 1; justify-self: center; }
@@ -203,6 +209,16 @@ export default function MePage() {
       .then(w => { if (w) setWallet(w); else setWalletErr(true) })
   }
   const [kids, setKids] = useState<Kid[]>([])
+  /* What lights the 我的 tab's dot (/api/parent/attention): the card that
+     shows each one carries the same red dot until it is tapped (owner,
+     2026-12-19), and the tab's dot goes with it (lib/me-seen.ts). */
+  const [alerts, setAlerts] = useState<string[]>([])
+  const seenKeys = useMeSeen()
+  const unseen = (keys?: string[]) => (keys || []).filter(k => !seenKeys.has(k))
+  const loadAlerts = () => {
+    fetch('/api/parent/attention', { cache: 'no-store' }).then(x => (x.ok ? x.json() : null))
+      .then(d => { if (d && Array.isArray(d.items)) setAlerts(d.items) }).catch(() => {})
+  }
   const [pickQr, setPickQr] = useState(false)
   /* The sheets 我的 opens over itself (owner, 2026-11-04: over 首頁 the tab
      changed under them): the statement alone, refer-a-friend alone, the
@@ -227,7 +243,7 @@ export default function MePage() {
      it comes back on screen. */
   const panel = useTabPanel()
   const again = useRef<() => void>(() => {})
-  useEffect(() => { again.current = () => { if (wallet || walletErr) reloadWallet(); if (plans || plansErr) loadPlans() } })
+  useEffect(() => { again.current = () => { if (wallet || walletErr) reloadWallet(); if (plans || plansErr) loadPlans(); if (role && role !== 'viewer') loadAlerts() } })
   // Back from paying, or from a bank app after a Zelle: the card's points again.
   usePayReturn(() => again.current())
   const wasActive = useRef(panel?.active ?? true)
@@ -272,6 +288,7 @@ export default function MePage() {
       if (ks.length) warmQr(ks.map(k => k.id))
       setMe({ name, email: String((user as { email?: string }).email || ''), family: familyFirst })
       const get = (u: string) => fetch(u, { cache: 'no-store' }).then(x => (x.ok ? x.json() : null)).catch(() => null)
+      if (r !== 'viewer') loadAlerts()
       const [w, f, v, tm] = await Promise.all([r === 'viewer' ? null : get('/api/parent/wallet'), get('/api/parent/fixed-classes'),
         get('/api/parent/vouchers'), get('/api/parent/team-memberships')])
       if (!live) return
@@ -303,7 +320,9 @@ export default function MePage() {
     /** A fixed class, Rocket-style (owner, 2026-12-18, item 5): lessons
         still to come in large type, a pill with the next date, and the
         counts under the bar. */
-    big?: { left: number; total?: number; next?: string | null; last: string | null } }
+    big?: { left: number; total?: number; next?: string | null; last: string | null }
+    /** The attention keys this card shows: a red dot until tapped. */
+    alert?: string[] }
   const cards: Card[] = []
   if (plans) {
     for (const f of plans.fixed) cards.push({
@@ -315,6 +334,7 @@ export default function MePage() {
       done: f.total ? Math.max(0, Math.min(1, f.left / f.total)) : undefined,
       act: t(viewer ? 'voucher.lineLink' : f.renewOpen ? 'fixed.renew' : 'fixed.manage'), actCls: f.renewOpen && !viewer ? 'renew' : undefined,
       big: { left: f.left, total: f.total, next: f.next, last: f.last },
+      alert: alerts.filter(k => k.startsWith('renew:' + f.id + ':')),
     })
     const byOwner = new Map<string, Voucher[]>()
     for (const v of plans.vouchers) { const k = [v.studentId, v.student2Id].filter(Boolean).sort().join('+'); byOwner.set(k, [...(byOwner.get(k) || []), v]) }
@@ -331,6 +351,7 @@ export default function MePage() {
           : t(vs.length === 1 ? 'dash.plan.expires' : 'dash.plan.firstExpires', { date: shortDate(first.expiresOn) }),
         subCls: first.expiresOn <= plusDays(todayLA(), 7) ? 'soon' : undefined, act: t(vs.length === 1 ? 'voucher.book' : 'me.plan.voucherSee'),
         list: vs.length > 1 ? vs : undefined,
+        alert: vs.map(v => 'voucher:' + v.id).filter(k => alerts.includes(k)),
       })
     }
     // Swim Team is one card however many swimmers (owner, 2026-12-01, as on
@@ -364,6 +385,7 @@ export default function MePage() {
         key: 't' + m.id, href: `/dashboard?team=${m.student_id}`, kind: t('team.title'), team: m,
         title: m.tier_name ? (m.team_tier_id ? tDb(locale, 'team_tiers', m.team_tier_id, m.tier_name) : m.tier_name) : t('team.title'),
         who: m.student_name || '', sub, subCls: bad ? 'bad' : soon ? 'soon' : undefined, act,
+        alert: alerts.filter(k => k === 'team:' + m.id),
       })
     } else if (teamLines.length > 1) {
       const lead = teamLines.find(x => x.bad) || teamLines.find(x => x.soon)
@@ -374,6 +396,7 @@ export default function MePage() {
         sub: lead ? (lead.m.student_name ? lead.m.student_name + (locale === 'en' ? ': ' : '：') : '') + lead.sub : t('team.active'),
         subCls: lead ? (lead.bad ? 'bad' : 'soon') : undefined,
         act: lead ? lead.act : t('voucher.lineLink'),
+        alert: alerts.filter(k => plans.team.some(m => k === 'team:' + m.id)),
       })
     }
   }
@@ -490,7 +513,7 @@ export default function MePage() {
         <h1 className="sr-only">{t('app.tab.me')}</h1>
         <div style={{ position: 'relative' }}>
           <button type="button" className="mx-card tap-auto" aria-live="polite" aria-busy={!me || undefined}
-            onClick={() => (viewer ? router.push('/dashboard/account') : walletErr ? reloadWallet() : wallet && setSheet('points'))}>
+            onClick={() => { markMeSeen(alerts.filter(k => k.startsWith('owe:'))); if (viewer) router.push('/dashboard/account'); else if (walletErr) reloadWallet(); else if (wallet) setSheet('points') }}>
             <span className="t">{t('me.card.member')}</span>
             {/* While the family loads: grey bars where the name and points go (owner, 2026-12-02). */}
             <span className="n">{me ? name : <Bone dark w={150} h={20} style={{ marginTop: 2 }} />}</span>
@@ -510,7 +533,7 @@ export default function MePage() {
               : pays && wallet && Math.floor(wallet.balance / BASE_POINTS['1on1']) >= 1
                 ? <span className="run"><span className="pill">{t('me.card.lessonsLeft', { n: Math.floor(wallet.balance / BASE_POINTS['1on1']) })}</span><span>{t('me.card.perLesson', { n: BASE_POINTS['1on1'] })}</span></span>
                 : null}
-            <span className="ft"><span>{me?.name ? me.email : ''}</span><span>{viewer ? t('app.me.account') : t('app.me.points')} ›</span></span>
+            <span className="ft"><span>{me?.name ? me.email : ''}</span><span>{unseen(alerts.filter(k => k.startsWith('owe:'))).length > 0 && <i className="mx-dot in" aria-hidden="true" />}{viewer ? t('app.me.account') : t('app.me.points')} ›</span></span>
           </button>
           {kids.length > 0 && (
             <button type="button" className="mx-qr tap-auto" onClick={openQr} aria-busy={qrBusy || undefined} aria-label={t('dash.viewQr')}>{QR_MARK}<span aria-hidden="true">{t('dash.checkIn')}</span></button>
@@ -538,7 +561,7 @@ export default function MePage() {
               <small className={c.subCls}>{c.sub}</small>
             </span>
           ) : c.team ? (
-            <button key={c.key} type="button" className="mx-plc mx-plc-btn tap-auto" onClick={() => setTeamOpen(c.team!)}>
+            <button key={c.key} type="button" className="mx-plc mx-plc-btn tap-auto" onClick={() => { markMeSeen(c.alert || []); setTeamOpen(c.team!) }}>{unseen(c.alert).length > 0 && <i className="mx-dot" aria-hidden="true" />}
               <span className="k">{c.kind}</span>
               <b>{c.title}</b>
               {c.who && <small className="who">{c.who}</small>}
@@ -546,7 +569,7 @@ export default function MePage() {
               <span className="go">{c.act} ›</span>
             </button>
           ) : c.list ? (
-            <button key={c.key} type="button" className="mx-plc mx-plc-btn tap-auto" onClick={() => setVoucherList(c.list!)}>
+            <button key={c.key} type="button" className="mx-plc mx-plc-btn tap-auto" onClick={() => { markMeSeen(c.alert || []); setVoucherList(c.list!) }}>{unseen(c.alert).length > 0 && <i className="mx-dot" aria-hidden="true" />}
               <span className="k">{c.kind}</span>
               <b>{c.title}</b>
               {c.who && <small className="who">{c.who}</small>}
@@ -555,7 +578,7 @@ export default function MePage() {
             </button>
           ) : (
             c.big ? (
-            <Link key={c.key} href={c.href} className="fx">
+            <Link key={c.key} href={c.href} className="fx" onClick={() => markMeSeen(c.alert || [])}>{unseen(c.alert).length > 0 && <i className="mx-dot" aria-hidden="true" />}
               <span className="top"><span className="k">{c.kind}</span>{c.big.next && c.big.left > 0 && <span className="pill">{t('me.plan.next', { date: fmtDate(new Date(c.big.next + 'T12:00:00Z'), locale === 'en' ? 'en-US' : locale, { month: locale === 'en' ? 'short' : 'numeric', day: 'numeric', timeZone: 'UTC' }) })}</span>}</span>
               <small className="when">{c.title}</small>
               <span className="big"><b>{c.big.left}</b><span>{t('me.plan.toGo')}</span></span>
@@ -566,7 +589,7 @@ export default function MePage() {
               <span className="foot"><span className="who">{c.who}</span><span className={'go' + (c.actCls ? ' ' + c.actCls : '')}>{c.act} ›</span></span>
             </Link>
             ) :
-            <Link key={c.key} href={c.href}>
+            <Link key={c.key} href={c.href} onClick={() => markMeSeen(c.alert || [])}>{unseen(c.alert).length > 0 && <i className="mx-dot" aria-hidden="true" />}
               <span className="k">{c.kind}</span>
               <b>{c.title}</b>
               {c.who && <small className="who">{c.who}</small>}
