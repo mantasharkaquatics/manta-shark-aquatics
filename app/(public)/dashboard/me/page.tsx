@@ -100,9 +100,9 @@ html.msa-app .ac-root:has(.mx) { background: #e9eff7; }
 .mx-pl .bar i { display: block; height: 100%; background: #2fb36b; border-radius: 3px; }
 .mx-pl .go { margin-top: auto; padding-top: 6px; font-size: 12.5px; font-weight: 800; color: ${BRAND.blue}; }
 .mx-pl .go.renew { color: #a36100; }
-.mx-pl a.fx .top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.mx-pl a.fx .top { display: flex; align-items: center; justify-content: space-between; gap: 4px 6px; flex-wrap: wrap; }
 .mx-pl a.fx .k { white-space: nowrap; }
-.mx-pl a.fx .pill { font-size: 11.5px; font-weight: 800; color: #17804a; background: #e3f5ea; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.mx-pl a.fx .pill { font-size: 11.5px; font-weight: 800; color: #11703e; background: #e3f5ea; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
 .mx-pl a.fx .when { margin-top: 7px; font-weight: 700; }
 .mx-pl a.fx .big { display: flex; align-items: baseline; gap: 4px; margin: 1px 0 6px; color: ${BRAND.navy}; }
 .mx-pl a.fx .big b { margin: 0; font-size: 32px; line-height: 1; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
@@ -497,7 +497,9 @@ export default function MePage() {
               {wallet && wallet.balanceGranted > 0 && <span className="g">{t('dash.pointsGift', { n: wallet.balanceGranted.toLocaleString() })}</span>}
             </span>}
             {owe && wallet ? <span className="owe">{t('points.card.arrearsTitle', { n: wallet.arrears.toLocaleString() })}</span>
-              : wallet?.runway ? <span className="low">{t('dash.pointsLow')}</span>
+              /* With the figure, as the website's line says it (100-role review,
+                 2026-12-19: "快用完了" said nothing about how soon). */
+              : wallet?.runway ? <span className="low">{t(wallet.runway.weeksLeft < 1 ? 'dash.lowBal.under1' : 'dash.lowBal.about1')}</span>
               /* What the points are worth in lessons (owner, 2026-12-18,
                  Rocket-style item 4): 1-on-1 at its 30-minute price. */
               : pays && wallet && Math.floor(wallet.balance / BASE_POINTS['1on1']) >= 1

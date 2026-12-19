@@ -14,6 +14,7 @@ import { alertAdmin } from '@/lib/admin-alert'
 import { assessmentPaymentReversed, countCreditLessons, CREDIT_LESSONS, reopenReversedAssessment, restoreWonAssessment } from '@/lib/assessments'
 import { ALERT_EMAIL_FALLBACK } from '@/lib/site-config'
 import { refundStatusChanged } from '@/lib/refunds'
+import { pushTeamPaymentFailed } from '@/lib/push-text'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-05-27.dahlia' as any })
 
@@ -409,9 +410,14 @@ export async function POST(req: NextRequest) {
         console.error(`invoice.payment_failed ${inv.id}: could not read subscription ${subId}:`, e instanceof Error ? e.message : e)
         return NextResponse.json({ error: 'could not read subscription' }, { status: 503 })
       }
-      await supabase.from('team_memberships')
+      const { data: marked } = await supabase.from('team_memberships')
         .update({ status: 'past_due', updated_at: new Date().toISOString() })
         .eq('stripe_subscription_id', subId).eq('status', 'active')
+        .select('student_id')
+      // Only rows this event moved to past_due: a retried delivery pushes nothing.
+      for (const m of (marked || []) as { student_id: string | null }[]) {
+        if (m.student_id) await pushTeamPaymentFailed(supabase, m.student_id)
+      }
     }
     return NextResponse.json({ received: true })
   }

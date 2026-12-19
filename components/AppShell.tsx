@@ -336,8 +336,14 @@ export default function AppShell() {
           el.style.fontSize = ''
           const room = el.clientWidth, need = el.scrollWidth
           if (room > 0 && need > room + 0.5) {
-            const px = parseFloat(getComputedStyle(el).fontSize)
-            el.style.fontSize = Math.max(8, Math.floor(px * room / need * 10) / 10) + 'px'
+            // The computed size already carries the iPhone's text-size-adjust,
+            // and a size written here is enlarged by it again: divide it out
+            // first (100-role review, 2026-12-19: "Schedule" grew from 14.7px
+            // to 20px at 140% instead of shrinking).
+            const adj = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('-webkit-text-size-adjust'))
+            const f = adj > 0 ? adj / 100 : 1
+            const px = parseFloat(getComputedStyle(el).fontSize) / f
+            el.style.fontSize = Math.max(8 / f, Math.floor(px * room / need * 10) / 10) + 'px'
           }
         })
       })

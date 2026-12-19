@@ -468,8 +468,8 @@ function TopUp({ signedIn, anyAssessed, app = false, locked = false, have = null
       {error && <div className="p-err" role="alert">{error}</div>}
 
       {/* The terms, before paying (owner, 2026-11-05, 決定 4 選項 A). */}
-      <p className="p-fine" style={{ marginTop: app ? 10 : 16 }}>{t('points.buy.fine')}{CASH_REFUND_ENABLED && <> <Link href={localePath('/faq', locale) + '#faq-q-refund'}>{t('points.buy.refundLink')} ›</Link></>} {t('points.buy.agree')}{' '}
-        <a href="/terms" target="_blank" rel="noopener" style={{ color: BRAND.blue, fontWeight: 700 }}>{t('checkout.terms')}</a>{locale === 'en' ? '.' : '。'}</p>
+      <p className="p-fine" style={{ marginTop: app ? 10 : 16 }}>{t('points.buy.fine')}{CASH_REFUND_ENABLED && <> <Link className="tap-pad" href={localePath('/faq', locale) + '#faq-q-refund'}>{t('points.buy.refundLink')} ›</Link></>} {t('points.buy.agree')}{' '}
+        <a className="tap-pad" href="/terms" target="_blank" rel="noopener" style={{ color: BRAND.blue, fontWeight: 700 }}>{t('checkout.terms')}</a>{locale === 'en' ? '.' : '。'}</p>
 
       {signedIn === true && anyAssessed && <ZellePay price={valid ? money(chosen) : '—'} />}
     </div>

@@ -18,7 +18,7 @@ export type FaqCategory = { id: string; items: readonly string[] }
 export const FAQ: readonly FaqCategory[] = [
   {
     id: 'first',
-    items: ['start', 'age', 'adaptive', 'bring', 'diaper', 'pool', 'changing', 'parking', 'watch', 'supervision', 'coachSafety', 'lifeguard', 'crying'],
+    items: ['start', 'age', 'adaptive', 'bring', 'diaper', 'pool', 'where', 'changing', 'parking', 'watch', 'supervision', 'coachSafety', 'lifeguard', 'crying'],
   },
   {
     id: 'lessons',

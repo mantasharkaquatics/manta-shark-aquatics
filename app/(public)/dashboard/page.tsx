@@ -345,7 +345,7 @@ html.msa-app[data-text-size] [data-view="home"] .msa-hello h1 { font-size: 17px 
 .msa-dtile small { font-size: 10px; font-weight: 800; color: #2050a0; letter-spacing: .5px }
 .msa-dtile b { font-size: 17px; font-weight: 800; margin-top: 2px }
 .msa-rpill { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 800; white-space: nowrap; flex: none }
-.msa-rpill.g { background: #e3f5ea; color: #17804a }
+.msa-rpill.g { background: #e3f5ea; color: #11703e }
 .msa-rpill.b { background: #e8f0fb; color: #2050a0 }
 .msa-rpill-sm { height: 20px; font-size: 11.5px; padding: 0 8px }
 .msa-up7 { background: #fff; border: 1px solid #e3ebf6; border-radius: 20px; padding: 18px 16px 14px; margin: 0 0 18px; box-shadow: 0 6px 18px rgba(18,37,74,.06) }
@@ -861,6 +861,11 @@ function RecordsSheet({ student, past, records, newSince, page, setPage, onClose
   const pg = Math.min(page, pages - 1)
   const shown = rows.slice(pg * PER, pg * PER + PER)
   const dateFmt = locale === 'en' ? 'en-US' : locale === 'zh-Hans' ? 'zh-CN' : 'zh-TW'
+  const thisYear = String(new Date().getFullYear())
+  // The newest new report opens already unfolded (100-role review, 2026-12-19:
+  // 「看 ›」 landed on a list of closed rows).
+  const autoOpen = newSince === undefined ? undefined : rows.find(x => !!x.rec?.reviewed_at && (newSince === null || x.rec.reviewed_at > newSince)
+    && (!!x.rec.note || x.rec.skills.length > 0))?.key
 
   return (
     <div className={embedded ? undefined : 'msa-sheet-back'} onClick={embedded ? undefined : onClose}>
@@ -877,21 +882,25 @@ function RecordsSheet({ student, past, records, newSince, page, setPage, onClose
             const b = r.b
             const attended = !!b && b.status === 'confirmed' && !!b.checked_in
             const absent = !!b && b.status === 'confirmed' && !b.checked_in
-            const badgeColor = absent ? '#e05a4a' : attended ? '#1f7a57' : b ? (STATUS_COLORS[b.status] || '#9aa6ba') : ''
-            const badge = !b ? '' : absent ? t('status.absent') : attended ? t('status.attended') : b.status
+            const badgeColor = absent ? '#e05a4a' : (attended || b?.status === 'completed') ? '#1f7a57' : b ? (STATUS_COLORS[b.status] || '#9aa6ba') : ''
+            // A database status is never shown raw (100-role review, 2026-12-19:
+            // "completed" read in English on a Chinese page).
+            const done = !!b && (b.status === 'completed' || attended)
+            const stKey = b ? 'status.' + b.status : ''
+            const badge = !b ? '' : absent ? t('status.absent') : done ? t('status.attended') : (t(stKey) !== stKey ? t(stKey) : '')
             const hasDetail = !!r.rec && (!!r.rec.note || r.rec.skills.length > 0)
             const underReview = !r.rec && !!b && pendingReports.some(p => p.date === r.date && (!p.start || hm(p.start) === hm(r.start)))
-            const isOpen = !!open[r.key]
+            const isOpen = open[r.key] ?? r.key === autoOpen
             const isNew = newSince !== undefined && !!r.rec?.reviewed_at && (newSince === null || r.rec.reviewed_at > newSince)
             return (
               <div key={r.key} style={{ border: '1px solid #e3ebf6', borderRadius: '10px', overflow: 'hidden', background: '#fff' }}>
                 <button className="tap-auto" disabled={!hasDetail} aria-expanded={hasDetail ? isOpen : undefined}
-                  onClick={() => hasDetail && setOpen(o => ({ ...o, [r.key]: !o[r.key] }))}
+                  onClick={() => hasDetail && setOpen(o => ({ ...o, [r.key]: !(o[r.key] ?? r.key === autoOpen) }))}
                   style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '10px', padding: '11px 12px',
                     background: 'transparent', border: 'none', textAlign: 'left', cursor: hasDetail ? 'pointer' : 'default' }}>
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#16294a' }}>
-                      {fmtDate(new Date(r.date + 'T00:00:00'), dateFmt, { year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' })}
+                      {fmtDate(new Date(r.date + 'T00:00:00'), dateFmt, { ...(r.date.startsWith(thisYear) ? {} : { year: 'numeric' }), month: 'short', day: 'numeric', weekday: 'short' })}
                       {r.start ? ` · ${formatTime(r.start)}` : ''}
                     </span>
                     <span style={{ display: 'block', fontSize: '11.5px', color: '#56647d', marginTop: '2px' }}>
@@ -1589,13 +1598,16 @@ export default function DashboardPage() {
   // The voucher just made, so the notice can book the make-up (J45).
   const [doneVoucher, setDoneVoucher] = useState<string | null>(null)
   const [doneSub, setDoneSub] = useState<string | null>(null)
+  // A sibling's lesson the same day, offered after a leave (100-role review,
+  // 2026-12-19: a sick child usually means the other stays home too).
+  const [doneAsk, setDoneAsk] = useState<{ label: string; onClick: () => void } | null>(null)
   // Done: one line at the foot (components/ui/Toast; owner, 2026-12-18), no
   // 完成了 sheet to close. A voucher's line carries 預約補課.
   useEffect(() => {
     if (!doneMsg) return
     const v = doneVoucher
-    showToast({ text: doneMsg, sub: doneSub, action: v ? { label: t('dash.toast.bookMakeup'), onClick: () => router.push('/booking?voucher=' + v) } : undefined })
-    setDoneMsg(null); setDoneVoucher(null); setDoneSub(null)
+    showToast({ text: doneMsg, sub: doneSub, action: v ? { label: t('dash.toast.bookMakeup'), onClick: () => router.push('/booking?voucher=' + v) } : undefined, ask: doneAsk })
+    setDoneMsg(null); setDoneVoucher(null); setDoneSub(null); setDoneAsk(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doneMsg])
   // Server errors arrive in English. A known one becomes its translation; the
@@ -3118,6 +3130,22 @@ export default function DashboardPage() {
         signal: AbortSignal.timeout(25000),
       })
       const j = await res.json().catch(() => ({}))
+      // Another child's lesson that same day, still to come: asked about in
+      // the toast, never cancelled from it -- the tap opens that lesson's
+      // own dialog (or its sheet, when it cannot be cancelled online).
+      const src = shown?.src
+      const sib = res.ok && src ? upcomingBookings.find(b => b.id !== bookingId && b.session_date === src.session_date
+        && b.status === 'confirmed' && b.student_id !== src.student_id && !lessonStarted(b)
+        && !(src._group || []).some(m => m.id === b.id)) : undefined
+      setDoneAsk(sib ? {
+        label: t('dash.toast.sibAsk', { name: (sib.student_name || '').split(/[\s,]+/)[0], time: formatTime(sib.start_time) }),
+        onClick: () => {
+          const late = isWithin24Hours(sib.session_date, sib.start_time) || getDaysUntil(sib.session_date) < 1
+          const ck = cancelKindOf(sib, late)
+          if (ck !== 'pair' && ck !== 'noGrace') openCancel(sib, late, ck, (sib.points_charged ?? 0) * (sib._hour ? 2 : 1))
+          else openLesson(sib)
+        },
+      } : null)
       // A server failure cannot say whether it was cancelled: look first
       // (20-role test, 2026-12-01); the list below is read again either way.
       if (res.status >= 500) setNotice(t('dash.cancelUnsure'))
@@ -3446,7 +3474,7 @@ export default function DashboardPage() {
     <div key={booking.id} {...tapProps(booking, inSheet)} style={live
       ? { background: '#fffaf0', border: `1px solid ${GOLD}66`, boxShadow: `inset 4px 0 0 ${AMBER}` }
       : { background: '#fff', border: `1px solid ${isToday ? GOLD + '40' : '#e3ebf6'}` }}>
-      {!inSheet && tappable(booking) && <button type="button" className="msa-lesson-chev tap-auto" aria-label={t('dash.lsheet.open', { name: booking.student_name || '' })} onClick={() => setLessonSheet(booking.id)}>›</button>}
+      {!inSheet && tappable(booking) && <button type="button" className="msa-lesson-chev tap-auto" aria-label={t('dash.lsheet.open', { name: booking.student_name || '', when: fmtDate(new Date(booking.session_date + 'T12:00:00'), intlOf(locale), { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + formatTime(booking.start_time) })} onClick={() => setLessonSheet(booking.id)}>›</button>}
       <div className="msa-lesson-date" style={{ background: isToday ? AMBER : '#f6f9fd' }}>
         <div style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: isToday ? NAVY : '#56647d' }}>
           {fmtDate(new Date(booking.session_date + 'T00:00:00'), intlOf(locale), { month: 'short' })}
@@ -3462,7 +3490,11 @@ export default function DashboardPage() {
             {!booking._group && <> · {formatTime(booking.start_time)} – {formatTime(booking.end_time)}</>}
             {!booking._group && booking.coach_name ? <> · {t('dash.up.coach', { name: booking.coach_name })}</> : null}
             {!booking._group && <PoolLink id={booking.location_id} prefix=" · " />}
-            {(() => { const bc = bandColorOf(booking.level_min, booking.level_max); return bc && booking.level_min != null && booking.level_max != null ? <span style={{ fontSize: '10px', fontWeight: 700, marginLeft: '6px', background: `${bc}22`, color: bc, border: `1px solid ${bc}55`, borderRadius: '10px', padding: '2px 8px', whiteSpace: 'nowrap' }}>{t('dash.lesson.levelBadge', { r: bandRange(booking.level_min, booking.level_max) })}</span> : null })()}
+            {(() => { const bc = bandColorOf(booking.level_min, booking.level_max)
+              // Every level (1–7) says nothing, so no chip; the text is the band's
+              // colour darkened, for contrast (100-role review, 2026-12-19: 2.1:1).
+              const all = (booking.level_min ?? 1) <= 1 && (booking.level_max ?? 7) >= 7
+              return bc && !all && booking.level_min != null && booking.level_max != null ? <span style={{ fontSize: '10px', fontWeight: 700, marginLeft: '6px', background: `${bc}22`, color: `color-mix(in srgb, ${bc} 55%, #000)`, border: `1px solid ${bc}55`, borderRadius: '10px', padding: '2px 8px', whiteSpace: 'nowrap' }}>{t('dash.lesson.levelBadge', { r: bandRange(booking.level_min, booking.level_max) })}</span> : null })()}
           </span>
           {isToday && <span className="msa-lesson-daybadge" style={{ fontSize: '10px', fontWeight: 700, background: AMBER, color: NAVY, borderRadius: '10px', padding: '2px 8px' }}>{t('dash.up.today')}</span>}
           {isTomorrow && <span className="msa-lesson-daybadge" style={{ fontSize: '10px', fontWeight: 700, background: '#eef2f8', color: '#56647d', borderRadius: '10px', padding: '2px 8px' }}>{t('dash.up.tomorrow')}</span>}
@@ -4618,9 +4650,23 @@ export default function DashboardPage() {
             // not those (50-role test, 2026-11-05).
             // With large text the coach goes (.co), never the rest (20-role
             // test: the whole line was hidden, 已報到 with it).
-            const sub = [alsoIn.length ? t('dash.nextLine.alsoIn', { names: alsoIn.join(' & ') }) : null,
+            const sub0 = [alsoIn.length ? t('dash.nextLine.alsoIn', { names: alsoIn.join(' & ') }) : null,
               hot ? (left > 0 ? (left <= 120 ? t('dash.nextLine.inMin', { n: left }) : null) : t('dash.nextLine.now')) : null,
               hot ? null : next.is_trial ? t('common.assessment') : t('dash.next.lesson')].filter(Boolean).join(' · ')
+            // Another child's lesson later the same day (100-role review,
+            // 2026-12-19: Chloe's 10:35 was nowhere on 首頁). Before the coach,
+            // so large text drops the coach first.
+            const later = upcomingBookings.find(b => b !== next && b.status === 'confirmed' && b.session_date === next.session_date
+              && mins(b.start_time) > mins(next.start_time) && seatsOf(b).some(m => !m.checked_in && !seats.some(x => x.student_id === m.student_id)))
+            const laterWho = later ? seatsOf(later).find(m => !m.checked_in && !seats.some(x => x.student_id === m.student_id)) : undefined
+            const thenTxt = later && laterWho?.student_name
+              ? t('dash.nextLine.then', { name: laterWho.student_name.split(' ')[0], time: (() => {
+                // Same morning or afternoon as the line above: no AM/PM, so it fits.
+                const lt = formatTime(later.start_time), nt = formatTime(next.start_time)
+                const suf = (x: string) => (x.match(/\s*[AP]M$/i) || [''])[0]
+                return suf(lt) && suf(lt).trim() === suf(nt).trim() ? lt.slice(0, lt.length - suf(lt).length) : lt
+              })() }) : ''
+            const sub = [sub0, thenTxt].filter(Boolean).join(' · ')
             const coachPart = next.coach_name ? t('dash.up.coach', { name: next.coach_name }) : ''
             return (
               <div className={'msa-nextline' + (hot ? ' hot' : '')}>

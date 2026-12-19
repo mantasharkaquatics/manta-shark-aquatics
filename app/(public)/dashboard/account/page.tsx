@@ -12,6 +12,7 @@ import { useDialogFocus } from '@/lib/use-dialog-focus'
 import { isAdultOn, missingHolderColumn } from '@/lib/account-holder'
 import { MedicalQuestion, SafetyEditor } from '@/components/SafetyFields'
 import ContactChange from '@/components/ContactChange'
+import PasswordChange from '@/components/PasswordChange'
 import GuardianSection from '@/components/GuardianSection'
 import AccountPrivacy from '@/components/AccountPrivacy'
 import LoadFailed from '@/components/LoadFailed'
@@ -71,6 +72,8 @@ export default function AccountPage() {
   const [kidSheet, setKidSheet] = useState<string | null>(null)
   // Changing their own email or phone (owner, 2026-10-22).
   const [contactEdit, setContactEdit] = useState<'email' | 'phone' | null>(null)
+  // 修改密碼: everyone's own login, view-only members and guardians too.
+  const [pwOpen, setPwOpen] = useState(false)
   const [contactSaved, setContactSaved] = useState<string | null>(null)
   // Signed in as the family's second guardian, not the main account (owner,
   // 2026-10-22): the account's email and phone are the main account's to change.
@@ -294,6 +297,21 @@ export default function AccountPage() {
                 </div>
               ))}
             </div>
+            {/* The password of whoever is signed in (100-role review, 2026-12-19). */}
+            <div className="ac-grid" style={{ marginTop: 14 }}>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <div className="ac-k">{t('account.pw.label')}</div>
+                <div className="ac-v" style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+                  <span aria-hidden="true" style={{ letterSpacing: 2 }}>••••••••</span>
+                  <button type="button" className="tap-auto ac-hit" onClick={() => { setContactSaved(null); setPwOpen(true) }}
+                    aria-label={t('account.pw.title')}
+                    style={{ background: 'none', border: 'none', padding: 0, color: '#1f5fbf', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                    {t('account.contact.change')}
+                  </button>
+                </div>
+              </div>
+            </div>
+            {pwOpen && <PasswordChange onClose={() => setPwOpen(false)} onDone={() => setContactSaved(t('account.pw.done'))} />}
             {isGuardian && <p className="ac-note" style={{ marginTop: 10 }}>{t(viewOnly ? 'account.guardian.viewerOnly' : 'account.guardian.mainOnly')}</p>}
             {contactSaved && <div className="ac-okmsg" role="status" style={{ marginTop: 10 }}>✓ {contactSaved}</div>}
             {contactEdit && (

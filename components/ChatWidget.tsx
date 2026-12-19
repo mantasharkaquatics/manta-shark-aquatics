@@ -65,6 +65,10 @@ function sitePath(url: string): string | null {
    school-colour version: light page, white bubbles, the family's own in navy,
    small round pictures, the school's notices as small cards. */
 const STARTERS = ['leave', 'move', 'makeup', 'pay'] as const
+/* A visitor's first questions (100-role review, 2026-12-19: the visitor chat
+   opened with one line and nothing to tap). Each sent one uses one of the
+   visitor's messages; 'person' opens the ask-a-person form instead. */
+const GUEST_STARTERS = ['assess', 'nervous', 'needs', 'person'] as const
 
 const PAGE_CSS = `
 .pc { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; font-family: ${FONT_BODY}; background: ${BRAND.paper}; }
@@ -123,9 +127,9 @@ const PAGE_CSS = `
    and 11px below; the photo and send buttons sit 16px in from the screen's
    edges. While the keyboard is down the row sits just above the home
    indicator (2px over its band -- owner: lower). */
-.pc-starts { display: flex; gap: 8px; overflow-x: auto; padding: 4px 16px 0; background: ${BRAND.paper}; scrollbar-width: none; }
+.pc-starts { display: flex; gap: 8px; overflow-x: auto; padding: 4px 16px 4px; background: ${BRAND.paper}; scrollbar-width: none; }
 .pc-starts::-webkit-scrollbar { display: none; }
-.pc-starts button { flex: none; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #c9d8ee; background: #fff; color: ${BRAND.blue}; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.pc-starts button { flex: none; height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #c9d8ee; background: #fff; color: ${BRAND.blue}; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .pc-starts button:disabled { opacity: .5; }
 .pc-inp { display: flex; gap: 10px; align-items: center; padding: 15px 16px max(11px, calc(var(--app-sab, 0px) + 2px)); background: ${BRAND.paper}; }
 .pc-inp:focus-within { padding-bottom: 11px; }
@@ -1417,6 +1421,18 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
             )}
           </div>
 
+          {guest && mode !== 'human' && !limited && !messages.some((m: any) => m.sender_type === 'parent') && (
+            <div role="group" aria-label={t('chat.start.label')} style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '8px 16px 10px' }}>
+              {GUEST_STARTERS.map(k => (
+                <button key={k} type="button" className="tap-auto" disabled={sending}
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => (k === 'person' ? (setContactErr(null), setContactOpen(true)) : sendMessage(t('chat.gstart.' + k + '.text')))}
+                  style={{ minHeight: '40px', padding: '0 14px', borderRadius: '999px', border: '1px solid #c9d8ee', background: '#fff', color: BLUE, font: 'inherit', fontSize: '14px', fontWeight: 800, cursor: 'pointer' }}>
+                  {t('chat.gstart.' + k)}
+                </button>
+              ))}
+            </div>
+          )}
           {about && (
             <div className="pc-about" role="status" style={{ fontSize: '13px', color: '#16294a', background: '#eef4fc', borderTop: '1px solid #c9d8ee', padding: '9px 16px', display: 'flex', gap: '10px', alignItems: 'center' }}>
               <span aria-hidden="true"><Icon name="calendar" /></span>

@@ -142,7 +142,7 @@ export default function LoginPage() {
           <div>
             <div className="flex items-baseline justify-between gap-3 mb-1.5">
               <label htmlFor="login-password" className="block text-sm font-medium text-[#16294a]">{t('login.password')}</label>
-              <Link href="/forgot-password" onClick={() => { try { if (email.trim()) sessionStorage.setItem('msa_forgot_email', email.trim()) } catch {} }} className="text-sm text-[#2050a0] hover:underline font-semibold">{t('login.forgot')}</Link>
+              <Link href="/forgot-password" onClick={() => { try { if (email.trim()) sessionStorage.setItem('msa_forgot_email', email.trim()) } catch {} }} className="tap-pad text-sm text-[#2050a0] hover:underline font-semibold">{t('login.forgot')}</Link>
             </div>
             <div ref={pwBox}>
               <PasswordField id="login-password" value={password} onChange={v => { setPassword(v); if (bad === 'password') setBad(null) }} onEnter={handleLogin}
@@ -159,7 +159,7 @@ export default function LoginPage() {
         </div>
         <p className="text-center text-sm text-[#56647d] mt-6">
           {t('login.noAccount')}{' '}
-          <Link href={signUpHref} className="text-[#2050a0] hover:underline font-bold">{t('login.signUp')}</Link>
+          <Link href={signUpHref} className="tap-pad text-[#2050a0] hover:underline font-bold">{t('login.signUp')}</Link>
         </p>
         {/* No coach link here (owner, 2026-10-13): this is the families' page,
             and coaches reach their PIN page from the footer's "Coach login". */}

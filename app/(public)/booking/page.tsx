@@ -3399,7 +3399,8 @@ export default function BookingPage() {
                           display: 'inline-block',
                           background: `${color}20`, border: `1px solid ${color}40`,
                           borderRadius: '20px', padding: '4px 12px',
-                          fontSize: '13px', fontWeight: 700, color, whiteSpace: 'nowrap',
+                          // The text a shade darker than the chip, for contrast (100-role review).
+                          fontSize: '13px', fontWeight: 700, color: `color-mix(in srgb, ${color} 72%, #000)`, whiteSpace: 'nowrap',
                           fontVariantNumeric: 'tabular-nums',
                         }}>
                           {listed < full && (
@@ -3547,6 +3548,22 @@ export default function BookingPage() {
             t('booking.way.sameCta'),
             takeSameAsLast,
           ) : null
+          // Already in a weekly class of this course: say so, with the way to
+          // change its time (100-role review, 2026-12-19: a family wanting
+          // another time came here and was offered a second weekly class).
+          const hasFc = !renewFc && inFixed ? myFixedHere.find((f: any) => !f.renewOpen && f.left > 0) : null
+          const hasLine = hasFc && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderRadius: '14px', background: '#fff', border: '1px solid #dbe4f2', fontSize: '14px', color: NAVY }}>
+              <div style={{ flex: 1, minWidth: 0, lineHeight: 1.4 }}>
+                {t('booking.way.hasFixed', { name: who, weekday: wkName(hasFc.weekday), time: formatTime(hasFc.time) })}
+                <span style={{ display: 'block', color: '#56647d', fontSize: '13px' }}>{t('booking.way.hasFixedQ')}</span>
+              </div>
+              <button type="button" className="kb-focus tap-auto" onClick={() => router.push(`/dashboard/fixed-class/${hasFc.id}?move=1`)}
+                style={{ flex: 'none', minHeight: '44px', background: 'none', border: 0, padding: '0 2px', font: 'inherit', fontWeight: 800, color: '#2050a0', cursor: 'pointer' }}>
+                {t('booking.way.hasFixedCta')} ›
+              </button>
+            </div>
+          )
           return (
             <div>
               <SectionTitle title={t('booking.way.title')} gap={14} />
@@ -3554,6 +3571,7 @@ export default function BookingPage() {
               {!wayReady ? <SkeletonCards n={2} /> : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   {ready}
+                  {hasLine}
                   {ready && <div style={{ fontSize: '13px', fontWeight: 700, color: '#56647d', margin: '6px 2px 0' }}>{t('booking.way.or')}</div>}
                   {card('fixed', <>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

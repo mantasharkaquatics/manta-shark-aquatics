@@ -167,6 +167,8 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
         .h-step h4 { margin: 2px 0 3px; font-size: 15px; }
         .h-step p { margin: 0; font-size: 13.5px; color: ${BRAND.mute}; line-height: 1.55; }
         .h-steps .h-btn { width: 100%; margin-top: 14px; }
+        .h-signin { margin: 12px 0 0; font-size: 15px; text-align: center; opacity: .92; }
+        .h-signin a { font-weight: 800; color: inherit; text-decoration: underline; text-underline-offset: 3px; display: inline-block; padding: 8px 2px; }
 
         .h-sec { padding: 88px 0; }
         /* Adaptive swim: one navy band between the programmes and the why. */
@@ -353,6 +355,9 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
               {signedIn
                 ? <Link className="h-btn dark tap-auto" href="/dashboard">{t('home.start.ctaSignedIn')}</Link>
                 : <Link className="h-btn dark tap-auto" href="/register">{t('home.start.cta')}</Link>}
+              {/* The first launch is for families who already swim with us
+                  (100-role review, 2026-12-19: Sign in was two taps away). */}
+              {!signedIn && <p className="h-signin">{t('home.signInLine')} <Link href="/login">{t('home.signInLink')}</Link></p>}
             </aside>
           </div>
         </header>
@@ -413,7 +418,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
                 <h2>{t('home.why.title')}</h2>
               </div>
               <div className="h-pts">
-                {([['7', 1], [<Icon key="m" name="medal" />, 2], [<Icon key="n" name="pencil" />, 3]] as const).map(([icon, n]) => (
+                {([[<Icon key="p" name="map" />, 1], [<Icon key="m" name="doc" />, 2], [<Icon key="n" name="pencil" />, 3]] as const).map(([icon, n]) => (
                   <div className="h-pt" key={n}>
                     <i aria-hidden>{icon}</i>
                     <div>
@@ -510,6 +515,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
                 : <Link className="h-btn gold tap-auto" href="/register">{t('home.final.cta')}</Link>}
               <Link className="h-btn ghost tap-auto" href={localePath('/plans', locale)}>{t('home.hero.prices')}</Link>
             </div>
+            {!signedIn && <p className="h-signin">{t('home.signInLine')} <Link href="/login">{t('home.signInLink')}</Link></p>}
           </div>
         </section>
       </div>

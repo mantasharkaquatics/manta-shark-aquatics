@@ -91,6 +91,7 @@ const ICON: Record<string, string> = {
   block_cancellation_notice: 'warn', team_practice_cancelled: 'warn',
   booking_confirmed: 'calendar', booking_series_confirmed: 'calendar', booking_rescheduled: 'calendar', booking_cancelled: 'calendar',
   partner_booking_invite: 'calendar', partner_reschedule_requested: 'calendar', partner_booking_confirmed: 'calendar', partner_booking_rejected: 'calendar',
+  voucher_expiring: 'ticket', fixed_class_renewal: 'calendar', low_balance: 'card', invoice: 'receipt', team_payment_failed: 'warn',
 }
 
 /** A notice's url without the ?at= the list reads. */

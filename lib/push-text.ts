@@ -35,7 +35,17 @@ const PUSHED: Partial<Record<EmailType, PushCategory>> = {
   partner_reschedule_requested: 'bookings',
   partner_booking_confirmed: 'bookings',
   partner_booking_rejected: 'bookings',
+  // Money notices (100-role review, 2026-12-19: email only, so an app-only
+  // family could lose a make-up or its held time). Under the 'bookings'
+  // switch, which the family can turn off.
+  voucher_expiring: 'bookings',
+  fixed_class_renewal: 'bookings',
+  low_balance: 'bookings',
+  invoice: 'bookings',
 }
+
+/** Not about one lesson: no ?at= chip in the 通知 list. */
+const NO_AT = new Set<EmailType>(['voucher_expiring', 'fixed_class_renewal', 'low_balance', 'invoice'])
 
 /** "today", "tomorrow" or "on Fri, Oct 30" / "10/30（五）" -- fmtDate, the one way dates are written (20-role test). */
 function dayText(L: Locale, t: T, d?: string, absolute = false): string {
@@ -89,7 +99,7 @@ export function pushOfEmail(p: EmailPayload): PushMessage | null {
   const times = (p.times as string[] | undefined) || []
   const at = p.type === 'partner_reschedule_requested' ? lessonAt(p.newDate as string | undefined, p.newTime as string | undefined)
     : p.type === 'booking_series_confirmed' && dates.length ? lessonAt(dates[0], times[0] || (p.time as string | undefined))
-    : p.type === 'waitlist_offer' ? undefined
+    : p.type === 'waitlist_offer' || NO_AT.has(p.type) ? undefined
     : lessonAt(p.date as string | undefined, p.time as string | undefined)
   // abs: the 通知 list's words -- a date, never "today" / "tomorrow".
   const words = (L: Locale, abs: boolean): { title: string; body: string } => {
@@ -140,6 +150,29 @@ export function pushOfEmail(p: EmailPayload): PushMessage | null {
           return { title: t('push.pYes.title'), body: t('push.pYes.body', v) }
         case 'partner_booking_rejected':
           return { title: t('push.pNo.title'), body: t('push.pNo.body', v) }
+        case 'voucher_expiring': {
+          const names = (p.studentNames || []).map(n => String(n).trim().split(/\s+/)[0]).filter(Boolean)
+          return { title: t('push.voucherExp.title'), body: t('push.voucherExp.body', {
+            who: names.length ? names.join(L === 'en' ? ' & ' : '、') : t('push.yourSwimmer'), day: dayText(L, t, p.expiresOn, true) }) }
+        }
+        case 'fixed_class_renewal': {
+          const names = (p.studentNames || []).map(n => String(n).trim().split(/\s+/)[0]).filter(Boolean)
+          const kid = names.length ? names.join(L === 'en' ? ' & ' : '、') : t('push.yourSwimmer')
+          return { title: t('push.renew.title'), body: p.expiresOn
+            ? t('push.renew.body', { who: kid, day: fmtDate(new Date(p.expiresOn + 'T12:00:00Z'), dateTag(L), {
+              month: L === 'en' ? 'short' : 'numeric', day: 'numeric', weekday: 'short', timeZone: 'UTC' }) })
+            : t('push.renew.bodyNoHold', { who: kid }) }
+        }
+        case 'low_balance':
+          return { title: t('push.lowBal.title'), body: (p.weeksLeft ?? 0) < 1
+            ? t('push.lowBal.body0', { n: Number(p.balance ?? 0).toLocaleString('en-US') })
+            : t('push.lowBal.body', { n: Number(p.balance ?? 0).toLocaleString('en-US'), weeks: Math.floor(p.weeksLeft ?? 0) }) }
+        case 'invoice': {
+          const amt = Number(p.amount)
+          return { title: t('push.paid.title'), body: Number.isFinite(amt) && amt > 0
+            ? t('push.paid.body', { amount: '$' + amt.toLocaleString('en-US', { maximumFractionDigits: 2 }) })
+            : t('push.paid.bodyNoAmount') }
+        }
         default:
           return { title: '', body: '' }
       }
@@ -151,6 +184,10 @@ export function pushOfEmail(p: EmailPayload): PushMessage | null {
     viewerOk: VIEWER_COPY.has(p.type),
     // The lesson list: the app's 課表 tab (the whole dashboard in a browser).
     url: p.type === 'waitlist_offer' ? sitePath(p.linkUrl as string | undefined, '/booking')
+      : p.type === 'fixed_class_renewal' ? sitePath(p.linkUrl as string | undefined, '/dashboard/me')
+      : p.type === 'voucher_expiring' ? '/dashboard?vouchers=1'
+      : p.type === 'low_balance' ? '/plans'
+      : p.type === 'invoice' ? '/dashboard/me'
       : p.type === 'partner_booking_invite' ? '/dashboard/schedule#invites' : '/dashboard/schedule',
     text: (L) => words(L, false),
     logText: (L) => words(L, true),
@@ -264,5 +301,29 @@ export async function logProgress(svc: SupabaseClient, opts: { studentId: string
     })
   } catch (e) {
     console.warn('push: progress log failed', e instanceof Error ? e.message : '')
+  }
+}
+
+/** A Swim Team card charge failed (100-role review, 2026-12-19: the webhook
+ *  only marked past_due; no email, push or bell row). Opens that swimmer's
+ *  team card, whose button now reads 更新信用卡. Never throws. */
+export async function pushTeamPaymentFailed(svc: SupabaseClient, studentId: string): Promise<void> {
+  try {
+    const { data: s } = await svc.from('students').select('parent_id, full_name').eq('id', studentId).maybeSingle()
+    const st = s as { parent_id?: string | null; full_name?: string | null } | null
+    if (!st?.parent_id) return
+    const first = String(st.full_name || '').trim().split(/\s+/)[0] || ''
+    await pushFamily(svc, st.parent_id, {
+      category: 'bookings',
+      kind: 'team_payment_failed',
+      viewerOk: false,
+      url: `/dashboard?team=${encodeURIComponent(studentId)}`,
+      text: (L) => {
+        const t = getT(L) as T
+        return { title: t('push.teamFail.title'), body: t('push.teamFail.body', { who: first || t('push.yourSwimmer') }) }
+      },
+    })
+  } catch (e) {
+    console.warn('push: team payment push failed', e instanceof Error ? e.message : '')
   }
 }

@@ -166,7 +166,9 @@ export default function StrokeMap({ studentName, look, currentLevel, percentBySk
   const rowLine = (r: TrackRow): string => {
     if (r.id === 'sf') {
       if (r.best === TRACKS.sf.length - 1) return t('smap.safe.all')
-      return r.now >= 0 ? t('smap.row.learn', { noun: noun('sf', r.now) }) : ''
+      // Never empty: a screen reader read "水中自保：" with nothing after it
+      // (100-role review, 2026-12-19).
+      return r.now >= 0 ? t('smap.row.learn', { noun: noun('sf', r.now) }) : t('smap.row.none')
     }
     const can = r.best < 0 ? '' : r.best === 0 ? t('smap.row.can.1', { noun: noun(r.id, 0) }) : t('smap.row.can.' + (r.best + 1))
     const learn = r.now < 0 ? '' : r.now <= 3 ? t('smap.row.learn', { noun: noun(r.id, r.now) }) : t('smap.row.learn.' + (r.now + 1))

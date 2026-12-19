@@ -54,11 +54,20 @@ export async function POST(req: NextRequest) {
     if (!customerId) return NextResponse.json({ error: 'Subscription has no customer' }, { status: 500 })
     // Owner 2026-07-23: Manage opens the portal HOME (cards, invoices, cancel button);
     // the parent chooses to cancel themselves - no direct deep-link into the cancel flow.
-    const session = await stripe.billingPortal.sessions.create({
-      customer: customerId,
-      // From the app: a page that opens the app again (lib/app-return.ts).
-      return_url: fromApp(req) ? appReturnUrl(req, 'portal', 'cancel') : `${req.nextUrl.origin}/dashboard`,
-    })
+    // From the app: a page that opens the app again (lib/app-return.ts).
+    const return_url = fromApp(req) ? appReturnUrl(req, 'portal', 'cancel') : `${req.nextUrl.origin}/dashboard`
+    // A failed charge: straight to changing the card (100-role review,
+    // 2026-12-19: the button said 管理 and opened the portal's home). If the
+    // portal refuses that flow, its home as before.
+    if (body.card === true && tm.status === 'past_due') {
+      try {
+        const s2 = await stripe.billingPortal.sessions.create({ customer: customerId, return_url, flow_data: { type: 'payment_method_update' } } as Stripe.BillingPortal.SessionCreateParams)
+        return NextResponse.json({ url: s2.url })
+      } catch (e: any) {
+        console.warn('portal: card update flow refused, opening the portal home:', e?.message)
+      }
+    }
+    const session = await stripe.billingPortal.sessions.create({ customer: customerId, return_url })
     return NextResponse.json({ url: session.url })
   } catch (e: any) {
     console.error('portal session failed:', e?.message)

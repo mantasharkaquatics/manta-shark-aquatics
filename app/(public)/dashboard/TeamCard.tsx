@@ -44,6 +44,7 @@ export default function TeamCard({ memberships, viewer = false, mainName = '', p
   const t = useT()
   if (memberships.length === 0) return null
   const RED = '#e05a4a'
+  const AMBER_BTN = '#f0a000'
   // Weekday names in the reader's language (were hard-coded English -- found
   // 2026-10-05). 2026-01-04 is a Sunday, so +weekday gives that day.
   const day3 = (wd: number) => fmtDate(new Date(2026, 0, 4 + wd), dateTag(locale), { weekday: 'short' })
@@ -73,10 +74,10 @@ export default function TeamCard({ memberships, viewer = false, mainName = '', p
     }
     return Object.values(g).map(x => ({ days: dayText(x.days), time: `${t12tc(x.st)} – ${t12tc(x.en)}`, coach: x.coach, loc: x.loc }))
   }
-  const openPortal = async (id: string) => {
+  const openPortal = async (id: string, card = false) => {
     setPortalLoading(id)
     try {
-      const r = await fetch('/api/team/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ membership_id: id }) })
+      const r = await fetch('/api/team/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ membership_id: id, card }) })
       const j = await r.json()
       if (r.ok && j.url) { await openPayment(j.url); return }
       const k = errorKey(j.error)
@@ -146,10 +147,18 @@ export default function TeamCard({ memberships, viewer = false, mainName = '', p
               </>
             })() : m.cancels_at ? <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: '#c2621a', background: '#fdf1e6', border: '1px solid #f3cfae', borderRadius: '20px', padding: '3px 10px' }}>{t('team.cancels', { date: fmtDate(new Date(m.cancels_at), intlOf(locale), { month: 'short', day: 'numeric' }) })}</span> : <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: m.status === 'active' ? '#1f7a57' : '#c2621a', background: m.status === 'active' ? '#e6f4ee' : '#fdf1e6', border: m.status === 'active' ? '1px solid #b7e0cc' : '1px solid #f3cfae', borderRadius: '20px', padding: '3px 10px' }}>{m.status === 'active' ? t('team.active') : t('team.pastDue')}</span>}
             {!m.is_prepaid && (
+            m.status === 'past_due' ? (
+              /* A failed charge says what to do (100-role review, 2026-12-19). */
+              <button onClick={() => openPortal(m.id, true)} disabled={portalLoading === m.id} className="tap-auto"
+                style={{ minHeight: '36px', padding: '6px 14px', borderRadius: '8px', border: 'none', background: AMBER_BTN, color: '#16294a', fontSize: '12.5px', fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                {portalLoading === m.id ? '...' : t('team.updateCard')}
+              </button>
+            ) : (
             <button onClick={() => openPortal(m.id)} disabled={portalLoading === m.id}
               style={{ padding: '5px 12px', borderRadius: '8px', border: '1px solid #e3ebf6', background: 'transparent', color: '#56647d', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}>
               {portalLoading === m.id ? '...' : t('team.manage')}
             </button>
+            )
             )}
             </div>}
           </div>

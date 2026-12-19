@@ -25,6 +25,7 @@ import Icon from '@/components/ui/Icon'
 import LoadFailed from '@/components/LoadFailed'
 import { AFTER_TOPUP_KEY } from '@/lib/after-topup'
 import { afterSpend, pointsText } from '@/lib/points-split'
+import { BASE_POINTS } from '@/lib/points'
 import { useFamilyRole } from '@/lib/use-viewer'
 
 type FC = {
@@ -75,6 +76,12 @@ button.fc-rc:disabled { cursor: not-allowed; color: #a7b2c4; background: #f6f9fd
 .fc-leave .what { background: #f6f9fd; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; font-weight: 600; color: #16294a; }
 .fc-leave .what small { display: block; font-size: 12px; font-weight: 400; color: #56647d; margin-top: 3px; }
 .fc-leave p { font-size: 13px; color: #56647d; line-height: 1.6; margin: 0 0 20px; }
+.fc-cost { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #fff8ec; border: 1px solid #f3d9a6; display: flex; align-items: center; gap: 10px; font-size: 14px; color: #16294a; }
+.fc-cost > div { flex: 1; min-width: 0; line-height: 1.45; }
+.fc-cost small { display: block; font-size: 13.5px; color: #7a5a12; }
+.fc-cost.ok { background: #f2faf5; border-color: #cfe9da; }
+.fc-cost.ok small { color: #1f7a57; }
+.fc-cost a { flex: none; font-weight: 800; color: #2050a0; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
 .fc-sum { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: #f6f9fd; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
 .fc-sum div { display: flex; justify-content: space-between; gap: 12px; }
 .fc-sum span:last-child { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -254,6 +261,34 @@ export default function FixedClassPage() {
   // normally last + 7, but never a day the class is not on -- a last date
   // left on the old weekday by a change of slot put every renewal on that
   // day, and the server refused them all (found 2026-10-15).
+  // What renewing will cost, said before the renewal opens (100-role review,
+  // 2026-12-19: a family learned it was short only once the window opened,
+  // with a week of hold left). An estimate at the base price; the renewal's
+  // own preview says the exact figure.
+  const [famBal, setFamBal] = useState<{ total: number; gift: number } | null>(null)
+  useEffect(() => {
+    if (fam === undefined || fam === 'viewer') return
+    let live = true
+    fetch('/api/parent/wallet', { cache: 'no-store' }).then(x => (x.ok ? x.json() : null)).catch(() => null)
+      .then(w => { if (live && w && typeof w.balance === 'number') setFamBal({ total: w.balance, gift: Number(w.balanceGranted) || 0 }) })
+    return () => { live = false }
+  }, [fam])
+  const renewCost = fc && BASE_POINTS[fc.courseSlug]
+    ? BASE_POINTS[fc.courseSlug] * (fc.minutes === 60 ? 2 : 1) * (fc.student2Id ? 2 : 1) * FIXED_CLASS_MIN_LESSONS : 0
+  const costLine = () => {
+    if (!fc || !famBal || !renewCost) return null
+    const short = renewCost - famBal.total
+    return (
+      <div className={'fc-cost' + (short > 0 ? '' : ' ok')}>
+        <div><b>{t('fixedPage.renew.cost', { n: FIXED_CLASS_MIN_LESSONS, points: renewCost.toLocaleString('en-US') })}</b>
+          <small>{short > 0
+            ? t('fixedPage.renew.short', { have: famBal.total.toLocaleString('en-US'), short: short.toLocaleString('en-US') })
+            : t('fixedPage.renew.enough', { have: famBal.total.toLocaleString('en-US') })}</small></div>
+        {short > 0 && <a href={`/plans?course=${encodeURIComponent(fc.courseSlug)}&short=${short}#buy`}>{t('booking.short.cta')} ›</a>}
+      </div>
+    )
+  }
+
   const renewStart = fc?.last ? addDays(fc.last, ((fc.weekday - new Date(fc.last + 'T12:00:00Z').getUTCDay() + 6) % 7) + 1) : ''
   const loadRenew = useCallback(async (w: number, keep?: Set<string>) => {
     if (!fc || !renewStart) return
@@ -383,6 +418,17 @@ export default function FixedClassPage() {
     } catch { setMErr(t('cart.err.network')) }
     setMBusy(false)
   }
+  // ?move=1 (the booking page's "想換時間？換時段 ›", 100-role review,
+  // 2026-12-19) opens the move once, as ?renew=1 opens the renewal.
+  const autoMoved = useRef(false)
+  useEffect(() => {
+    if (!fc || autoMoved.current || fam === undefined || fam === 'viewer') return
+    if (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('move') !== '1') return
+    autoMoved.current = true
+    try { const u = new URL(window.location.href); u.searchParams.delete('move'); window.history.replaceState(null, '', u.toString()) } catch {}
+    setMoveOpen(true); if (opts === null) loadOptions(); into(moveRef)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fc, fam])
   async function preview(o: Opt) {
     if (!fc) return
     setPick(o); setPlan(null); setMBusy(true); setMErr('')
@@ -672,19 +718,20 @@ export default function FixedClassPage() {
 
             <section className="ac-card" ref={renewRef} style={{ scrollMarginTop: 90 }}>
               <p className="ac-label">{t('fixedPage.renew.title')}</p>
-              {!fc.renewOpen ? (
+              {!fc.renewOpen ? (<>
                 <p className="ac-desc" style={{ marginBottom: 0 }}>
                   {fc.last ? t('fixedPage.renew.notYet', { date: day(addDays(fc.last, -21)) }) : ''}
                   {fc.holdUntil ? t('fixedPage.renew.held', { date: day(fc.holdUntil) }) : ''}
                 </p>
-              ) : (
+                {costLine()}
+              </>) : (
                 <>
                   <p className="ac-desc">
                     {t('fixedPage.renew.desc', { weekday: weekdayName(fc.weekday), time: formatTime12h(fc.time), date: day(renewStart), n: FIXED_CLASS_MIN_LESSONS })}
                     {fc.holdUntil ? t('fixedPage.renew.held', { date: day(fc.holdUntil) }) : ''}
                   </p>
                   {!renewOpenUI ? (
-                    busy ? <p className="ac-note">{t('booking.recur.loading')}</p> : null
+                    busy ? <p className="ac-note">{t('booking.recur.loading')}</p> : costLine()
                   ) : (
                     <>
                       {owed > 0 && (

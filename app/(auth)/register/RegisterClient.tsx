@@ -597,7 +597,7 @@ export default function RegisterClient() {
             ) : referralChecking && !referralOpen ? (
               <p className="text-sm text-[#56647d]">{t('register.ref.checking')}</p>
             ) : !referralOpen ? (
-              <button type="button" onClick={() => setReferralOpen(true)} className="tap-auto text-sm font-bold text-[#2050a0]">
+              <button type="button" onClick={() => setReferralOpen(true)} className="tap-auto tap-pad text-sm font-bold text-[#2050a0]">
                 {t('register.ref.ask')}
               </button>
             ) : null}
@@ -807,7 +807,7 @@ export default function RegisterClient() {
               {(!emailOk || !phoneVerified) ? t('register.verifyFirst') : t('register.toKids')}
             </button>
             <p className="text-center text-sm text-[#56647d]">
-              {t('register.haveAccount')} <Link href={signInHref} className="text-[#2050a0] hover:underline font-semibold">{t('register.signIn')}</Link>
+              {t('register.haveAccount')} <Link href={signInHref} className="tap-pad text-[#2050a0] hover:underline font-semibold">{t('register.signIn')}</Link>
             </p>
           </div>
         )}
@@ -897,7 +897,7 @@ export default function RegisterClient() {
               </button>
             </div>
             <p className="text-center text-sm text-[#56647d]">
-              {t('register.haveAccount')} <Link href={signInHref} className="text-[#2050a0] hover:underline font-semibold">{t('register.signIn')}</Link>
+              {t('register.haveAccount')} <Link href={signInHref} className="tap-pad text-[#2050a0] hover:underline font-semibold">{t('register.signIn')}</Link>
             </p>
           </div>
         )}

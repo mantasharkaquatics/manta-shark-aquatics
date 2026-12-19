@@ -452,7 +452,7 @@ export default function FamilyBooking({ kids, courses, location, balance, gift =
                     {BASE_POINTS[c.slug] != null && (
                       <div style={{ textAlign: 'right', flexShrink: 0 }}>
                         <div style={{ display: 'inline-block', background: `${color}20`, border: `1px solid ${color}40`, borderRadius: 20, padding: '4px 12px',
-                          fontSize: 13, fontWeight: 700, color, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{t('points.unit', { n: BASE_POINTS[c.slug] })}</div>
+                          fontSize: 13, fontWeight: 700, color: `color-mix(in srgb, ${color} 72%, #000)`, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{t('points.unit', { n: BASE_POINTS[c.slug] })}</div>
                         <div style={{ fontSize: 12, color: '#56647d', marginTop: 4 }}>{t('booking.perSwimmerShort')}</div>
                       </div>
                     )}
