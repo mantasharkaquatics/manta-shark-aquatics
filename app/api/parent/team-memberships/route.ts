@@ -108,7 +108,7 @@ export async function GET(req: Request) {
         state: isLapsedPrepaid(m) || m.status === 'expired' ? 'lapsed' : m.status === 'past_due' ? 'past_due' : 'active',
       }
     }
-    let invoices: { date: string; period_end: string | null; url: string | null }[] = []
+    let invoices: { id: string; date: string; period_end: string | null; url: string | null }[] = []
     const { data: invRows } = await svc
       .from('invoices')
       .select('id, issued_at, items')
@@ -116,6 +116,7 @@ export async function GET(req: Request) {
       .eq('status', 'paid')
       .order('issued_at', { ascending: false })
     invoices = (invRows || []).map((r: any) => ({
+      id: r.id,
       date: r.issued_at,
       period_end: r.items?.[0]?.period_end || null,
       url: `/api/invoices/${r.id}/pdf`,

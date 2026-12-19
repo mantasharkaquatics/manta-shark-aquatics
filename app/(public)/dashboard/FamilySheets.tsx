@@ -18,6 +18,7 @@ import Icon from '@/components/ui/Icon'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { openChat } from '@/lib/chat-open'
 import CountUp from '@/components/ui/CountUp'
+import ReceiptSheet, { receiptOpensInApp } from '@/components/ReceiptSheet'
 
 const NAVY = BRAND.navy
 const GOLD = BRAND.blue
@@ -180,6 +181,8 @@ export function PointsCard({ w, onBuy, zelle, historyFirst = false }: { w: Walle
   const [nextBefore, setNextBefore] = useState<string | null>(null)
   const [histBusy, setHistBusy] = useState(false)
   const [histFailed, setHistFailed] = useState(false)
+  // A receipt open in the app's sheet (owner, 2026-12-19: it went to Safari).
+  const [receipt, setReceipt] = useState<string | null>(null)
   // Where a swipe began. A ref, not state: it changes on every touchmove and
   // nothing on screen depends on it.
   const swipeFrom = useRef<{ x: number; y: number } | null>(null)
@@ -300,6 +303,7 @@ export function PointsCard({ w, onBuy, zelle, historyFirst = false }: { w: Walle
 
   return (
     <div style={{ background: '#fff', borderRadius: '14px', border: '1px solid #c9d8ee', padding: '20px' }}>
+      {receipt && <ReceiptSheet id={receipt} onClose={() => setReceipt(null)} />}
       <div style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '1.5px', textTransform: 'uppercase', color: '#56647d', marginBottom: '8px' }}>
         {t('points.card.title')}
       </div>
@@ -423,6 +427,7 @@ export function PointsCard({ w, onBuy, zelle, historyFirst = false }: { w: Walle
                     {/* The receipt for the money, on the line that spent it. */}
                     {row.invoice && (
                       <a href={`/api/invoices/${row.invoice.id}/pdf`} target="_blank" rel="noopener noreferrer"
+                        onClick={e => { if (row.invoice && receiptOpensInApp()) { e.preventDefault(); setReceipt(row.invoice.id) } }}
                         title={t('points.card.receiptTitle', { number: row.invoice.number })}
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '4px', padding: '6px 10px', minHeight: '36px', borderRadius: '8px', border: '1px solid #c9d8ee', fontSize: '13px', fontWeight: 700, color: GOLD, textDecoration: 'none' }}>
                         <span aria-hidden><Icon name="receipt" /></span>{t('points.card.receipt')}

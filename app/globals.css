@@ -713,3 +713,12 @@ html.msa-app .msa-toast { bottom: calc(var(--app-tab-h, 96px) + 10px) }
 .tm-btn.amber { background: #f0a000; border-color: #f0a000; color: #16294a; font-weight: 800 }
 .tm-btn:disabled { opacity: .6 }
 @media (prefers-reduced-motion: reduce) { .tm-chev { transition: none } }
+
+/* The app's receipt sheet (components/ReceiptSheet.tsx; owner, 2026-12-19).
+   Rows and buttons are the team card's (.tm-*). */
+.rc { padding: 0 2px 4px }
+.rc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.rc-who { font-size: 13px; color: #56647d; min-width: 0 }
+.rc-amt { font-size: 34px; font-weight: 800; color: #16294a; letter-spacing: -.5px; line-height: 1.15; margin-top: 4px; font-variant-numeric: tabular-nums }
+.rc-per { font-size: 13px; color: #56647d; margin-top: 2px }
+.rc .tm-rows { margin-top: 12px }

@@ -16,6 +16,7 @@ import { DEFAULT_LOCATION_ID } from '@/lib/locations'
 import { BRAND } from '@/lib/brand'
 import NoticeModal from '@/components/NoticeModal'
 import { openPayment } from '@/lib/pay-redirect'
+import ReceiptSheet, { receiptOpensInApp } from '@/components/ReceiptSheet'
 
 const GOLD = BRAND.blue
 const INTL_LOCALE: Record<string, string> = { en: 'en-US', 'zh-Hant': 'zh-TW', 'zh-Hans': 'zh-CN' }
@@ -31,7 +32,7 @@ export default function TeamCard({ memberships, viewer = false, mainName = '', p
     /** For a view-only member (no dates or money): lapsed, past_due or active (決定 11). */
     state?: 'lapsed' | 'past_due' | 'active'
     /** From Stripe (team-memberships route): the card charged and the next charge. */
-    card?: { brand: string; last4: string } | null; next_charge?: string | null; weekly_slots?: { weekday: number; start_time: string; end_time: string; coach_name: string; location_id?: string | null }[]; invoices?: { date: string; period_end: string | null; url: string | null }[] }[] }) {
+    card?: { brand: string; last4: string } | null; next_charge?: string | null; weekly_slots?: { weekday: number; start_time: string; end_time: string; coach_name: string; location_id?: string | null }[]; invoices?: { id?: string; date: string; period_end: string | null; url: string | null }[] }[] }) {
   const locale = useLocale()
   const [portalLoading, setPortalLoading] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -39,6 +40,8 @@ export default function TeamCard({ memberships, viewer = false, mainName = '', p
   // error, so not the "something went wrong" notice.
   const [doneMsg, setDoneMsg] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  // The receipt open in the app's sheet (owner, 2026-12-19: it went to Safari).
+  const [receipt, setReceipt] = useState<string | null>(null)
   const t = useT()
   if (memberships.length === 0) return null
   // Weekday names in the reader's language (were hard-coded English -- found
@@ -91,6 +94,7 @@ export default function TeamCard({ memberships, viewer = false, mainName = '', p
     <div className="tm-card">
       <NoticeModal title={t('common.noticeTitle')} message={notice} closeLabel={t('common.close')} onClose={() => setNotice(null)} />
       <NoticeModal title={t('dash.cancelDone.title')} message={doneMsg} closeLabel={t('common.close')} onClose={() => setDoneMsg(null)} />
+      {receipt && <ReceiptSheet id={receipt} onClose={() => setReceipt(null)} />}
       {!openAll && <div className="tm-h">{t('team.title')}</div>}
       {memberships.map((m, mi) => {
         const tier = m.team_tier_id ? tDb(locale, 'team_tiers', m.team_tier_id, m.tier_name) : m.tier_name
@@ -147,7 +151,8 @@ export default function TeamCard({ memberships, viewer = false, mainName = '', p
                     {inv.map((iv, i) => (
                       <div key={i} className="tm-inv-row">
                         <span>{dShort(iv.date)}{iv.period_end ? ` – ${dShort(iv.period_end)}` : ''}</span>
-                        {iv.url && <a href={iv.url} target="_blank" rel="noopener noreferrer" title={t('credit.downloadInvoiceFull')}>{t('credit.downloadInvoice')}</a>}
+                        {iv.url && <a href={iv.url} target="_blank" rel="noopener noreferrer" title={t('credit.downloadInvoiceFull')}
+                          onClick={e => { if (iv.id && receiptOpensInApp()) { e.preventDefault(); setReceipt(iv.id) } }}>{t('credit.downloadInvoice')}</a>}
                       </div>
                     ))}
                   </div>

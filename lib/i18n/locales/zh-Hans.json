@@ -3196,5 +3196,17 @@
   "team.row.receiptsNOne": "1 张",
   "team.changeCard": "换卡",
   "team.cancelRenew": "取消续订",
-  "team.resume": "恢复续订"
+  "team.resume": "恢复续订",
+  "receipt.title": "收据",
+  "receipt.paid": "已付款",
+  "receipt.row.paidOn": "付款日",
+  "receipt.row.method": "付款方式",
+  "receipt.row.items": "项目",
+  "receipt.row.number": "收据编号",
+  "receipt.method.card": "线上刷卡",
+  "receipt.method.terminal": "柜台刷卡",
+  "receipt.method.cash": "现金",
+  "receipt.method.zelle": "Zelle",
+  "receipt.method.other": "已付款",
+  "receipt.pdf": "存成 PDF"
 }

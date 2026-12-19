@@ -5,6 +5,7 @@ import { requireUser, familyOf } from '@/lib/api-auth'
 // Gmail address, outside the info@ group every email replies to.
 import { CONTACT_EMAIL } from '@/lib/site-config'
 import { createHash } from 'crypto'
+import { verifyReceiptLink } from '@/lib/receipt-link'
 
 // The "Print / Save as PDF" button (owner, 2026-10-22: a web receipt the
 // family can keep as a PDF). The page's CSP allows exactly this script by its
@@ -33,8 +34,11 @@ const esc = (v: unknown) => String(v ?? '')
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const auth = await requireUser()
-  if (!auth) {
+  // A link the app's receipt sheet signed for this one receipt, opened in the
+  // app's own browser, which has no session (lib/receipt-link.ts).
+  const signed = verifyReceiptLink(id, req.nextUrl.searchParams.get('e'), req.nextUrl.searchParams.get('s'))
+  const auth = signed ? null : await requireUser()
+  if (!signed && !auth) {
     // The receipt email links straight here (found 2026-10-07). A family
     // opening it signed out is sent to sign in and brought back, rather than
     // shown a bare JSON error. /login reads ?next= through sanitizeNext.
@@ -62,9 +66,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   // Parents may only download their own invoices; admins may download any
-  const { data: adminRow } = await supabase
-    .from('admins').select('id').eq('auth_user_id', auth.user.id).single()
-  if (!adminRow) {
+  const { data: adminRow } = auth ? await supabase
+    .from('admins').select('id').eq('auth_user_id', auth.user.id).single() : { data: null }
+  if (!signed && auth && !adminRow) {
     const { data: parentRow } = await familyOf(supabase, auth.user.id, 'id')
     if (!parentRow || invoice.parent_id !== parentRow.id) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -239,6 +243,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       // Second line of defence behind esc(): this page needs inline styles and
       // nothing else -- no script, no fetches, no frames (found 2026-10-05).
       // The one script is the print button, allowed by its hash.
+      // A signed link must not be kept or passed on by the browser.
+      ...(signed ? { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' } : {}),
       'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; script-src 'sha256-${PRINT_JS_HASH}'`,
     },
   })

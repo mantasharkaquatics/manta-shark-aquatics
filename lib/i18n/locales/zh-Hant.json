@@ -3196,5 +3196,17 @@
   "team.row.receiptsNOne": "1 張",
   "team.changeCard": "換卡",
   "team.cancelRenew": "取消續訂",
-  "team.resume": "恢復續訂"
+  "team.resume": "恢復續訂",
+  "receipt.title": "收據",
+  "receipt.paid": "已付款",
+  "receipt.row.paidOn": "付款日",
+  "receipt.row.method": "付款方式",
+  "receipt.row.items": "項目",
+  "receipt.row.number": "收據編號",
+  "receipt.method.card": "線上刷卡",
+  "receipt.method.terminal": "櫃台刷卡",
+  "receipt.method.cash": "現金",
+  "receipt.method.zelle": "Zelle",
+  "receipt.method.other": "已付款",
+  "receipt.pdf": "存成 PDF"
 }

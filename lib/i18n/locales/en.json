@@ -3196,5 +3196,17 @@
   "team.row.receiptsNOne": "1",
   "team.changeCard": "Change card",
   "team.cancelRenew": "Stop renewing",
-  "team.resume": "Keep renewing"
+  "team.resume": "Keep renewing",
+  "receipt.title": "Receipt",
+  "receipt.paid": "Paid",
+  "receipt.row.paidOn": "Paid on",
+  "receipt.row.method": "Paid by",
+  "receipt.row.items": "For",
+  "receipt.row.number": "Receipt no.",
+  "receipt.method.card": "Card, online",
+  "receipt.method.terminal": "Card, at the front desk",
+  "receipt.method.cash": "Cash",
+  "receipt.method.zelle": "Zelle",
+  "receipt.method.other": "Paid",
+  "receipt.pdf": "Save as PDF"
 }
