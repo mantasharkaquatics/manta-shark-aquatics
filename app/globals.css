@@ -678,3 +678,38 @@ html.msa-app .msa-toast { bottom: calc(var(--app-tab-h, 96px) + 10px) }
 @media screen and (max-height: 700px) {
   html.msa-app[data-text-size] .msa-mcard-news { display: none !important; }
 }
+
+/* The Swim Team card (app/(public)/dashboard/TeamCard.tsx; owner, 2026-12-19,
+   version C): white like the app's other cards, rows of label and value,
+   two plain buttons. */
+.tm-card { background: #fff; border-radius: 16px; border: 1px solid #e3ebf6; padding: 16px 16px 14px }
+.tm-h { font-size: 13px; font-weight: 800; color: #16294a; margin-bottom: 8px }
+.tm + .tm, .tm.tm-more { border-top: 1px solid #e3ebf6; margin-top: 16px; padding-top: 16px }
+.tm-top { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.tm-tier { font-size: 12.5px; color: #56647d; min-width: 0 }
+.tm-pill { flex-shrink: 0; font-size: 11.5px; font-weight: 700; border-radius: 99px; padding: 3px 10px; white-space: nowrap; color: #11703e; background: #e6f4ee }
+.tm-pill[data-tone="a"] { color: #9a4a10; background: #fdf1e6 }
+.tm-pill[data-tone="r"] { color: #b3261e; background: #fdecea }
+.tm-kid { font-size: 19px; font-weight: 800; color: #16294a; margin-top: 4px; line-height: 1.25 }
+.tm-sub { font-size: 12px; color: #56647d; margin-top: 1px }
+.tm-warn { margin-top: 8px; font-size: 13px; font-weight: 700; color: #b3261e }
+.tm-rows { margin-top: 10px }
+.tm-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid #eef2f8; font-size: 13.5px; color: #16294a }
+.tm-row > span { color: #56647d; flex-shrink: 0 }
+.tm-row > b, .tm-val { text-align: right; font-weight: 700; min-width: 0 }
+.tm-val { font-weight: 500; font-size: 13px; color: #33415c; line-height: 1.5 }
+.tm-val b { color: #16294a; font-weight: 700 }
+.tm-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: #2050a0; cursor: pointer; min-height: 0 }
+.tm-chev { display: inline-block; transition: transform .2s }
+.tm-chev.on { transform: rotate(90deg) }
+.tm-inv { padding: 2px 0 6px; display: flex; flex-direction: column; gap: 2px }
+.tm-inv-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: #56647d; font-variant-numeric: tabular-nums; padding: 4px 0 }
+.tm-inv-row a { font-weight: 700; color: #2050a0; text-decoration: none; padding: 4px 0 }
+.tm-over { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: #56647d; line-height: 1.45 }
+.tm-over a { font-weight: 800; text-decoration: underline }
+.tm-acts { display: flex; gap: 10px; margin-top: 12px }
+.tm-btn { flex: 1; min-height: 44px; border-radius: 12px; border: 1.5px solid #d5e0ef; background: #fff; color: #16294a; font-size: 14px; font-weight: 700; cursor: pointer }
+.tm-btn.quiet { color: #56647d }
+.tm-btn.amber { background: #f0a000; border-color: #f0a000; color: #16294a; font-weight: 800 }
+.tm-btn:disabled { opacity: .6 }
+@media (prefers-reduced-motion: reduce) { .tm-chev { transition: none } }

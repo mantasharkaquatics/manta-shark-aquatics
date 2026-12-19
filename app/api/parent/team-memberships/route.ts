@@ -6,6 +6,37 @@ import { allRows } from '@/lib/db-paging'
 import { DEFAULT_LOCATION_ID } from '@/lib/locations'
 import { addDaysYMD, formatDateLA, getTodayLA } from '@/lib/date'
 import { familyOf } from '@/lib/api-auth'
+import Stripe from 'stripe'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2026-05-27.dahlia' as any }) : null
+
+/* The card a monthly place is charged to and the day it is charged next,
+   read from Stripe (owner, 2026-12-19, version C: the team card shows them so
+   the family need not open Stripe's page to see them). Brand and last four
+   only. Anything that fails or is slow leaves both out; the card then reads
+   the next charge from the latest receipt as before. */
+async function subFacts(subId: string): Promise<{ card: { brand: string; last4: string } | null; next_charge: string | null }> {
+  const none = { card: null, next_charge: null }
+  if (!stripe) return none
+  try {
+    const sub = await stripe.subscriptions.retrieve(subId, {
+      expand: ['default_payment_method', 'customer.invoice_settings.default_payment_method'],
+    }, { timeout: 4000, maxNetworkRetries: 0 })
+    const pick = (pm: unknown) => (pm && typeof pm === 'object' && 'card' in pm ? (pm as Stripe.PaymentMethod).card : null)
+    const cust = typeof sub.customer === 'object' && sub.customer && !('deleted' in sub.customer && sub.customer.deleted) ? sub.customer as Stripe.Customer : null
+    const c = pick(sub.default_payment_method) || pick(cust?.invoice_settings?.default_payment_method)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const end = (sub.items?.data?.[0] as any)?.current_period_end ?? (sub as any).current_period_end
+    return {
+      card: c ? { brand: c.brand || 'card', last4: c.last4 || '' } : null,
+      next_charge: !sub.cancel_at_period_end && typeof end === 'number' ? new Date(end * 1000).toISOString() : null,
+    }
+  } catch (e) {
+    console.warn('[team-memberships] stripe facts unavailable:', e instanceof Error ? e.message : '')
+    return none
+  }
+}
 
 // Parent-facing team memberships. Same service-role pattern as /api/parent/wallet.
 export async function GET(req: Request) {
@@ -89,8 +120,12 @@ export async function GET(req: Request) {
       period_end: r.items?.[0]?.period_end || null,
       url: `/api/invoices/${r.id}/pdf`,
     }))
+    const facts = m.stripe_subscription_id && (m.status === 'active' || m.status === 'past_due')
+      ? await subFacts(m.stripe_subscription_id) : { card: null, next_charge: null }
     return {
       id: m.id,
+      card: facts.card,
+      next_charge: facts.next_charge,
       // The dashboard files each membership under its child in 我的方案.
       student_id: m.student_id,
       team_tier_id: m.team_tier_id || null,

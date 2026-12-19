@@ -9,8 +9,8 @@ import { familyOf } from '@/lib/api-auth'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-05-27.dahlia' as any })
 
-// POST { membership_id } → Stripe Customer Portal session URL for that
-// membership's subscription. Parent can cancel (at period end), update the
+// POST { membership_id, flow? } → Stripe Customer Portal session URL for that
+// membership's subscription (flow 'card' / 'cancel': that one step). Parent can cancel (at period end), update the
 // card, and view invoices there. Ownership is verified: the membership's
 // student must belong to the logged-in parent.
 export async function POST(req: NextRequest) {
@@ -52,19 +52,27 @@ export async function POST(req: NextRequest) {
     const sub = await stripe.subscriptions.retrieve(tm.stripe_subscription_id)
     const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer?.id
     if (!customerId) return NextResponse.json({ error: 'Subscription has no customer' }, { status: 500 })
-    // Owner 2026-07-23: Manage opens the portal HOME (cards, invoices, cancel button);
-    // the parent chooses to cancel themselves - no direct deep-link into the cancel flow.
     // From the app: a page that opens the app again (lib/app-return.ts).
     const return_url = fromApp(req) ? appReturnUrl(req, 'portal', 'cancel') : `${req.nextUrl.origin}/dashboard`
-    // A failed charge: straight to changing the card (100-role review,
-    // 2026-12-19: the button said 管理 and opened the portal's home). If the
-    // portal refuses that flow, its home as before.
-    if (body.card === true && tm.status === 'past_due') {
+    /* Version C (owner, 2026-12-19, replacing the 2026-07-23 "portal home
+       only" rule): the team card has two plain buttons, 換卡 and 取消續訂, and
+       each opens Stripe at that one step -- { flow: 'card' } the card form,
+       { flow: 'cancel' } the cancel confirmation (at the period's end, as the
+       portal is set up). { card: true } is the older app's past-due button.
+       After the step Stripe sends the family straight back. If Stripe refuses
+       a flow (e.g. cancelling switched off in the portal settings), the
+       portal's home as before. */
+    const flow = body.flow === 'cancel' ? 'cancel' : (body.flow === 'card' || body.card === true) ? 'card' : null
+    if (flow) {
+      const after_completion = { type: 'redirect', redirect: { return_url } }
+      const flow_data = flow === 'card'
+        ? { type: 'payment_method_update', after_completion }
+        : { type: 'subscription_cancel', subscription_cancel: { subscription: tm.stripe_subscription_id }, after_completion }
       try {
-        const s2 = await stripe.billingPortal.sessions.create({ customer: customerId, return_url, flow_data: { type: 'payment_method_update' } } as Stripe.BillingPortal.SessionCreateParams)
+        const s2 = await stripe.billingPortal.sessions.create({ customer: customerId, return_url, flow_data } as Stripe.BillingPortal.SessionCreateParams)
         return NextResponse.json({ url: s2.url })
-      } catch (e: any) {
-        console.warn('portal: card update flow refused, opening the portal home:', e?.message)
+      } catch (e) {
+        console.warn(`portal: ${flow} flow refused, opening the portal home:`, e instanceof Error ? e.message : "")
       }
     }
     const session = await stripe.billingPortal.sessions.create({ customer: customerId, return_url })
