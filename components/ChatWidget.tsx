@@ -131,6 +131,7 @@ const PAGE_CSS = `
 .pc-starts::-webkit-scrollbar { display: none; }
 .pc-starts button { flex: none; height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #c9d8ee; background: #fff; color: ${BRAND.blue}; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .pc-starts button:disabled { opacity: .5; }
+.pc-person { background: none; border: 0; padding: 0; min-height: 0; font: inherit; font-weight: 800; color: ${BRAND.blue}; cursor: pointer; }
 .pc-inp { display: flex; gap: 10px; align-items: center; padding: 15px 16px max(11px, calc(var(--app-sab, 0px) + 2px)); background: ${BRAND.paper}; }
 .pc-inp:focus-within { padding-bottom: 11px; }
 /* Typing shows as the box's own edge turning blue, not a ring around it
@@ -341,6 +342,11 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
   /* The next message goes to a person, not the assistant (lib/chat-open
      openChatToTeam; owner, 2026-11-04, 問題 15). */
   const [toTeam, setToTeam] = useState(false)
+  // 找真人: the next message goes to the desk; the box takes the focus.
+  const askPerson = () => {
+    setToTeam(true)
+    window.setTimeout(() => (inputRef.current as unknown as HTMLElement | null)?.focus(), 0)
+  }
   /* The lesson the family opened the chat from (lib/chat-open opts.about):
      offered above the box, and put at the head of the message if kept. */
   const [about, setAbout] = useState('')
@@ -1075,7 +1081,8 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
       <div className="pc" ref={panelRef} tabIndex={-1}>
         <style>{PAGE_CSS}</style>
         <div ref={liveRef} className="sr-only" aria-live="polite" aria-atomic="true" />
-        <div className="pc-mode">{mode === 'human' || (toTeam && !guest) ? t('chat.subtitleHuman') : t('chat.subtitle')}</div>
+        <div className="pc-mode">{mode === 'human' || (toTeam && !guest) ? t('chat.subtitleHuman') : t('chat.subtitle')}
+          {!guest && mode !== 'human' && !toTeam && <> · <button type="button" className="pc-person tap-auto" onMouseDown={e => e.preventDefault()} onClick={askPerson}>{t('chat.start.person')} ›</button></>}</div>
         <div className="pc-feed" ref={listRef} {...feedTouch}>
           {/* The conversation's shape while it loads (owner, 2026-12-02). */}
           {items.length === 0 && !historyReady && !threadErr && <SkeletonBubbles />}
@@ -1191,6 +1198,11 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
               <button key={k} type="button" className="tap-auto" disabled={sending || !threadId}
                 onMouseDown={e => e.preventDefault()} onClick={() => sendMessage(t('chat.start.' + k + '.text'))}>{t('chat.start.' + k)}</button>
             ))}
+            {/* A person, not the assistant (audit 2026-12-19 #1): only guests
+                had a way to ask for one. Sends nothing: the next message goes
+                to the desk, as the green line under the box says. */}
+            <button type="button" className="tap-auto" disabled={sending || !threadId}
+              onMouseDown={e => e.preventDefault()} onClick={askPerson}>{t('chat.start.person')}</button>
           </div>
         )}
         <div className="pc-inp">
@@ -1306,7 +1318,9 @@ export default function ChatWidget({ parentId, lift = 0, variant = 'float', even
               style={{ display: 'block', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
             <div style={{ flex: 1 }}>
               <div style={{ fontFamily: FONT_DISPLAY, fontWeight: 800, color: '#fff', fontSize: '16px' }}>{t('chat.title')}</div>
-              <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.7)' }}>{mode === 'human' || (toTeam && !guest) ? t('chat.subtitleHuman') : t('chat.subtitle')}</div>
+              <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.7)' }}>{mode === 'human' || (toTeam && !guest) ? t('chat.subtitleHuman') : t('chat.subtitle')}
+                {!guest && mode !== 'human' && !toTeam && <> · <button type="button" className="tap-auto" onMouseDown={e => e.preventDefault()} onClick={askPerson}
+                  style={{ background: 'none', border: 'none', padding: 0, minHeight: 0, color: '#fff', fontWeight: 800, fontSize: 'inherit', cursor: 'pointer', textDecoration: 'underline' }}>{t('chat.start.person')} ›</button></>}</div>
             </div>
             <button onClick={closePanel} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.75)', fontSize: '20px', cursor: 'pointer', padding: '4px' }} aria-label={t('common.close')}>✕</button>
           </div>

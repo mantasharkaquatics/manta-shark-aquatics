@@ -27,6 +27,7 @@ import { showToast } from '@/components/ui/Toast'
 import { Bone, SkeletonArea } from '@/components/ui/Skeleton'
 import TeamCard, { TeamSwipe } from './TeamCard'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import Sheet from '@/components/ui/Sheet'
 import { LEVEL_COLORS, stageProgress, resolveStage, stageNameKey, type StageProgress } from '@/lib/levels'
 import { REPORT_SHEET_CSS } from './report-sheet-css'
 import { MascotEmpty } from '@/components/MascotHelper'
@@ -535,6 +536,7 @@ html.msa-app [data-view="schedule"] .msa-main { padding-bottom: 0 }
    follows still says what it costs. */
 .msa-lsheet .msa-lesson-actions > button.msa-quiet-x { align-self: center; border: 0 !important; background: none !important; color: #6b778c !important;
   font-size: 14px !important; font-weight: 600 !important; padding: 10px 18px !important; min-height: 44px !important }
+.msa-lsheet-by { margin: 12px 2px 0; font-size: 12.5px; color: #6b778c; line-height: 1.5 }
 .msa-lsheet-more { display: flex; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid #e3ebf6 }
 .msa-lsheet-more button { flex: 1; min-height: 46px; border: 0; border-radius: 12px; background: #eef3fa; color: #2050a0; font: inherit;
   font-size: 15px; font-weight: 800; cursor: pointer }
@@ -1344,7 +1346,7 @@ type WaitItem = { id: string; kind: 'team' | 'group' | 'slot'; status: 'waiting'
 /** The family's waitlist places (lib/waitlist.ts, owner 2026-10-22): an
  *  offer first, with its deadline and a button to book it; then the places
  *  still waiting, with where they are in line. Nothing when there are none. */
-function WaitlistCard() {
+function WaitlistCard({ line = false }: { line?: boolean }) {
   const t = useT()
   const locale = useLocale()
   const [items, setItems] = useState<WaitItem[]>([])
@@ -1352,9 +1354,16 @@ function WaitlistCard() {
     fetch('/api/waitlist', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(d => { if (Array.isArray(d?.entries)) setItems(d.entries) }).catch(() => {})
   }, [])
   useEffect(() => { load() }, [load])
+  // Leaving loses the place in line for good: asked first (audit 2026-12-19 #7).
+  const [askLeave, setAskLeave] = useState<WaitItem | null>(null)
+  const [leaving, setLeaving] = useState(false)
+  // The app's home is one screen: one line there, the card in a sheet (audit #8).
+  const [sheetOpen, setSheetOpen] = useState(false)
   if (items.length === 0) return null
   const leave = async (id: string) => {
+    setLeaving(true)
     await fetch(`/api/waitlist?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null)
+    setLeaving(false); setAskLeave(null)
     load()
   }
   const when = (w: WaitItem) => w.date
@@ -1368,8 +1377,8 @@ function WaitlistCard() {
   const courseOf = (w: WaitItem) => w.courseTable && w.courseRef
     ? tDb(locale, w.courseTable, w.courseRef, w.courseName || w.course) + (w.hour ? t('wait.min60') : '')
     : w.course
-  return (
-    <section role="region" aria-labelledby="wait-h" style={{ marginBottom: '24px', background: '#fff', border: '1px solid #e3ebf6', borderRadius: '14px', padding: '16px 18px' }}>
+  const card = (
+    <section role="region" aria-labelledby="wait-h" style={{ marginBottom: line ? 0 : '24px', background: '#fff', border: '1px solid #e3ebf6', borderRadius: '14px', padding: '16px 18px' }}>
       <h2 id="wait-h" style={{ margin: '0 0 10px', fontSize: '16px', fontWeight: 800, color: NAVY }}>{t('wait.cardTitle')}</h2>
       <div style={{ display: 'grid', gap: '10px' }}>
         {items.map(w => (
@@ -1390,7 +1399,7 @@ function WaitlistCard() {
                 {t(w.kind === 'team' ? 'mail.wait.buttonTeam' : 'mail.wait.button')}
               </a>
             )}
-            <button type="button" className="tap-auto" onClick={() => leave(w.id)}
+            <button type="button" className="tap-auto" onClick={() => setAskLeave(w)}
               style={{ background: 'none', border: 'none', color: '#56647d', fontSize: '12.5px', textDecoration: 'underline', cursor: 'pointer', padding: '6px' }}>
               {t('wait.leave')}
             </button>
@@ -1398,6 +1407,28 @@ function WaitlistCard() {
         ))}
       </div>
     </section>
+  )
+  const confirm = askLeave && (
+    <ConfirmDialog id="wait-leave" title={t('wait.leaveAsk')} noLabel={t('common.no')} yesLabel={t('wait.leave')} danger busy={leaving}
+      onNo={() => setAskLeave(null)} onYes={() => leave(askLeave.id)}>
+      {askLeave.studentName} · {courseOf(askLeave)}<br />{t('wait.leaveBody')}
+    </ConfirmDialog>
+  )
+  if (!line) return <>{card}{confirm}</>
+  const offer = items.find(w => w.status === 'offered')
+  const first = offer || items[0]
+  const label = offer && offer.until ? t('wait.lineOffered', { name: offer.studentName, until: until(offer.until) })
+    : items.length === 1 ? t('wait.line', { name: first.studentName, n: first.position }) : t('wait.lineN', { n: items.length })
+  return (
+    <>
+      <button type="button" className={'tap-auto msa-newrep msa-invbar msa-home' + (offer ? ' msa-safebar' : '')} onClick={() => setSheetOpen(true)}>
+        <span aria-hidden="true"><Icon name="clock" /></span>
+        <span style={{ flex: 1, minWidth: 0 }}>{label}</span>
+        <b>{t('dash.newReportsView')} ›</b>
+      </button>
+      {sheetOpen && <Sheet title={t('wait.cardTitle')} onClose={() => setSheetOpen(false)}>{card}</Sheet>}
+      {confirm}
+    </>
   )
 }
 
@@ -3937,6 +3968,15 @@ export default function DashboardPage() {
           <button type="button" className="msa-sheet-x tap-auto" onClick={() => setLessonSheet(null)} aria-label={t('common.close')}><span aria-hidden="true">✕</span></button>
         </div>
         {renderLesson(sheetB, true)}
+        {/* Until when it can still be cancelled in full (audit 2026-12-19 #3):
+            the 24-hour rule was said once, at booking. Same clock time the
+            day before; gone once inside the 24 hours, where the button says it. */}
+        {!viewer && !sheetB.is_trial && !sheetB.checked_in && sheetB.status === 'confirmed' && !isInviteToMe(sheetB)
+          && !isWithin24Hours(sheetB.session_date, sheetB.start_time) && (
+          <p className="msa-lsheet-by">{t(sheetB.voucher_id ? 'dash.lsheet.byMakeup' : sheetB.fixed_class_id ? 'dash.lsheet.byLeave' : 'dash.lsheet.byCancel', {
+            when: fmtDate(new Date(plusDays(sheetB.session_date, -1) + 'T12:00:00'), intlOf(locale), { weekday: 'short', month: 'numeric', day: 'numeric' }) + ' ' + formatTime(sheetB.start_time),
+          })}</p>
+        )}
         <div className="msa-lsheet-more">
           <button type="button" className="tap-auto" onClick={() => {
             /* The chat opens knowing which lesson (owner, 2026-11-04):
@@ -4243,7 +4283,7 @@ export default function DashboardPage() {
           </section>
         )}
         {safetyOpen && <SafetyEditor parentPhone={parent?.phone} onClose={() => setSafetyOpen(false)} onSaved={m => setSafetyMissing(m)} />}
-        {!viewer && <div className="msa-home"><WaitlistCard /></div>}
+        {!viewer && <div className="msa-home"><WaitlistCard line={appHome} /></div>}
         {/* The app's home does not scroll (owner, 2026-10-31), so invitations
             to answer are one line here and open on the 課表 tab, where the
             invitations themselves are. */}

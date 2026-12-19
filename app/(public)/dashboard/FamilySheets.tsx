@@ -6,7 +6,7 @@
    points card with its statement, and the refer-a-friend card. Moved out of
    the dashboard page as they were. */
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useLocale, useT } from '@/lib/i18n/provider'
 import { localePath } from '@/lib/i18n/paths'
 import { BRAND, FONT_DISPLAY } from '@/lib/brand'
@@ -297,6 +297,11 @@ export function PointsCard({ w, onBuy, zelle, historyFirst = false }: { w: Walle
       : l.time ? (sameDay ? formatTime(l.time) : `${d} ${formatTime(l.time)}`) : (sameDay ? '' : d)
     return [l.student, when].filter(Boolean).join(' · ')
   }
+  const monthOf = (at: string) => {
+    const d = new Date(at)
+    const sameYear = d.toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }).slice(0, 4) === new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }).slice(0, 4)
+    return fmtDate(d, intlOf(locale), { month: 'long', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'America/Los_Angeles' })
+  }
   const reasonLabel = (r: string) => {
     const key = 'points.reason.' + r
     const v = t(key)
@@ -421,8 +426,15 @@ export function PointsCard({ w, onBuy, zelle, historyFirst = false }: { w: Walle
               {history !== null && rows.length === 0 && (
                 <div style={{ fontSize: '12px', color: '#56647d' }}>{t('points.card.noHistory')}</div>
               )}
-              {pageRows.map(row => (
-                <div key={row.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '10px' }}>
+              {pageRows.map((row, i) => (
+                <Fragment key={row.id}>
+                {/* The month, where it changes and at the top of each page
+                    (audit 2026-12-19 #10): "what did I pay in October" no
+                    longer means reading every date. */}
+                {(i === 0 || monthOf(pageRows[i - 1].at) !== monthOf(row.at)) && (
+                  <div className="pc-month">{monthOf(row.at)}</div>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '10px' }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: '12px', color: '#56647d' }}>{reasonLabel(row.reason)}</div>
                     <div style={{ fontSize: '12px', color: '#56647d', fontVariantNumeric: 'tabular-nums' }}>
@@ -465,6 +477,7 @@ export function PointsCard({ w, onBuy, zelle, historyFirst = false }: { w: Walle
                     )}
                   </div>
                 </div>
+                </Fragment>
               ))}
               {(pageCount > 1 || hasNext) && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', marginTop: '6px' }}>

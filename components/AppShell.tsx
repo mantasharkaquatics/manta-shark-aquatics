@@ -197,6 +197,35 @@ export default function AppShell() {
     return () => { live = false; clearInterval(id); document.removeEventListener('visibilitychange', ask); window.removeEventListener(INBOX_SEEN_EVENT, seen); window.removeEventListener(CHAT_READ_EVENT, read) }
   }, [app, signedIn, pathname])
 
+  /* The 我的 tab's red dot (audit 2026-12-19 #6): money that needs the family
+     -- owed points, a failed Swim Team charge, a voucher about to run out, a
+     fixed class open for renewal. Asked when a page opens and when the app
+     comes back to the front, at most once a minute; not on the timer, since
+     these change only when the family or the desk does something. A
+     view-only member gets 401 and no dot. */
+  const [meDot, setMeDot] = useState(false)
+  const meAsked = useRef(0)
+  // Leaving 我的, where the family may have just settled it: ask again.
+  const wasMe = useRef(false)
+  useEffect(() => {
+    const onMe = pathname === '/dashboard/me'
+    if (wasMe.current && !onMe) meAsked.current = 0
+    wasMe.current = onMe
+  }, [pathname])
+  useEffect(() => {
+    if (!app || !signedIn) return
+    let live = true
+    const ask = () => {
+      if (document.visibilityState === 'hidden' || Date.now() - meAsked.current < 60000) return
+      meAsked.current = Date.now()
+      fetch('/api/parent/attention', { cache: 'no-store' }).then(r => (r.ok ? r.json() : r.status === 401 ? { attention: false } : null))
+        .then(d => { if (live && d) setMeDot(!!d.attention) }).catch(() => {})
+    }
+    ask()
+    document.addEventListener('visibilitychange', ask)
+    return () => { live = false; document.removeEventListener('visibilitychange', ask) }
+  }, [app, signedIn, pathname])
+
   /* The number on the app's icon (owner, 2026-11-19: "the same as in the
      app"): the bell's new ones plus the unread replies -- what the bell and
      the 訊息 tab show. A push sets it (lib/push.ts); this keeps it true as
@@ -436,14 +465,16 @@ export default function AppShell() {
               <>
                 <span className="ic">{tab.icon}{tab.key === 'chat' && (chatCount > 0
                   ? <i className="bd" aria-hidden="true">{chatCount > 9 ? '9+' : chatCount}</i>
-                  : inbox.notices && <i className="bd dot" aria-hidden="true" />)}</span>
+                  : inbox.notices && <i className="bd dot" aria-hidden="true" />)}
+                  {tab.key === 'me' && meDot && signedIn && <i className="bd dot" aria-hidden="true" />}</span>
                 <span className="lb">{label}</span>
               </>
             )
             return (
               <Link key={tab.key} href={tab.href} aria-current={current}
                 aria-label={tab.key === 'chat' && chatCount > 0 ? `${label} · ${t('chat.unread', { n: chatCount })}`
-                  : tab.key === 'chat' && inbox.notices ? `${label} · ${t('inbox.new')}` : undefined}>{inner}</Link>
+                  : tab.key === 'chat' && inbox.notices ? `${label} · ${t('inbox.new')}`
+                  : tab.key === 'me' && meDot ? `${label} · ${t('app.me.attention')}` : undefined}>{inner}</Link>
             )
           })}
         </nav>

@@ -732,3 +732,12 @@ html.msa-app .msa-toast { bottom: calc(var(--app-tab-h, 96px) + 10px) }
 .rc-li-r { flex-shrink: 0; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums }
 .rc-li-r span { color: #2050a0; margin-left: 4px }
 .pc-rcpt { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; min-height: 36px; border-radius: 10px; border: 1px solid #c9d8ee; background: #fff; font-size: 13.5px; font-weight: 700; color: #2050a0; cursor: pointer }
+
+/* Audit 2026-12-19: the month above the statement's lines (#10) and the
+   year with its total above the receipts (#11). */
+.pc-month { font-size: 11.5px; font-weight: 800; color: #2050a0; margin-top: 4px; letter-spacing: .02em }
+.pc-month:first-child { margin-top: 0 }
+.rc-year { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 2px 4px; border-bottom: 1px solid #e3ebf6 }
+section:first-child > .rc-year { padding-top: 0 }
+.rc-year b { font-size: 15px; font-weight: 800; color: #16294a }
+.rc-year span { font-size: 13px; font-weight: 700; color: #56647d; font-variant-numeric: tabular-nums }

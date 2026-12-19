@@ -24,9 +24,15 @@ export default function AccountPrivacy() {
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // A monthly Swim Team pays with its own card, kept by Stripe on the
+  // subscription: changing a card here does not change that one (audit
+  // 2026-12-19 #9). Said under the saved cards when the family has one.
+  const [monthlyTeam, setMonthlyTeam] = useState(false)
 
   useEffect(() => {
     fetch('/api/parent/cards', { cache: 'no-store' }).then(r => (r.ok ? r.json() : { cards: [] })).then(d => setCards(d.cards || [])).catch(() => setCards([]))
+    fetch('/api/parent/team-memberships', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null))
+      .then(d => setMonthlyTeam(((d?.memberships || []) as { is_prepaid?: boolean }[]).some(m => !m.is_prepaid))).catch(() => {})
     fetch('/api/parent/account', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(d => { if (d) setAcct(d) }).catch(() => {})
   }, [])
 
@@ -83,6 +89,7 @@ export default function AccountPrivacy() {
             ))}
           </div>
           <p className="ac-note">{t('account.cards.note')}</p>
+          {monthlyTeam && <p className="ac-note">{t('account.cards.teamNote')}</p>}
         </section>
       )}
 

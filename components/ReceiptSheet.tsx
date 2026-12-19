@@ -111,16 +111,27 @@ export function ReceiptListSheet({ onClose }: { onClose: () => void }) {
       .catch(() => setFailed(true))
   }, [])
   useEffect(() => { load() }, [load])
-  const thisYear = new Date().getFullYear()
-  const day = (d: string) => fmtDate(new Date(d), dateTag(locale), { month: 'short', day: 'numeric', ...(new Date(d).getFullYear() !== thisYear ? { year: 'numeric' } : {}), timeZone: 'America/Los_Angeles' })
+  // The year is the group's heading, so not on each row.
+  const day = (d: string) => fmtDate(new Date(d), dateTag(locale), { month: 'short', day: 'numeric', timeZone: 'America/Los_Angeles' })
+  const yearOf = (d: string) => new Date(d).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }).slice(0, 4)
+  const groups = (list: ListRow[]) => {
+    const m = new Map<string, ListRow[]>()
+    for (const r of list) { const y = yearOf(r.issued_at); m.set(y, [...(m.get(y) || []), r]) }
+    return [...m.entries()]
+  }
   const money = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const sheet = (
     <Sheet title={t('receipt.list.title')} onClose={onClose} className="rc-sheet">
       {failed && !rows ? <LoadFailed onRetry={() => { setFailed(false); load() }} compact />
         : !rows ? <SkeletonRows n={4} mark={false} card={false} />
         : rows.length === 0 ? <p className="rc-none">{t('receipt.list.none')}</p>
-        : <div className="rc-list">
-            {rows.map(r => (
+        // By year, each with what was paid in it (audit 2026-12-19 #11: the
+        // year's total is what a family asks for at tax or claim time).
+        : groups(rows).map(([year, list]) => (
+          <section key={year} aria-label={year}>
+          <div className="rc-year"><b>{year}</b><span>{t('receipt.list.total', { amount: money(list.reduce((a, r) => a + r.amount, 0)) })}</span></div>
+          <div className="rc-list">
+            {list.map(r => (
               <a key={r.id} href={`/api/invoices/${r.id}/pdf`} target="_blank" rel="noopener noreferrer" className="rc-li"
                 onClick={e => { if (receiptOpensInApp()) { e.preventDefault(); setOpen(r.id) } }}>
                 <span className="rc-li-l">
@@ -130,7 +141,9 @@ export function ReceiptListSheet({ onClose }: { onClose: () => void }) {
                 <span className="rc-li-r">{money(r.amount)} <span aria-hidden="true">›</span></span>
               </a>
             ))}
-          </div>}
+          </div>
+          </section>
+        ))}
     </Sheet>
   )
   return typeof document === 'undefined' ? null : <>

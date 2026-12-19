@@ -324,21 +324,8 @@ export default function AccountPage() {
             )}
           </section>
 
-          <GuardianSection mainName={`${parent?.first_name || ''} ${parent?.last_name || ''}`.trim()} />
-
-          {/* Newsletter */}
-          {!viewOnly && <section className="ac-card ac-row">
-            <div>
-              <b>{t('account.newsletter')}</b>
-              <small>{t('account.newsletterDesc')}</small>
-              {newsletterError && <div className="ac-err" role="alert">{newsletterError}</div>}
-            </div>
-            <button type="button" role="switch" aria-checked={!!parent?.newsletter_subscribed} aria-label={t('account.newsletter')}
-              onClick={toggleNewsletter} disabled={newsletterSaving} className="tap-auto ac-toggle">
-              <span />
-            </button>
-          </section>}
-
+          {/* Swimmers right under the profile (audit 2026-12-19 #14): changing a
+              child's health answer is what this page is opened for most. */}
           {/* Swimmers (add-only) with each one's health answer (owner,
               2026-10-22: one card instead of a separate safety card). */}
           <section className="ac-card">
@@ -448,6 +435,21 @@ export default function AccountPage() {
               </div>
             )}
           </section>
+
+          <GuardianSection mainName={`${parent?.first_name || ''} ${parent?.last_name || ''}`.trim()} />
+
+          {/* Newsletter */}
+          {!viewOnly && <section className="ac-card ac-row">
+            <div>
+              <b>{t('account.newsletter')}</b>
+              <small>{t('account.newsletterDesc')}</small>
+              {newsletterError && <div className="ac-err" role="alert">{newsletterError}</div>}
+            </div>
+            <button type="button" role="switch" aria-checked={!!parent?.newsletter_subscribed} aria-label={t('account.newsletter')}
+              onClick={toggleNewsletter} disabled={newsletterSaving} className="tap-auto ac-toggle">
+              <span />
+            </button>
+          </section>}
 
           {!viewOnly && <AccountPrivacy />}
 

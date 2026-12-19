@@ -69,6 +69,11 @@ html.msa-app .ac-root:has(.mx) { background: #e9eff7; }
 .mx-qr { position: absolute; top: 14px; right: 14px; z-index: 1; width: 52px; height: 52px; border-radius: 10px; border: 0; padding: 6px;
   background: #fff; cursor: pointer; display: grid; place-items: center; }
 .mx-qr svg { width: 100%; height: 100%; display: block; }
+/* The word under the mark (audit 2026-12-19 #12): the same 52px square. */
+.mx-qr { padding: 5px 6px 3px; grid-template-rows: minmax(0, 1fr) auto; gap: 1px; }
+.mx-qr svg { width: auto; height: 100%; aspect-ratio: 1; justify-self: center; }
+.mx-qr span { font-size: 10px; font-weight: 800; line-height: 1.1; color: #12254a; white-space: nowrap; }
+html[lang="en"] .mx-qr span { font-size: 9px; letter-spacing: -.2px; }
 .mx-card:focus-visible, .mx-qr:focus-visible, .mx-r a:focus-visible, .mx-pl a:focus-visible, .mx-mini a:focus-visible { outline: 3px solid #f7b733; outline-offset: 2px; }
 /* Four round shortcuts. */
 /* Three: 點數明細 is the member card itself (owner, 2026-11-04: a fourth
@@ -505,10 +510,10 @@ export default function MePage() {
               : pays && wallet && Math.floor(wallet.balance / BASE_POINTS['1on1']) >= 1
                 ? <span className="run"><span className="pill">{t('me.card.lessonsLeft', { n: Math.floor(wallet.balance / BASE_POINTS['1on1']) })}</span><span>{t('me.card.perLesson', { n: BASE_POINTS['1on1'] })}</span></span>
                 : null}
-            <span className="ft"><span>{me?.name ? me.email : ''}</span><span>{viewer ? t('app.me.account') : t('me.card.detail')} ›</span></span>
+            <span className="ft"><span>{me?.name ? me.email : ''}</span><span>{viewer ? t('app.me.account') : t('app.me.points')} ›</span></span>
           </button>
           {kids.length > 0 && (
-            <button type="button" className="mx-qr tap-auto" onClick={openQr} aria-busy={qrBusy || undefined} aria-label={t('dash.viewQr')}>{QR_MARK}</button>
+            <button type="button" className="mx-qr tap-auto" onClick={openQr} aria-busy={qrBusy || undefined} aria-label={t('dash.viewQr')}>{QR_MARK}<span aria-hidden="true">{t('dash.checkIn')}</span></button>
           )}
         </div>
 
