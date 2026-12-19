@@ -91,3 +91,50 @@ export default function ReceiptSheet({ id, title, onClose }: { id: string; title
   )
   return typeof document === 'undefined' ? null : createPortal(sheet, document.body)
 }
+
+type ListRow = { id: string; number: string; issued_at: string; amount: number; what: string; student_name: string }
+
+/** Every receipt of the family in one list (owner, 2026-12-19: on the
+ *  statement they were spread over its pages). The 收據 button beside the
+ *  balance on 點數明細 opens it; a row opens the receipt -- the sheet in the
+ *  app, the page in a new tab on the website. */
+export function ReceiptListSheet({ onClose }: { onClose: () => void }) {
+  const t = useT()
+  const locale = useLocale()
+  const [rows, setRows] = useState<ListRow[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
+  const load = useCallback(() => {
+    fetch('/api/parent/receipt', { signal: AbortSignal.timeout(12000) })
+      .then(res => res.ok ? res.json() : Promise.reject(new Error(String(res.status))))
+      .then(j => setRows(j.receipts || []))
+      .catch(() => setFailed(true))
+  }, [])
+  useEffect(() => { load() }, [load])
+  const thisYear = new Date().getFullYear()
+  const day = (d: string) => fmtDate(new Date(d), dateTag(locale), { month: 'short', day: 'numeric', ...(new Date(d).getFullYear() !== thisYear ? { year: 'numeric' } : {}), timeZone: 'America/Los_Angeles' })
+  const money = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const sheet = (
+    <Sheet title={t('receipt.list.title')} onClose={onClose} className="rc-sheet">
+      {failed && !rows ? <LoadFailed onRetry={() => { setFailed(false); load() }} compact />
+        : !rows ? <SkeletonRows n={4} mark={false} card={false} />
+        : rows.length === 0 ? <p className="rc-none">{t('receipt.list.none')}</p>
+        : <div className="rc-list">
+            {rows.map(r => (
+              <a key={r.id} href={`/api/invoices/${r.id}/pdf`} target="_blank" rel="noopener noreferrer" className="rc-li"
+                onClick={e => { if (receiptOpensInApp()) { e.preventDefault(); setOpen(r.id) } }}>
+                <span className="rc-li-l">
+                  <b>{day(r.issued_at)}</b>
+                  <span>{r.what || r.number}</span>
+                </span>
+                <span className="rc-li-r">{money(r.amount)} <span aria-hidden="true">›</span></span>
+              </a>
+            ))}
+          </div>}
+    </Sheet>
+  )
+  return typeof document === 'undefined' ? null : <>
+    {createPortal(sheet, document.body)}
+    {open && <ReceiptSheet id={open} onClose={() => setOpen(null)} />}
+  </>
+}

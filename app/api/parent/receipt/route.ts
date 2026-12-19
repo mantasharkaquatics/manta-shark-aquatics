@@ -12,6 +12,27 @@ export async function GET(req: NextRequest) {
   const ctx = await requireParent()
   if (!ctx) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const id = req.nextUrl.searchParams.get('id') || ''
+  // No id: every receipt of the family, newest first, for the 收據 list on
+  // 點數明細 (owner, 2026-12-19: the receipts sat on the statement's pages
+  // and were hard to find).
+  if (!id) {
+    const { data: rows, error } = await ctx.svc.from('invoices')
+      .select('id, invoice_number, issued_at, amount, items, students(full_name)')
+      .eq('parent_id', ctx.parent.id).eq('status', 'paid')
+      .order('issued_at', { ascending: false }).limit(200)
+    if (error) {
+      console.error('[parent/receipt] list', error.message)
+      return NextResponse.json({ error: 'unavailable' }, { status: 503 })
+    }
+    return NextResponse.json({
+      receipts: (rows || []).map(r => {
+        const stu = Array.isArray(r.students) ? r.students[0] : r.students
+        const first = ((r.items || []) as { name?: string }[])[0]
+        return { id: r.id, number: r.invoice_number, issued_at: r.issued_at, amount: Number(r.amount) || 0,
+          what: first?.name || '', student_name: (stu as { full_name?: string } | null)?.full_name || '' }
+      }),
+    }, { headers: { 'Cache-Control': 'no-store' } })
+  }
   if (!/^[\w-]{1,64}$/.test(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const { data: inv, error } = await ctx.svc.from('invoices')
     .select('id, parent_id, invoice_number, issued_at, amount, items, payment_method, status, students(full_name)')

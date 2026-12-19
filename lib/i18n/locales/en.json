@@ -3208,5 +3208,8 @@
   "receipt.method.cash": "Cash",
   "receipt.method.zelle": "Zelle",
   "receipt.method.other": "Paid",
-  "receipt.pdf": "Save as PDF"
+  "receipt.pdf": "Save as PDF",
+  "receipt.list.title": "Receipts",
+  "receipt.list.none": "No receipts yet.",
+  "receipt.list.open": "Receipts"
 }

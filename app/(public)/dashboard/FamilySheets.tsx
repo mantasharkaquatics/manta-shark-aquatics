@@ -18,7 +18,7 @@ import Icon from '@/components/ui/Icon'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { openChat } from '@/lib/chat-open'
 import CountUp from '@/components/ui/CountUp'
-import ReceiptSheet, { receiptOpensInApp } from '@/components/ReceiptSheet'
+import ReceiptSheet, { ReceiptListSheet, receiptOpensInApp } from '@/components/ReceiptSheet'
 
 const NAVY = BRAND.navy
 const GOLD = BRAND.blue
@@ -183,6 +183,8 @@ export function PointsCard({ w, onBuy, zelle, historyFirst = false }: { w: Walle
   const [histFailed, setHistFailed] = useState(false)
   // A receipt open in the app's sheet (owner, 2026-12-19: it went to Safari).
   const [receipt, setReceipt] = useState<string | null>(null)
+  // Every receipt in one list, from the button beside the balance (owner, 2026-12-19).
+  const [receiptList, setReceiptList] = useState(false)
   // Where a swipe began. A ref, not state: it changes on every touchmove and
   // nothing on screen depends on it.
   const swipeFrom = useRef<{ x: number; y: number } | null>(null)
@@ -304,6 +306,7 @@ export function PointsCard({ w, onBuy, zelle, historyFirst = false }: { w: Walle
   return (
     <div style={{ background: '#fff', borderRadius: '14px', border: '1px solid #c9d8ee', padding: '20px' }}>
       {receipt && <ReceiptSheet id={receipt} onClose={() => setReceipt(null)} />}
+      {receiptList && <ReceiptListSheet onClose={() => setReceiptList(false)} />}
       <div style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '1.5px', textTransform: 'uppercase', color: '#56647d', marginBottom: '8px' }}>
         {t('points.card.title')}
       </div>
@@ -313,8 +316,13 @@ export function PointsCard({ w, onBuy, zelle, historyFirst = false }: { w: Walle
       {w.balanceGranted > 0 && (
         <div style={{ fontSize: '12px', color: '#56647d', marginBottom: '4px' }}>{t('points.card.purchasedLabel')}</div>
       )}
-      <div style={{ fontFamily: FONT_DISPLAY, fontSize: '36px', fontWeight: 900, color: GOLD, lineHeight: 1, fontVariantNumeric: 'tabular-nums', position: 'relative' }}>
-        <CountUp value={w.balancePurchased} id="bought" />
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <div style={{ fontFamily: FONT_DISPLAY, fontSize: '36px', fontWeight: 900, color: GOLD, lineHeight: 1, fontVariantNumeric: 'tabular-nums', position: 'relative' }}>
+          <CountUp value={w.balancePurchased} id="bought" />
+        </div>
+        <button type="button" className="pc-rcpt tap-auto" onClick={() => setReceiptList(true)}>
+          <span aria-hidden="true"><Icon name="receipt" /></span>{t('receipt.list.open')}
+        </button>
       </div>
       <div style={{ fontSize: '12px', color: '#56647d', marginTop: '4px', marginBottom: '14px' }}>
         {/* This line used to read "worth $1,985", which was the single

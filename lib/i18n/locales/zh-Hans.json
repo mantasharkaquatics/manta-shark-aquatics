@@ -3208,5 +3208,8 @@
   "receipt.method.cash": "现金",
   "receipt.method.zelle": "Zelle",
   "receipt.method.other": "已付款",
-  "receipt.pdf": "存成 PDF"
+  "receipt.pdf": "存成 PDF",
+  "receipt.list.title": "收据",
+  "receipt.list.none": "还没有收据。",
+  "receipt.list.open": "收据"
 }
