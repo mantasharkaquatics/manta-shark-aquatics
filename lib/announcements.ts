@@ -1,61 +1,230 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pushFamily } from '@/lib/push'
+import { allRows } from '@/lib/db-paging'
+import { getT, toLocale } from '@/lib/i18n/all'
+import { sendRawEmail } from '@/lib/email'
+import { SCHOOL_MAILING_ADDRESS, SITE_URL } from '@/lib/site-config'
+import { unsubscribeToken, unsubscribePageUrl, unsubscribeHeaders } from '@/lib/unsubscribe'
 
 /* Announcements the desk writes on Admin > 公告 (owner, 2026-10-28) for the
-   app's 學校公告 tab. docs/migration-app-inbox.sql. Written in the desk's own
+   app's 學校公告 list. docs/migration-app-inbox.sql. Written in the desk's own
    words and shown as typed, in one language, like a closure's own reason.
 
-   Pushed only when the desk ticks "also push" when posting, and then only to
-   people who turned on 學校公告與活動 under 我的 (category 'news': off until
-   turned on -- Apple 4.5.4). Not kept in push_log: the tab itself holds them. */
+   Who gets one (owner, 2026-12-20; docs/migration-announcement-audience.sql):
+   - audience 'all': every family, except `excluded` -- the ones the desk
+     unticked for this one plus every family blocked (封閉,
+     parents.announcements_blocked) when it was posted;
+   - audience 'some': only the families in `recipients`. A blocked family
+     cannot be picked.
+   A family sees in the app only the announcements meant for it, and the list
+   of ids never leaves the server (FAMILY_COLS).
 
+   How it reaches them, both optional, chosen when posting:
+   - kind 'notice' (school information): pushed to everyone with the app
+     (category 'always') and emailed to the main account and its family
+     members;
+   - kind 'promo' (events, offers): pushed only to people who turned on
+     學校公告與活動 (category 'news', off until turned on -- Apple 4.5.4) and
+     emailed only to newsletter subscribers, with an unsubscribe link and the
+     postal address (CAN-SPAM).
+   Not kept in push_log: the list itself holds them. */
+
+export type AnnouncementKind = 'notice' | 'promo'
+export type Audience = 'all' | 'some'
+
+/** What a family is sent. */
 export type Announcement = {
   id: string
   title: string
   body: string
   pinned: boolean
   expires_at: string | null
-  pushed_at: string | null
-  push_count: number | null
   created_at: string
 }
 
-const COLS = 'id, title, body, pinned, expires_at, pushed_at, push_count, created_at'
+/** What the desk sees. */
+export type DeskAnnouncement = Announcement & {
+  pushed_at: string | null
+  push_count: number | null
+  audience: Audience
+  recipients: string[]
+  excluded: string[]
+  kind: AnnouncementKind
+  emailed_at: string | null
+  email_count: number | null
+}
 
-/** What families see now: not taken down, not past its end; pinned first. */
-export async function activeAnnouncements(svc: SupabaseClient): Promise<Announcement[]> {
+const FAMILY_COLS = 'id, title, body, pinned, expires_at, created_at'
+const READ_COLS = FAMILY_COLS + ', audience, recipients, excluded'
+const DESK_COLS = FAMILY_COLS + ', pushed_at, push_count, audience, recipients, excluded, kind, emailed_at, email_count'
+
+type Reach = { audience?: Audience | null; recipients?: string[] | null; excluded?: string[] | null }
+
+/** Is this announcement meant for this family? */
+export function meantFor(a: Reach, parentId: string): boolean {
+  if (a.audience === 'some') return (a.recipients || []).includes(parentId)
+  return !(a.excluded || []).includes(parentId)
+}
+
+/** What this family sees now: meant for it, not taken down, not past its end;
+ *  pinned first. Before the audience migration has run every announcement is
+ *  for everyone, as it was. */
+export async function activeAnnouncements(svc: SupabaseClient, parentId: string): Promise<Announcement[]> {
   const now = new Date().toISOString()
-  const { data, error } = await svc.from('announcements').select(COLS)
+  const read = (cols: string) => svc.from('announcements').select(cols)
     .is('deleted_at', null).or(`expires_at.is.null,expires_at.gt.${now}`)
-    .order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(50)
+    .order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(100)
+  let { data, error } = await read(READ_COLS)
+  if (error) ({ data, error } = await read(FAMILY_COLS))
   if (error) return []
-  return (data || []) as Announcement[]
+  return ((data || []) as unknown as (Announcement & Reach)[])
+    .filter(a => meantFor(a, parentId))
+    .slice(0, 50)
+    .map(a => ({ id: a.id, title: a.title, body: a.body, pinned: a.pinned, expires_at: a.expires_at, created_at: a.created_at }))
 }
 
 /** Every announcement not taken down, for the desk. */
-export async function allAnnouncements(svc: SupabaseClient): Promise<Announcement[]> {
-  const { data, error } = await svc.from('announcements').select(COLS)
+export async function allAnnouncements(svc: SupabaseClient): Promise<DeskAnnouncement[]> {
+  const { data, error } = await svc.from('announcements').select(DESK_COLS)
     .is('deleted_at', null).order('created_at', { ascending: false }).limit(200)
   if (error) throw new Error(error.message)
-  return (data || []) as Announcement[]
+  return (data || []) as unknown as DeskAnnouncement[]
 }
 
-/** Push one announcement to every family with the app. Returns how many
- *  phones Firebase accepted it for. */
-export async function pushAnnouncement(svc: SupabaseClient, a: Pick<Announcement, 'title' | 'body'>): Promise<number> {
+// ---------------------------------------------------------------------------
+// The families the desk chooses from
+
+export type AnnFamily = {
+  id: string
+  name: string
+  email: string | null
+  swimmers: string[]
+  blocked: boolean
+  subscribed: boolean
+  hasApp: boolean
+}
+
+/** Every family account (not one asking to be deleted), by name. */
+export async function announcementFamilies(svc: SupabaseClient): Promise<AnnFamily[]> {
+  const [pars, kids, phones] = await Promise.all([
+    allRows(() => svc.from('parents').select('id, first_name, last_name, email, newsletter_subscribed, announcements_blocked, deletion_requested_at').order('id')),
+    allRows(() => svc.from('students').select('id, full_name, parent_id').order('id')),
+    allRows(() => svc.from('push_devices').select('id, parent_id').eq('permission', true).order('id')),
+  ])
+  if (pars.error) throw new Error(pars.error.message || String(pars.error))
+  const byParent = new Map<string, string[]>()
+  for (const s of kids.data as { full_name: string | null; parent_id: string | null }[]) {
+    if (!s.parent_id || !s.full_name) continue
+    byParent.set(s.parent_id, [...(byParent.get(s.parent_id) || []), s.full_name])
+  }
+  const app = new Set((phones.data as { parent_id: string }[]).map(r => r.parent_id))
+  type P = { id: string; first_name: string | null; last_name: string | null; email: string | null; newsletter_subscribed: boolean | null; announcements_blocked: boolean | null; deletion_requested_at: string | null }
+  return (pars.data as P[])
+    .filter(p => !p.deletion_requested_at)
+    .map(p => ({
+      id: p.id,
+      name: `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.email || '—',
+      email: p.email || null,
+      swimmers: byParent.get(p.id) || [],
+      blocked: !!p.announcements_blocked,
+      subscribed: !!p.newsletter_subscribed,
+      hasApp: app.has(p.id),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** The families an announcement is for, from the desk's choice: all but the
+ *  unticked and the blocked, or the picked ones that are not blocked. */
+export function resolveAudience(families: AnnFamily[], audience: Audience, picked: string[]): { recipients: string[]; excluded: string[]; reach: string[] } {
+  const chosen = new Set(picked)
+  const live = families.filter(f => !f.blocked)
+  if (audience === 'some') {
+    const recipients = live.filter(f => chosen.has(f.id)).map(f => f.id)
+    return { recipients, excluded: [], reach: recipients }
+  }
+  const excluded = families.filter(f => f.blocked || chosen.has(f.id)).map(f => f.id)
+  const out = new Set(excluded)
+  return { recipients: [], excluded, reach: families.filter(f => !out.has(f.id)).map(f => f.id) }
+}
+
+// ---------------------------------------------------------------------------
+// Sending
+
+const shortBody = (body: string) => {
+  const b = body.replace(/\s+/g, ' ').trim()
+  return b.length > 160 ? b.slice(0, 157) + '…' : b
+}
+
+/** Push one announcement to the chosen families with the app. Returns how
+ *  many phones Firebase accepted it for. */
+export async function pushAnnouncement(svc: SupabaseClient, a: Pick<Announcement, 'title' | 'body'>, families: string[], kind: AnnouncementKind): Promise<number> {
+  const want = new Set(families)
   const { data } = await svc.from('push_devices').select('parent_id').eq('permission', true)
-  const families = [...new Set(((data || []) as { parent_id: string }[]).map(r => r.parent_id))]
-  const body = a.body.replace(/\s+/g, ' ').trim()
+  const withApp = [...new Set(((data || []) as { parent_id: string }[]).map(r => r.parent_id))].filter(p => want.has(p))
+  const body = shortBody(a.body)
   let sent = 0
-  for (const pid of families) {
+  for (const pid of withApp) {
     sent += await pushFamily(svc, pid, {
-      category: 'news',
+      category: kind === 'promo' ? 'news' : 'always',
       kind: 'announcement',
       log: false,
       viewerOk: true,
       url: '/dashboard/chat?tab=notices',
-      text: () => ({ title: a.title, body: body.length > 160 ? body.slice(0, 157) + '…' : body }),
-    })
+      text: () => ({ title: a.title, body }),
+    }).catch(() => 0)
+  }
+  return sent
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+function renderEmail(a: Pick<Announcement, 'title' | 'body'>, lang: string | null, kind: AnnouncementKind, parentId: string) {
+  const L = toLocale(lang)
+  const t = getT(L)
+  let foot = esc(t('ann.email.why'))
+  let headers: Record<string, string> | undefined
+  if (kind === 'promo') {
+    const token = unsubscribeToken(parentId)
+    const unsub = token ? unsubscribePageUrl(parentId, token) : `${SITE_URL}/unsubscribe`
+    foot = `${esc(t('bday.email.why'))} <a href="${unsub}" style="color:#56647d;text-decoration:underline;">${esc(t('bday.email.unsubscribe'))}</a>`
+    headers = token ? unsubscribeHeaders(parentId, token) : undefined
+  }
+  const body = a.body ? `<p style="color:#16294a;line-height:1.7;white-space:pre-wrap;">${esc(a.body).replace(/\n/g, '<br>')}</p>` : ''
+  const href = `${SITE_URL}/dashboard/chat?tab=notices`
+  const html = `<!doctype html><html lang="${L}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(a.title)}</title></head><body style="margin:0;background:#f6f9fd;"><div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 16px;"><div style="text-align: center; margin-bottom: 24px;"><div style="color: #12254a; font-size: 18px; font-weight: 800; letter-spacing: 0.3em;">MANTA SHARK</div></div><div style="background: white; border-radius: 10px; padding: 28px;"><p style="color:#8a6400;font-size:12px;font-weight:700;letter-spacing:0.08em;margin:0 0 8px;">${esc(t('ann.email.eyebrow'))}</p><h2 style="color: #12254a; margin-top: 0;">${esc(a.title)}</h2>${body}<div style="text-align:center; margin: 28px 0 8px;"><a href="${esc(href)}" style="display: inline-block; background: #f09800; color: #12254a; font-weight: 800; padding: 14px 32px; border-radius: 10px; text-decoration: none;">${esc(t('ann.email.button'))}</a></div></div><div style="color:#8a97ad;font-size:12px;line-height:1.7;text-align:center;margin-top:16px;">${foot}<br>Manta Shark Aquatics &middot; ${esc(SCHOOL_MAILING_ADDRESS)}</div></div></body></html>`
+  return { subject: a.title, html, headers }
+}
+
+const pause = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+/** Email one announcement to the chosen families: the main account and its
+ *  family members for a notice; for a promo only subscribed families, main
+ *  account only. Returns how many emails went. Paced for Resend's rate limit. */
+export async function emailAnnouncement(svc: SupabaseClient, a: Pick<Announcement, 'title' | 'body'>, families: string[], kind: AnnouncementKind): Promise<number> {
+  if (families.length === 0) return 0
+  if (kind === 'promo' && (!SCHOOL_MAILING_ADDRESS.trim() || !unsubscribeToken('check'))) return 0
+  const want = new Set(families)
+  const [pars, gs] = await Promise.all([
+    allRows(() => svc.from('parents').select('id, email, preferred_language, newsletter_subscribed, deletion_requested_at').order('id')),
+    kind === 'notice'
+      ? allRows(() => svc.from('parent_guardians').select('id, parent_id, email').is('removed_at', null).not('accepted_at', 'is', null).order('id'))
+      : Promise.resolve({ data: [] as unknown[], error: null }),
+  ])
+  const extra = new Map<string, string[]>()
+  for (const g of gs.data as { parent_id: string; email: string | null }[]) {
+    if (g.email) extra.set(g.parent_id, [...(extra.get(g.parent_id) || []), g.email])
+  }
+  let sent = 0
+  type P = { id: string; email: string | null; preferred_language: string | null; newsletter_subscribed: boolean | null; deletion_requested_at: string | null }
+  for (const p of pars.data as P[]) {
+    if (!want.has(p.id) || p.deletion_requested_at || !p.email) continue
+    if (kind === 'promo' && !p.newsletter_subscribed) continue
+    const mail = renderEmail(a, p.preferred_language, kind, p.id)
+    const to = [...new Set([p.email.toLowerCase(), ...(extra.get(p.id) || []).map(e => e.toLowerCase())])]
+    for (const addr of to) {
+      if (await sendRawEmail({ to: addr, subject: mail.subject, html: mail.html, headers: mail.headers })) sent++
+      await pause(250)
+    }
   }
   return sent
 }

@@ -33,7 +33,7 @@ export async function inboxCounts(svc: SupabaseClient, userId: string, parentId:
     svc.from('app_inbox_seen').select('announcements_seen_at, notices_seen_at').eq('auth_user_id', userId).maybeSingle()
       .then(r => (r.error ? null : r.data as { announcements_seen_at: string | null; notices_seen_at: string | null } | null)),
     bannerClosures(svc).catch(() => []),
-    activeAnnouncements(svc).catch(() => []),
+    activeAnnouncements(svc, parentId).catch(() => []),
     chatUnread(svc, parentId).catch(() => 0),
   ])
   let nq = svc.from('push_log').select('id', { count: 'exact', head: true }).eq('auth_user_id', userId).gte('created_at', since)

@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   }
 
   const [announcements, closures, notices, seen] = await Promise.all([
-    activeAnnouncements(svc),
+    activeAnnouncements(svc, auth.parent.id),
     bannerClosures(svc).catch(() => []),
     svc.from('push_log').select('id, kind, title, body, url, created_at')
       .eq('auth_user_id', user.id).gte('created_at', since).order('created_at', { ascending: false }).limit(150)
