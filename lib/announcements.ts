@@ -5,6 +5,7 @@ import { getT, toLocale } from '@/lib/i18n/all'
 import { sendRawEmail } from '@/lib/email'
 import { SCHOOL_MAILING_ADDRESS, SITE_URL } from '@/lib/site-config'
 import { unsubscribeToken, unsubscribePageUrl, unsubscribeHeaders } from '@/lib/unsubscribe'
+import { createHmac, timingSafeEqual } from 'crypto'
 
 /* Announcements the desk writes on Admin > 公告 (owner, 2026-10-28) for the
    app's 學校公告 list. docs/migration-app-inbox.sql. Written in the desk's own
@@ -27,7 +28,19 @@ import { unsubscribeToken, unsubscribePageUrl, unsubscribeHeaders } from '@/lib/
      學校公告與活動 (category 'news', off until turned on -- Apple 4.5.4) and
      emailed only to newsletter subscribers, with an unsubscribe link and the
      postal address (CAN-SPAM).
-   Not kept in push_log: the list itself holds them. */
+   Not kept in push_log: the list itself holds them.
+
+   Who saw it (owner, 2026-12-20; docs/migration-announcement-reads.sql):
+   announcement_reads keeps one row per person who opened the 通知 list while
+   it was there (via 'app' or 'web'), or clicked the email's button ('email').
+   An email that was only read is not counted -- an open pixel would count
+   every iPhone's Mail as read (Apple loads pictures ahead), and the desk
+   would then skip people who never saw it. needs_ack adds a 收到 button
+   (in the list and in the email) for the ones that matter. The desk can
+   remind only the families who have not seen it, by push and email, by
+   hand or once by itself remind_after_hours after posting
+   (remindDueAnnouncements, run by the 15-minute cleanup cron). No text
+   message: the SMS terms do not cover announcements. */
 
 export type AnnouncementKind = 'notice' | 'promo'
 export type Audience = 'all' | 'some'
@@ -40,7 +53,11 @@ export type Announcement = {
   pinned: boolean
   expires_at: string | null
   created_at: string
+  /** The family is asked to press 收到. */
+  needs_ack?: boolean
 }
+
+export type Reminder = { at: string; auto: boolean; push: number | null; email: boolean; families: number }
 
 /** What the desk sees. */
 export type DeskAnnouncement = Announcement & {
@@ -52,11 +69,15 @@ export type DeskAnnouncement = Announcement & {
   kind: AnnouncementKind
   emailed_at: string | null
   email_count: number | null
+  needs_ack?: boolean
+  remind_after_hours?: number | null
+  auto_reminded_at?: string | null
+  reminders?: Reminder[]
 }
 
 const FAMILY_COLS = 'id, title, body, pinned, expires_at, created_at'
-const READ_COLS = FAMILY_COLS + ', audience, recipients, excluded'
-const DESK_COLS = FAMILY_COLS + ', pushed_at, push_count, audience, recipients, excluded, kind, emailed_at, email_count'
+const READ_COLS = FAMILY_COLS + ', audience, recipients, excluded, needs_ack'
+const DESK_COLS = FAMILY_COLS + ', pushed_at, push_count, audience, recipients, excluded, kind, emailed_at, email_count, needs_ack, remind_after_hours, auto_reminded_at, reminders'
 
 type Reach = { audience?: Audience | null; recipients?: string[] | null; excluded?: string[] | null }
 
@@ -80,7 +101,7 @@ export async function activeAnnouncements(svc: SupabaseClient, parentId: string)
   return ((data || []) as unknown as (Announcement & Reach)[])
     .filter(a => meantFor(a, parentId))
     .slice(0, 50)
-    .map(a => ({ id: a.id, title: a.title, body: a.body, pinned: a.pinned, expires_at: a.expires_at, created_at: a.created_at }))
+    .map(a => ({ id: a.id, title: a.title, body: a.body, pinned: a.pinned, expires_at: a.expires_at, created_at: a.created_at, needs_ack: !!a.needs_ack }))
 }
 
 /** Every announcement not taken down, for the desk. */
@@ -157,7 +178,7 @@ const shortBody = (body: string) => {
 
 /** Push one announcement to the chosen families with the app. Returns how
  *  many phones Firebase accepted it for. */
-export async function pushAnnouncement(svc: SupabaseClient, a: Pick<Announcement, 'title' | 'body'>, families: string[], kind: AnnouncementKind): Promise<number> {
+export async function pushAnnouncement(svc: SupabaseClient, a: Pick<Announcement, 'title' | 'body'>, families: string[], kind: AnnouncementKind, opts: { reminder?: boolean } = {}): Promise<number> {
   const want = new Set(families)
   const { data } = await svc.from('push_devices').select('parent_id').eq('permission', true)
   const withApp = [...new Set(((data || []) as { parent_id: string }[]).map(r => r.parent_id))].filter(p => want.has(p))
@@ -170,7 +191,7 @@ export async function pushAnnouncement(svc: SupabaseClient, a: Pick<Announcement
       log: false,
       viewerOk: true,
       url: '/dashboard/chat?tab=notices',
-      text: () => ({ title: a.title, body }),
+      text: lang => ({ title: opts.reminder ? getT(lang)('ann.reminder', { title: a.title }) : a.title, body }),
     }).catch(() => 0)
   }
   return sent
@@ -178,9 +199,12 @@ export async function pushAnnouncement(svc: SupabaseClient, a: Pick<Announcement
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-function renderEmail(a: Pick<Announcement, 'title' | 'body'>, lang: string | null, kind: AnnouncementKind, parentId: string) {
+type MailOpts = { id: string; needsAck: boolean; reminder: boolean }
+
+function renderEmail(a: Pick<Announcement, 'title' | 'body'>, lang: string | null, kind: AnnouncementKind, parentId: string, o: MailOpts) {
   const L = toLocale(lang)
   const t = getT(L)
+  const title = o.reminder ? t('ann.reminder', { title: a.title }) : a.title
   let foot = esc(t('ann.email.why'))
   let headers: Record<string, string> | undefined
   if (kind === 'promo') {
@@ -190,9 +214,9 @@ function renderEmail(a: Pick<Announcement, 'title' | 'body'>, lang: string | nul
     headers = token ? unsubscribeHeaders(parentId, token) : undefined
   }
   const body = a.body ? `<p style="color:#16294a;line-height:1.7;white-space:pre-wrap;">${esc(a.body).replace(/\n/g, '<br>')}</p>` : ''
-  const href = `${SITE_URL}/dashboard/chat?tab=notices`
-  const html = `<!doctype html><html lang="${L}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(a.title)}</title></head><body style="margin:0;background:#f6f9fd;"><div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 16px;"><div style="text-align: center; margin-bottom: 24px;"><div style="color: #12254a; font-size: 18px; font-weight: 800; letter-spacing: 0.3em;">MANTA SHARK</div></div><div style="background: white; border-radius: 10px; padding: 28px;"><p style="color:#8a6400;font-size:12px;font-weight:700;letter-spacing:0.08em;margin:0 0 8px;">${esc(t('ann.email.eyebrow'))}</p><h2 style="color: #12254a; margin-top: 0;">${esc(a.title)}</h2>${body}<div style="text-align:center; margin: 28px 0 8px;"><a href="${esc(href)}" style="display: inline-block; background: #f09800; color: #12254a; font-weight: 800; padding: 14px 32px; border-radius: 10px; text-decoration: none;">${esc(t('ann.email.button'))}</a></div></div><div style="color:#8a97ad;font-size:12px;line-height:1.7;text-align:center;margin-top:16px;">${foot}<br>Manta Shark Aquatics &middot; ${esc(SCHOOL_MAILING_ADDRESS)}</div></div></body></html>`
-  return { subject: a.title, html, headers }
+  const href = seenLink(o.id, parentId, o.needsAck, L)
+  const html = `<!doctype html><html lang="${L}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;background:#f6f9fd;"><div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 16px;"><div style="text-align: center; margin-bottom: 24px;"><div style="color: #12254a; font-size: 18px; font-weight: 800; letter-spacing: 0.3em;">MANTA SHARK</div></div><div style="background: white; border-radius: 10px; padding: 28px;"><p style="color:#8a6400;font-size:12px;font-weight:700;letter-spacing:0.08em;margin:0 0 8px;">${esc(t('ann.email.eyebrow'))}</p><h2 style="color: #12254a; margin-top: 0;">${esc(a.title)}</h2>${body}${o.needsAck ? `<p style="color:#56647d;line-height:1.6;">${esc(t('ann.email.ackAsk'))}</p>` : ''}<div style="text-align:center; margin: 28px 0 8px;"><a href="${esc(href)}" style="display: inline-block; background: #f09800; color: #12254a; font-weight: 800; padding: 14px 32px; border-radius: 10px; text-decoration: none;">${esc(t(o.needsAck ? 'ann.email.ack' : 'ann.email.button'))}</a></div></div><div style="color:#8a97ad;font-size:12px;line-height:1.7;text-align:center;margin-top:16px;">${foot}<br>Manta Shark Aquatics &middot; ${esc(SCHOOL_MAILING_ADDRESS)}</div></div></body></html>`
+  return { subject: title, html, headers }
 }
 
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -200,7 +224,7 @@ const pause = (ms: number) => new Promise(r => setTimeout(r, ms))
 /** Email one announcement to the chosen families: the main account and its
  *  family members for a notice; for a promo only subscribed families, main
  *  account only. Returns how many emails went. Paced for Resend's rate limit. */
-export async function emailAnnouncement(svc: SupabaseClient, a: Pick<Announcement, 'title' | 'body'>, families: string[], kind: AnnouncementKind): Promise<number> {
+export async function emailAnnouncement(svc: SupabaseClient, a: Pick<Announcement, 'title' | 'body'>, families: string[], kind: AnnouncementKind, o: MailOpts): Promise<number> {
   if (families.length === 0) return 0
   if (kind === 'promo' && (!SCHOOL_MAILING_ADDRESS.trim() || !unsubscribeToken('check'))) return 0
   const want = new Set(families)
@@ -219,7 +243,7 @@ export async function emailAnnouncement(svc: SupabaseClient, a: Pick<Announcemen
   for (const p of pars.data as P[]) {
     if (!want.has(p.id) || p.deletion_requested_at || !p.email) continue
     if (kind === 'promo' && !p.newsletter_subscribed) continue
-    const mail = renderEmail(a, p.preferred_language, kind, p.id)
+    const mail = renderEmail(a, p.preferred_language, kind, p.id, o)
     const to = [...new Set([p.email.toLowerCase(), ...(extra.get(p.id) || []).map(e => e.toLowerCase())])]
     for (const addr of to) {
       if (await sendRawEmail({ to: addr, subject: mail.subject, html: mail.html, headers: mail.headers })) sent++
@@ -227,4 +251,130 @@ export async function emailAnnouncement(svc: SupabaseClient, a: Pick<Announcemen
     }
   }
   return sent
+}
+
+// ---------------------------------------------------------------------------
+// Who saw it
+
+function linkSecret(): string | null {
+  return process.env.UNSUBSCRIBE_SECRET || process.env.CRON_SECRET || null
+}
+function linkSig(id: string, parentId: string): string {
+  const key = linkSecret()
+  return key ? createHmac('sha256', key).update(`ann:${id}:${parentId}`).digest('base64url').slice(0, 24) : ''
+}
+export function verifySeenLink(id: string, parentId: string, sig: string): boolean {
+  if (!linkSecret() || !id || !parentId || !sig) return false
+  const a = Buffer.from(linkSig(id, parentId))
+  const b = Buffer.from(sig)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+/** The email's button: records that this family saw it (and pressed 收到,
+ *  when asked), then shows the announcement. Signed so a guessed link
+ *  cannot mark another family. */
+function seenLink(id: string, parentId: string, ack: boolean, lang: string): string {
+  const sig = linkSig(id, parentId)
+  if (!sig) return `${SITE_URL}/dashboard/chat?tab=notices`
+  return `${SITE_URL}/api/announcements/seen?a=${encodeURIComponent(id)}&p=${encodeURIComponent(parentId)}&s=${sig}${ack ? '&ack=1' : ''}&l=${encodeURIComponent(lang)}`
+}
+
+export type SeenVia = 'app' | 'web' | 'email'
+
+/** The 通知 list was opened: every announcement it showed this family is seen
+ *  by this person. Quiet when the table is not there yet. */
+export async function recordSeen(svc: SupabaseClient, parentId: string, who: string, via: SeenVia): Promise<void> {
+  const ids = (await activeAnnouncements(svc, parentId)).map(a => a.id)
+  if (ids.length === 0) return
+  const { error } = await svc.from('announcement_reads')
+    .upsert(ids.map(id => ({ announcement_id: id, parent_id: parentId, who, via })), { onConflict: 'announcement_id,parent_id,who', ignoreDuplicates: true })
+  if (error) console.warn('[announcements] seen not saved', error.message)
+}
+
+/** One announcement seen (the email's button), and 收到 pressed when `ack`. */
+export async function recordOne(svc: SupabaseClient, id: string, parentId: string, who: string, via: SeenVia, ack: boolean): Promise<boolean> {
+  const row: Record<string, unknown> = { announcement_id: id, parent_id: parentId, who, via }
+  if (ack) row.acked_at = new Date().toISOString()
+  const { error } = await svc.from('announcement_reads')
+    .upsert(row, { onConflict: 'announcement_id,parent_id,who', ignoreDuplicates: !ack })
+  if (error) { console.warn('[announcements] read not saved', error.message); return false }
+  return true
+}
+
+/** The announcements this family pressed 收到 on (anyone in the family). */
+export async function ackedBy(svc: SupabaseClient, parentId: string): Promise<string[]> {
+  const { data, error } = await svc.from('announcement_reads').select('announcement_id')
+    .eq('parent_id', parentId).not('acked_at', 'is', null)
+  if (error) return []
+  return [...new Set((data || []).map((r: { announcement_id: string }) => r.announcement_id))]
+}
+
+/** The families an existing announcement is for, among today's families. */
+export function reachOf(a: Reach, families: AnnFamily[]): AnnFamily[] {
+  return families.filter(f => meantFor(a, f.id))
+}
+
+export type FamilyRead = { seen_at: string; via: SeenVia[]; acked_at: string | null }
+
+/** For each family that saw any of these announcements: first seen, how, 收到. */
+export async function readsFor(svc: SupabaseClient, ids: string[]): Promise<Map<string, Map<string, FamilyRead>>> {
+  const out = new Map<string, Map<string, FamilyRead>>()
+  if (ids.length === 0) return out
+  const { data, error } = await allRows(() => svc.from('announcement_reads')
+    .select('announcement_id, parent_id, who, via, seen_at, acked_at').in('announcement_id', ids).order('announcement_id').order('parent_id').order('who'))
+  if (error) return out
+  for (const r of data as { announcement_id: string; parent_id: string; via: SeenVia; seen_at: string; acked_at: string | null }[]) {
+    const m = out.get(r.announcement_id) || new Map<string, FamilyRead>()
+    const cur = m.get(r.parent_id)
+    if (!cur) m.set(r.parent_id, { seen_at: r.seen_at, via: [r.via], acked_at: r.acked_at })
+    else {
+      if (r.seen_at < cur.seen_at) cur.seen_at = r.seen_at
+      if (!cur.via.includes(r.via)) cur.via.push(r.via)
+      if (r.acked_at && (!cur.acked_at || r.acked_at < cur.acked_at)) cur.acked_at = r.acked_at
+    }
+    out.set(r.announcement_id, m)
+  }
+  return out
+}
+
+/** Remind the families an announcement is for who have not seen it (or, when
+ *  it asks for 收到, have not pressed it). Logged on the announcement. */
+export async function remindUnread(svc: SupabaseClient, id: string, opts: { push: boolean; email: boolean; auto: boolean }): Promise<{ families: number; pushed: number | null; emailing: boolean; sendEmails: () => Promise<number> } | null> {
+  const { data: a } = await svc.from('announcements').select(DESK_COLS).eq('id', id).is('deleted_at', null).maybeSingle()
+  if (!a) return null
+  const ann = a as unknown as DeskAnnouncement
+  const families = await announcementFamilies(svc)
+  const reads = (await readsFor(svc, [id])).get(id) || new Map<string, FamilyRead>()
+  const todo = reachOf(ann, families).filter(f => !f.blocked)
+    .filter(f => { const r = reads.get(f.id); return !r || (ann.needs_ack && !r.acked_at) })
+    .map(f => f.id)
+  const kind: AnnouncementKind = ann.kind === 'promo' ? 'promo' : 'notice'
+  const pushed = opts.push && todo.length ? await pushAnnouncement(svc, ann, todo, kind, { reminder: true }) : opts.push ? 0 : null
+  const emailing = opts.email && todo.length > 0
+  const log: Reminder = { at: new Date().toISOString(), auto: opts.auto, push: pushed, email: emailing, families: todo.length }
+  await svc.from('announcements').update({ reminders: [...(ann.reminders || []), log] }).eq('id', id)
+  const sendEmails = async () => (emailing ? emailAnnouncement(svc, ann, todo, kind, { id, needsAck: !!ann.needs_ack, reminder: true }) : 0)
+  return { families: todo.length, pushed, emailing, sendEmails }
+}
+
+/** The cron's pass: announcements whose automatic reminder is due. Each is
+ *  stamped before sending, so two runs cannot remind twice. */
+export async function remindDueAnnouncements(svc: SupabaseClient): Promise<number> {
+  const { data, error } = await svc.from('announcements')
+    .select('id, created_at, remind_after_hours, expires_at, pushed_at, emailed_at')
+    .is('deleted_at', null).is('auto_reminded_at', null).not('remind_after_hours', 'is', null).limit(50)
+  if (error) return 0
+  const now = Date.now()
+  let n = 0
+  for (const a of (data || []) as { id: string; created_at: string; remind_after_hours: number; expires_at: string | null; pushed_at: string | null; emailed_at: string | null }[]) {
+    if (Date.parse(a.created_at) + a.remind_after_hours * 3600000 > now) continue
+    if (a.expires_at && Date.parse(a.expires_at) < now) continue
+    const { data: claimed } = await svc.from('announcements').update({ auto_reminded_at: new Date().toISOString() })
+      .eq('id', a.id).is('auto_reminded_at', null).select('id')
+    if (!claimed || claimed.length === 0) continue
+    await remindUnread(svc, a.id, { push: !!a.pushed_at, email: !!a.emailed_at, auto: true })
+      .then(r => r?.sendEmails())
+      .catch(e => console.error('[announcements] auto reminder', e instanceof Error ? e.message : e))
+    n++
+  }
+  return n
 }

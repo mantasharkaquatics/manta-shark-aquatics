@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { runWaitlist } from '@/lib/waitlist'
+import { remindDueAnnouncements } from '@/lib/announcements'
 import { createClient } from '@supabase/supabase-js'
 import { sendEmail } from '@/lib/email'
 import { formatTime12h } from '@/lib/date'
@@ -9,6 +10,9 @@ import { mailRescheduleNotMoved } from '@/lib/bookings/partner-reschedule-mail'
 import { requireCron } from '@/lib/cron-auth'
 import { getLocations, lessonLocationLine } from '@/lib/locations'
 import { sendSoonReminders } from '@/lib/lesson-soon'
+
+// Room for the announcement reminders' paced emails after the answer.
+export const maxDuration = 300
 
 type ExpiryNotice = {
   to: string
@@ -257,6 +261,11 @@ export async function GET(req: NextRequest) {
   // 2026-11-14; lib/lesson-soon.ts).
   let soon: unknown = null
   try { soon = await sendSoonReminders(supabase) } catch (err) { console.error('cleanup-pending-bookings: 1-hour reminders failed', err) }
+
+  // Announcements set to remind, once, the families who have not seen them
+  // (owner, 2026-12-20; lib/announcements.ts). After the answer: emails are
+  // paced and can take a minute.
+  after(() => remindDueAnnouncements(supabase).catch(err => console.error('cleanup-pending-bookings: announcement reminders failed', err)))
 
   return NextResponse.json({ deleted, checked: candidateIds.length, notified, reschedulesLapsed, trialsReleased, trialsConfirmed, waitlist, soon })
 }

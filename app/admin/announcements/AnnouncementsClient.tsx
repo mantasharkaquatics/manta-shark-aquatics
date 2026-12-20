@@ -15,14 +15,24 @@ import { dateTag } from '@/lib/i18n'
    種類: 學校通知 is pushed to everyone with the app and emailed to every
    chosen family; 活動推廣 only to people who turned on school news (push) and
    newsletter subscribers (email). Taking one down removes it from the app; a
-   push or email already sent stays sent. */
+   push or email already sent stays sent.
+
+   Who saw it (owner, 2026-12-20): each card counts the families that opened
+   it (the app's or website's 通知 list, or the email's button) and, when 收到
+   was asked for, who pressed it. 看誰看了 lists everyone it is for, seen or
+   not, with the phone number to call, and reminds the rest by push / email.
+   An automatic reminder can be set when posting. */
 
 type Row = {
   id: string; title: string; body: string; pinned: boolean; expires_at: string | null
   pushed_at: string | null; push_count: number | null; created_at: string
   audience?: 'all' | 'some'; recipients?: string[]; excluded?: string[]
   kind?: 'notice' | 'promo'; emailed_at?: string | null; email_count?: number | null
+  needs_ack?: boolean; remind_after_hours?: number | null; auto_reminded_at?: string | null
+  reminders?: { at: string; auto: boolean; push: number | null; email: boolean; families: number }[]
+  stats?: { reach: number; seen: number; acked: number }
 }
+type ReadRow = Family & { phone: string | null; seen_at: string | null; via: ('app' | 'web' | 'email')[]; acked_at: string | null }
 type Family = { id: string; name: string; email: string | null; swimmers: string[]; blocked: boolean; subscribed: boolean; hasApp: boolean }
 
 const field = 'w-full rounded-lg border border-[#1e3a6e] bg-[#0d1529] px-3 py-2 text-white text-sm focus:outline-none focus:border-[#c9a84c]'
@@ -44,6 +54,9 @@ export default function AnnouncementsClient() {
   const [kind, setKind] = useState<'notice' | 'promo'>('notice')
   const [push, setPush] = useState(true)
   const [email, setEmail] = useState(false)
+  const [needsAck, setNeedsAck] = useState(false)
+  const [remindAfter, setRemindAfter] = useState(0)
+  const [openReads, setOpenReads] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmPost, setConfirmPost] = useState(false)
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
@@ -130,6 +143,7 @@ export default function AnnouncementsClient() {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title, body, pinned, push, email, kind, audience, picked,
+        needs_ack: needsAck, remind_after_hours: (push || email) && remindAfter ? remindAfter : null,
         expires_at: until ? new Date(until + 'T23:59:00').toISOString() : null,
       }),
     }).catch(() => null)
@@ -139,7 +153,7 @@ export default function AnnouncementsClient() {
       setAlertMsg(t(d.code === 'bad_expiry' ? 'admin.ann.err.expiry' : d.code === 'nobody' ? 'admin.ann.err.nobody' : 'admin.ann.err.save'))
       return
     }
-    setTitle(''); setBody(''); setPinned(false); setUntil('')
+    setTitle(''); setBody(''); setPinned(false); setUntil(''); setNeedsAck(false); setRemindAfter(0)
     const parts = [t('admin.ann.postedTo', { n: d.reach })]
     if (d.pushed != null) parts.push(t('admin.ann.donePushed', { n: d.pushed }))
     if (d.emailing) parts.push(t('admin.ann.doneEmailing'))
@@ -263,6 +277,23 @@ export default function AnnouncementsClient() {
           </label>
         </div>
 
+        {/* Did they see it */}
+        <div>
+          <span className="block text-gray-300 text-xs mb-1.5">{t('admin.ann.follow')}</span>
+          <label className="flex items-start gap-2 text-sm text-gray-300">
+            <input type="checkbox" className="mt-1" checked={needsAck} onChange={e => setNeedsAck(e.target.checked)} />
+            <span>{t('admin.ann.needsAck')}<span className="block text-gray-500 text-xs">{t('admin.ann.needsAckNote')}</span></span>
+          </label>
+          <label className="flex flex-wrap items-center gap-2 text-sm text-gray-300 mt-2">
+            {t('admin.ann.autoRemind')}
+            <select className={`${field} w-auto`} value={remindAfter} disabled={!push && !email} onChange={e => setRemindAfter(Number(e.target.value))}>
+              <option value={0}>{t('admin.ann.autoRemindOff')}</option>
+              {[24, 48, 72].map(h => <option key={h} value={h}>{t('admin.ann.autoRemindAfter', { n: h })}</option>)}
+            </select>
+          </label>
+          {!push && !email && <p className="text-xs text-gray-500 mt-1">{t('admin.ann.autoRemindNeeds')}</p>}
+        </div>
+
         <div className="flex flex-wrap gap-x-6 gap-y-3 items-end">
           <label className="flex items-center gap-2 text-sm text-gray-300">
             <input type="checkbox" checked={pinned} onChange={e => setPinned(e.target.checked)} /> {t('admin.ann.pinned')}
@@ -280,6 +311,8 @@ export default function AnnouncementsClient() {
               {t('admin.ann.confirmLine', { n: reach.length })}
               {push ? ` ${t('admin.ann.confirmPush', { n: appCount })}` : ''}
               {email ? ` ${t('admin.ann.confirmEmail', { n: mailCount })}` : ''}
+              {needsAck ? ` ${t('admin.ann.confirmAck')}` : ''}
+              {(push || email) && remindAfter ? ` ${t('admin.ann.confirmRemind', { n: remindAfter })}` : ''}
             </p>
             <div className="flex gap-2">
               <button type="button" onClick={() => setConfirmPost(false)} disabled={busy} className="px-4 py-2 rounded-lg border border-[#1e3a6e] text-gray-400 text-sm">{t('common.cancel')}</button>
@@ -325,10 +358,139 @@ export default function AnnouncementsClient() {
                   )}
                 </div>
                 {a.body && <p className="text-gray-300 text-sm mt-3 whitespace-pre-wrap">{a.body}</p>}
+                {a.stats && (
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <span className="text-sm text-white">
+                      {t('admin.ann.seenOf', { n: a.stats.seen, total: a.stats.reach })}
+                      {a.needs_ack ? <span className="text-emerald-300"> · {t('admin.ann.ackedOf', { n: a.stats.acked, total: a.stats.reach })}</span> : ''}
+                    </span>
+                    <button type="button" onClick={() => setOpenReads(v => (v === a.id ? null : a.id))} className="text-sm text-[#c9a84c] underline underline-offset-2">
+                      {openReads === a.id ? t('admin.ann.hideReads') : t('admin.ann.showReads')}
+                    </button>
+                  </div>
+                )}
+                {(a.reminders || []).length > 0 && (
+                  <p className="text-gray-500 text-xs mt-1">
+                    {(a.reminders || []).map(r => t(r.auto ? 'admin.ann.remindedAuto' : 'admin.ann.reminded', { date: when(r.at), n: r.families })).join(' · ')}
+                  </p>
+                )}
+                {!a.auto_reminded_at && a.remind_after_hours ? (
+                  <p className="text-gray-500 text-xs mt-1">{t('admin.ann.autoPlanned', { date: when(new Date(Date.parse(a.created_at) + a.remind_after_hours * 3600000).toISOString()) })}</p>
+                ) : null}
+                {openReads === a.id && <ReadsPanel a={a} onReminded={load} onAlert={setAlertMsg} />}
               </div>
             ))}
           </div>
         )}
+    </div>
+  )
+}
+
+/* Who an announcement is for, seen or not; reminding the rest. */
+function ReadsPanel({ a, onReminded, onAlert }: { a: Row; onReminded: () => void; onAlert: (m: string) => void }) {
+  const t = useT()
+  const locale = useLocale()
+  const [rows, setRows] = useState<ReadRow[] | null>(null)
+  const [tab, setTab] = useState<'unseen' | 'seen'>('unseen')
+  const [push, setPush] = useState(!!a.pushed_at)
+  const [email, setEmail] = useState(!!a.emailed_at || !a.pushed_at)
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  const load = useCallback(async () => {
+    const r = await fetch(`/api/admin/announcements?reads=${encodeURIComponent(a.id)}`, { cache: 'no-store' }).catch(() => null)
+    if (!r || !r.ok) { onAlert(t('admin.ann.err.reads')); return }
+    setRows((await r.json()).families || [])
+  }, [a.id, onAlert, t])
+  useEffect(() => { const id = setTimeout(load, 0); return () => clearTimeout(id) }, [load])
+
+  const pending = (r: ReadRow) => !r.seen_at || (!!a.needs_ack && !r.acked_at)
+  const unseen = (rows || []).filter(pending)
+  const seen = (rows || []).filter(r => !pending(r))
+  const shown = tab === 'unseen' ? unseen : seen
+  const when = (iso: string) => new Date(iso).toLocaleString(dateTag(locale, 'en-US'), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  const viaLabel = (v: 'app' | 'web' | 'email') => t('admin.ann.via.' + v)
+
+  async function remind() {
+    setBusy(true); setNote(null)
+    const r = await fetch('/api/admin/announcements', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ remind: a.id, push, email }),
+    }).catch(() => null)
+    setBusy(false); setAsking(false)
+    const d = r ? await r.json().catch(() => ({})) : {}
+    if (!r || !r.ok) { onAlert(t('admin.ann.err.save')); return }
+    const parts = [t('admin.ann.remindedNow', { n: d.families })]
+    if (d.pushed != null) parts.push(t('admin.ann.donePushed', { n: d.pushed }))
+    if (d.emailing) parts.push(t('admin.ann.doneEmailing'))
+    setNote(parts.join(' '))
+    onReminded()
+  }
+
+  async function copy() {
+    const text = unseen.map(r => [r.name, r.swimmers.join(', '), r.phone || '', r.email || ''].filter(Boolean).join('\t')).join('\n')
+    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { onAlert(t('admin.ann.err.copy')) }
+  }
+
+  if (!rows) return <p className="text-gray-400 text-sm mt-3">{t('common.loading')}</p>
+  return (
+    <div className="mt-3 rounded-lg border border-[#1e3a6e] bg-[#0d1529]">
+      <div className="flex flex-wrap gap-2 p-2 border-b border-[#1e3a6e]" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'unseen'} className={pill(tab === 'unseen')} onClick={() => setTab('unseen')}>
+          {t(a.needs_ack ? 'admin.ann.tabNotAcked' : 'admin.ann.tabUnseen', { n: unseen.length })}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'seen'} className={pill(tab === 'seen')} onClick={() => setTab('seen')}>
+          {t(a.needs_ack ? 'admin.ann.tabAcked' : 'admin.ann.tabSeen', { n: seen.length })}
+        </button>
+      </div>
+      {tab === 'unseen' && unseen.length > 0 && (
+        <div className="p-3 border-b border-[#1e3a6e] space-y-2">
+          <p className="text-xs text-gray-400">{t('admin.ann.unseenHelp')}</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label className="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" checked={push} onChange={e => setPush(e.target.checked)} /> {t('admin.ann.push')}</label>
+            <label className="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" checked={email} onChange={e => setEmail(e.target.checked)} /> {t('admin.ann.email')}</label>
+            {asking ? (
+              <span className="flex gap-2">
+                <button type="button" onClick={() => setAsking(false)} disabled={busy} className="px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-400 text-sm">{t('common.cancel')}</button>
+                <button type="button" onClick={remind} disabled={busy} className="px-3 py-1.5 rounded-lg bg-[#c9a84c] text-[#0d1529] text-sm font-semibold disabled:opacity-50">
+                  {busy ? t('admin.ann.posting') : t('admin.ann.remindYes', { n: unseen.length })}
+                </button>
+              </span>
+            ) : (
+              <button type="button" onClick={() => setAsking(true)} disabled={!push && !email} className="px-3 py-1.5 rounded-lg bg-[#c9a84c] text-[#0d1529] text-sm font-semibold disabled:opacity-40">
+                {t('admin.ann.remind', { n: unseen.length })}
+              </button>
+            )}
+            <button type="button" onClick={copy} className="px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-300 text-sm">{copied ? t('admin.ann.copied') : t('admin.ann.copyList')}</button>
+          </div>
+          {note && <p className="text-sm text-emerald-400" role="status">{note}</p>}
+        </div>
+      )}
+      <ul className="max-h-80 overflow-y-auto divide-y divide-[#1e3a6e]">
+        {shown.length === 0 && <li className="p-3 text-sm text-gray-500">{t(tab === 'unseen' ? 'admin.ann.allSeen' : 'admin.ann.noneSeen')}</li>}
+        {shown.map(r => (
+          <li key={r.id} className="flex items-center gap-3 px-3 py-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm text-white truncate">{r.name}</p>
+              <p className="text-xs text-gray-500 truncate">
+                {[r.swimmers.join(', '), r.hasApp ? t('admin.ann.hasApp') : t('admin.ann.noApp')].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+            <div className="shrink-0 text-right text-xs">
+              {r.seen_at ? (
+                <>
+                  <p className="text-emerald-300">{r.acked_at ? t('admin.ann.ackedAt', { date: when(r.acked_at) }) : t('admin.ann.seenAt', { date: when(r.seen_at) })}</p>
+                  <p className="text-gray-500">{r.via.map(viaLabel).join(' / ')}</p>
+                </>
+              ) : r.phone ? (
+                <a href={`tel:${r.phone}`} className="text-[#c9a84c] underline underline-offset-2">{r.phone}</a>
+              ) : <span className="text-gray-500">{r.email}</span>}
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

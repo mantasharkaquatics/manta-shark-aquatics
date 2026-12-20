@@ -34,8 +34,8 @@ import { INBOX_OPEN_EVENT, INBOX_SEEN_EVENT } from '@/lib/chat-open'
    On the website it fills the screen with a navy header; in the app it
    sits between the app's bars (css below). */
 
-type Announcement = { id: string; title: string; body: string; pinned: boolean; created_at: string }
-type Inbox = { announcements: Announcement[]; closures: Closure[]; notices: ChatEvent[]; seen: { announcements: string | null; notices: string | null }; chat?: number }
+type Announcement = { id: string; title: string; body: string; pinned: boolean; created_at: string; needs_ack?: boolean }
+type Inbox = { announcements: Announcement[]; closures: Closure[]; notices: ChatEvent[]; seen: { announcements: string | null; notices: string | null }; chat?: number; acked?: string[] }
 
 const NEWS_ASKED = 'msa_news_push_asked'
 
@@ -55,6 +55,10 @@ const css = `
 .ib-card { background: #fff; border: 1px solid ${BRAND.line}; border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(18,37,74,.05); color: ${BRAND.ink}; text-decoration: none; display: block; }
 .ib-card.new { border-left: 3px solid ${BRAND.amber}; }
 .ib-card.closure { border-left: 3px solid #b4321f; }
+.ib-ack { margin-top: 10px; display: flex; align-items: center; gap: 10px; }
+.ib-ack button { background: ${BRAND.amber}; color: ${BRAND.navy}; font-weight: 800; font-size: 14.5px; border: 0; border-radius: 999px; padding: 8px 18px; cursor: pointer; }
+.ib-ack button:disabled { opacity: .5; }
+.ib-ack .done { color: #1f6b43; font-weight: 700; font-size: 14px; }
 .ib-card h3 { margin: 0; font-size: 15.5px; font-weight: 800; color: ${BRAND.navy}; display: flex; gap: 8px; align-items: baseline; }
 .ib-card p { margin: 6px 0 0; font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ib-card small { display: block; margin-top: 6px; font-size: 12px; color: #6a7891; }
@@ -155,6 +159,14 @@ export default function ChatPage() {
 
   // Opening the list marks what it shows read on the server: the
   // announcements and the notices; the app's top bar drops its number.
+  // 收到 on an announcement that asks for it (owner, 2026-12-20).
+  const [acking, setAcking] = useState<string | null>(null)
+  const ack = useCallback(async (id: string) => {
+    setAcking(id)
+    const r = await fetch('/api/app/inbox', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ack: id }) }).catch(() => null)
+    setAcking(null)
+    if (r && r.ok) setInbox(i => (i ? { ...i, acked: [...(i.acked || []), id] } : i))
+  }, [])
   const openList = useCallback(() => {
     setListOpen(true)
     setInbox(i => {
@@ -259,6 +271,13 @@ export default function ChatPage() {
                 <h3><span aria-hidden="true"><Icon name="megaphone" /></span>{a.pinned && <span className="ib-pin">{t('inbox.pinned')}</span>}{a.title}</h3>
                 {a.body && <p>{a.body}</p>}
                 <small>{when(a.created_at)}</small>
+                {a.needs_ack && (
+                  <div className="ib-ack">
+                    {(inbox.acked || []).includes(a.id)
+                      ? <span className="done">✓ {t('inbox.acked')}</span>
+                      : <button type="button" className="tap-auto" disabled={acking === a.id} onClick={() => ack(a.id)}>{t('inbox.ack')}</button>}
+                  </div>
+                )}
               </article>
             ))}
             {inbox.notices.length > 0 && <div className="ib-sec">{t('inbox.sec.recent')}</div>}
