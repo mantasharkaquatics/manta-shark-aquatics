@@ -2,26 +2,32 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useT } from '@/lib/i18n/provider'
+import { useT, useLocale } from '@/lib/i18n/provider'
+import { dateTag } from '@/lib/i18n'
+import { addDaysYMD, formatTime12h, getTodayLA } from '@/lib/date'
+import { fmtDate } from '@/lib/fmt-date'
 import { useDialogFocus } from '@/lib/use-dialog-focus'
 import { appPlatform, appSettingsPlugin, type PushPermission } from '@/lib/native-app'
-import { askPushPermission, markNewsAsked, newsAsked, pushPermission, turnOnNews } from '@/lib/push-ask'
+import { askPushPermission, markNewsAsked, newsAsked, PUSH_ANSWERED_EVENT, pushPermission, turnOnNews } from '@/lib/push-ask'
 import { showToast } from '@/components/ui/Toast'
 import Icon from '@/components/ui/Icon'
 import Sheet from '@/components/ui/Sheet'
 import SwimmerFace from '@/components/swimmer/SwimmerFace'
 import { NEUTRAL_LOOK, type SwimmerLook } from '@/lib/swimmer-look'
 
-/* Asking a family to turn on push, on the app's 首頁 (owner, 2026-12-21,
-   版本 B「孩子的游泳小人」of three): the child's own swimmer, the next lesson
-   and what the notices are for; 下一步 then opens the phone's question.
+/* Asking a family to turn on push in the app (owner, 2026-12-21, 版本 B
+   「孩子的游泳小人」of three): the child's own swimmer, the next lesson and
+   what the notices are for; 下一步 then opens the phone's question.
 
+   - Only once there is a lesson to be told about (owner, 2026-12-21): right
+     after booking (`booked`, on the booking page's success cards), or on 首頁
+     for a family that already has one. Before that, 首頁 has the line only.
    - iPhone: one button and no way round it, called 下一步 and never 允許
      (Apple's design guide on screens before a system question). Android: with
      稍後再說, as Google asks.
    - After a yes, school news is asked about apart: it needs a yes of its own
      (Apple 4.5.4), so it is never ticked beforehand.
-   - Not on yet: one line on 首頁, put away for 30 days with ✕. It opens this
+   - Not on: one line on 首頁, put away for 30 days with ✕. It opens this
      screen again while the phone may still ask, else says where the phone's
      own switch is.
    No points or gifts for turning it on (App Store 5.1.2(i)). */
@@ -32,6 +38,9 @@ const LINE_DAYS = 30
 
 const read = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* private */ } }
+/** The lesson the swimmer speaks of: its day (YYYY-MM-DD) and start (HH:MM). */
+export type AskLesson = { date: string; time: string; trial: boolean }
+
 const canAsk = (p: PushPermission | null) => p === 'prompt' || p === 'prompt-with-rationale'
 
 const CSS = `
@@ -131,14 +140,15 @@ function SwimmerPicture({ look, children }: { look: SwimmerLook | null; children
   return <div ref={host} className="pa-pic" aria-hidden="true">{flat && <SwimmerFace look={look} size={150} />}{children}</div>
 }
 
-function AskScreen({ name, look, lesson, later, onLater, onDone }: {
-  name: string | null; look: SwimmerLook | null; lesson: { when: string; trial: boolean } | null
+function AskScreen({ name, look, lesson, booked, later, onLater, onDone }: {
+  name: string | null; look: SwimmerLook | null; lesson: AskLesson | null; booked: boolean
   /** Android: 稍後再說 under the button. */
   later: boolean
   onLater: () => void
   onDone: (p: PushPermission | null) => void
 }) {
   const t = useT()
+  const locale = useLocale()
   const [step, setStep] = useState<'why' | 'news'>('why')
   const [busy, setBusy] = useState(false)
   const next = async () => {
@@ -164,16 +174,21 @@ function AskScreen({ name, look, lesson, later, onLater, onDone }: {
   // On the dialog itself, not its button: it came up by itself, and a ring
   // round 下一步 would look like a mistake. Again for the second page.
   useEffect(() => { box.current?.focus() }, [step, box])
+  const today = getTodayLA()
+  const when = !lesson ? '' : (lesson.date === today ? t('dash.week.today') : lesson.date === addDaysYMD(today, 1) ? t('dash.next.tomorrow')
+    : fmtDate(new Date(lesson.date + 'T12:00:00'), dateTag(locale), lesson.date < addDaysYMD(today, 7) ? { weekday: 'short' } : { month: 'numeric', day: 'numeric', weekday: 'short' }))
+    + ' ' + formatTime12h(lesson.time).replace(' ', '\u00a0')
   const rows = [['clock', 'remind'], ['note', 'report'], ['warn', 'closure']] as const
   return (
     <div ref={box} className="pa" tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="pa-t" data-no-tab-swipe="">
       {step === 'why' ? (
         <>
           <SwimmerPicture look={look}>
-            {lesson && <div className="pa-say">{lesson.when}<br />{t(lesson.trial ? 'pushAsk.sayTrial' : 'pushAsk.say')}</div>}
+            {lesson && (booked ? <div className="pa-say">{t('pushAsk.sayBooked')}<br />{when}</div>
+              : <div className="pa-say">{when}<br />{t(lesson.trial ? 'pushAsk.sayTrial' : 'pushAsk.say')}</div>)}
           </SwimmerPicture>
           <div className="pa-body">
-            <h1 id="pa-t">{name ? t('pushAsk.title', { name }) : t('pushAsk.titleMany')}</h1>
+            <h1 id="pa-t">{booked ? t('pushAsk.titleBooked') : name ? t('pushAsk.title', { name }) : t('pushAsk.titleMany')}</h1>
             <ul className="pa-card pa-list">
               {rows.map(([icon, k]) => (
                 <li key={k}><span className="pa-ic" aria-hidden="true"><Icon name={icon} /></span><div><b>{t(`pushAsk.${k}`)}</b><small>{t(`pushAsk.${k}Desc`)}</small></div></li>
@@ -206,14 +221,19 @@ function AskScreen({ name, look, lesson, later, onLater, onDone }: {
   )
 }
 
-export default function PushAsk({ name, look, lesson, active, showLine }: {
+export default function PushAsk({ name = null, look, lesson, booked = false, auto, active, showLine = false, onOpenChange }: {
   /** The one swimmer's name; null when the family has several. */
-  name: string | null
+  name?: string | null
   look: SwimmerLook | null
-  lesson: { when: string; trial: boolean } | null
-  /** 首頁 is on screen and nothing else is asking for attention. */
+  lesson: AskLesson | null
+  /** The lesson was booked this moment: the swimmer says so. */
+  booked?: boolean
+  /** There is something to be told about, so the screen comes up by itself. */
+  auto: boolean
+  /** The page is on screen and nothing else is asking for attention. */
   active: boolean
-  showLine: boolean
+  showLine?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const t = useT()
   const [perm, setPerm] = useState<PushPermission | null>(null)
@@ -229,28 +249,32 @@ export default function PushAsk({ name, look, lesson, active, showLine }: {
     setHidden(Date.now() - Number(read(LINE_HIDDEN) || 0) < LINE_DAYS * 86400000)
     return p
   }, [])
-  // Now, and when the app comes back from the phone's settings.
+  // Now, when the app comes back from the phone's settings, and when the
+  // question was answered on another tab (they stay mounted).
   useEffect(() => {
     queueMicrotask(look4)
     const on = () => { if (document.visibilityState === 'visible') look4() }
     document.addEventListener('visibilitychange', on)
-    return () => document.removeEventListener('visibilitychange', on)
+    window.addEventListener(PUSH_ANSWERED_EVENT, on)
+    return () => { document.removeEventListener('visibilitychange', on); window.removeEventListener(PUSH_ANSWERED_EVENT, on) }
   }, [look4])
+  useEffect(() => { onOpenChange?.(!!open) }, [open, onOpenChange])
 
-  // First time on 首頁 with the phone's question still to come. 'prompt-with-
+  // The phone's question is still to come. 'prompt-with-
   // rationale' is Android after one refusal: that family gets the line only.
   useEffect(() => {
-    if (!active || offered || perm !== 'prompt' || read(LATER)) return
-    const id = setTimeout(() => {
-      // Something else is open (a sheet an email's link asked for): next time.
+    if (!auto || !active || offered || perm !== 'prompt') return
+    const id = setInterval(() => {
+      if (read(LATER)) return
+      // Something else is open ("payment received", a sheet an email's link asked for): once it is closed.
       if (document.querySelector('[role="dialog"][aria-modal="true"]:not([aria-hidden="true"])')) return
       setOffered(true)
       setOpen('ask')
-    }, 600)
-    return () => clearTimeout(id)
-  }, [active, perm, offered])
+    }, booked ? 1500 : 600) // the booking's own ✓ is seen first
+    return () => clearInterval(id)
+  }, [auto, active, perm, offered, booked])
 
-  const line = showLine && !hidden && !open && (perm === 'denied' || perm === 'prompt-with-rationale' || (perm === 'prompt' && (!!read(LATER) || offered)))
+  const line = showLine && !hidden && !open && (perm === 'denied' || perm === 'prompt-with-rationale' || (perm === 'prompt' && (!auto || !!read(LATER) || offered)))
   return (
     <>
       {(line || open === 'ask') && <style>{CSS}</style>}
@@ -264,7 +288,7 @@ export default function PushAsk({ name, look, lesson, active, showLine }: {
       )}
       {open === 'guide' && <PushSettingsGuide onClose={() => setOpen(null)} />}
       {open === 'ask' && createPortal(
-        <AskScreen name={name} look={look} lesson={lesson} later={appPlatform() === 'android'}
+        <AskScreen name={name} look={look} lesson={lesson} booked={booked} later={appPlatform() === 'android'}
           onLater={() => { write(LATER, String(Date.now())); setOpen(null) }}
           onDone={p => { if (p) setPerm(p); setOpen(null) }} />, document.body)}
     </>

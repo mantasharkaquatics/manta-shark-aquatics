@@ -22,6 +22,8 @@ import { fmtDate } from '@/lib/fmt-date'
 import Icon from '@/components/ui/Icon'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Sheet from '@/components/ui/Sheet'
+import PushAsk from '@/components/PushAsk'
+import type { SwimmerLook } from '@/lib/swimmer-look'
 
 /* Several of the family's swimmers booked together (owner, 2026-11-03),
    opened when two or more children are ticked on the booking page's first
@@ -97,11 +99,14 @@ function matchCoaches(sets: string[][], taken: Set<string> = new Set()): string[
   return null
 }
 
-export default function FamilyBooking({ kids, courses, location, balance, gift = 0, face, onExit, onPair }: {
+export default function FamilyBooking({ kids, courses, location, balance, gift = 0, face, look, onExit, onPair }: {
   kids: Kid[]; courses: Course[]; location: string | null; balance: number
   /** The bonus part of balance: points are said "125 點＋1,800 贈送" (決定 7). */
   gift?: number
-  face: (k: Kid) => React.ReactNode; onExit: () => void
+  face: (k: Kid) => React.ReactNode
+  /** The first child's swimmer, for the push screen after booking. */
+  look: SwimmerLook | null
+  onExit: () => void
   /** Two children: book them as a 1-on-2 on the booking page instead. */
   onPair?: () => void
 }) {
@@ -139,7 +144,7 @@ export default function FamilyBooking({ kids, courses, location, balance, gift =
   const [done, setDone] = useState(false)
   // What was booked, kept for the done card (50-role test, 2026-11-05: it said
   // only "all booked").
-  const [booked, setBooked] = useState<{ rows: string[]; when: string; total: number; left: string } | null>(null)
+  const [booked, setBooked] = useState<{ rows: string[]; when: string; total: number; left: string; first: { date: string; time: string } } | null>(null)
   /* The family's make-up vouchers: a single lesson booked for several
      children takes each child's matching one first, as booking one child
      does (14-role test 2, J02: it charged points instead). Never for every
@@ -371,7 +376,7 @@ export default function FamilyBooking({ kids, courses, location, balance, gift =
       const when = way === 'weekly'
         ? t('fam.done.weekly', { weekday: wkName(dowOf(dts[0])), n: dts.length, from: mdOf(dts[0]), to: mdOf(dts[dts.length - 1]) })
         : dayLabel(dts[0])
-      setBooked({ rows: plan.map(p => `${kidName(p.kid)} · ${p.time ? t12(p.time) : ''}${coachName(p.coach) ? ' · ' + t('dash.up.coach', { name: coachName(p.coach) }) : ''}`), when, total, left: (() => { const a = afterSpend(balance, gift, total); return pointsText(t, a.total, a.gift) })() })
+      setBooked({ first: { date: dts[0], time: plan.map(p => p.time).filter(Boolean).sort()[0] || opt.time }, rows: plan.map(p => `${kidName(p.kid)} · ${p.time ? t12(p.time) : ''}${coachName(p.coach) ? ' · ' + t('dash.up.coach', { name: coachName(p.coach) }) : ''}`), when, total, left: (() => { const a = afterSpend(balance, gift, total); return pointsText(t, a.total, a.gift) })() })
       setDone(true); pageScrollTo(0); return
     }
     const who = typeof d.which === 'number' && plan[d.which] ? t('fam.err.who', { name: kidName(plan[d.which].kid) }) : ''
@@ -389,6 +394,8 @@ export default function FamilyBooking({ kids, courses, location, balance, gift =
 
   if (done) return (
     <div style={box} role="status">
+      {/* The app asks about push now that there are lessons (owner, 2026-12-21). */}
+      {booked && <PushAsk booked auto active={panel?.active !== false} look={look} lesson={{ ...booked.first, trial: false }} />}
       <h2 style={{ margin: '0 0 8px', fontSize: 20, color: NAVY }}><span style={{ color: '#1f7a57' }}><Icon name="check" /></span> {t('fam.doneTitle')}</h2>
       <p style={{ margin: '0 0 10px', color: '#16294a', lineHeight: 1.6 }}>{t('fam.doneBody')}</p>
       {booked && (

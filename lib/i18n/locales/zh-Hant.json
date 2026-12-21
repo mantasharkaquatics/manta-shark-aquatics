@@ -3239,6 +3239,8 @@
   "inbox.all": "看所有通知",
   "pushAsk.title": "{name} 的課，有事馬上通知您",
   "pushAsk.titleMany": "孩子們的課，有事馬上通知您",
+  "pushAsk.titleBooked": "上課前一天提醒您，停課馬上通知您",
+  "pushAsk.sayBooked": "約好了！",
   "pushAsk.say": "我有課喔",
   "pushAsk.sayTrial": "我有游泳評估喔",
   "pushAsk.remind": "上課前提醒",

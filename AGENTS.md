@@ -515,8 +515,14 @@ lib/push-text.ts (the words), docs/migration-push.sql, components/AppBridge.tsx
 - **The phone's question is opened only by our own screen** (owner,
   2026-12-21, 版本 B「孩子的游泳小人」; components/PushAsk.tsx,
   lib/push-ask.ts). The iPhone asks once in the life of the app, so AppBridge
-  never asks: 首頁 first shows the child's swimmer, the next lesson and what
-  the notices are for, and 下一步 opens the question. iPhone: that one button
+  never asks: our screen first shows the child's swimmer, the next lesson and
+  what the notices are for, and 下一步 opens the question. **It comes up by
+  itself only once there is a lesson to be told about** (owner, 2026-12-21):
+  right after booking (`booked`: page.tsx's and FamilyBooking's success cards;
+  not for an invitation or a move), else on 首頁 for a family with a confirmed
+  lesson or on the Swim Team (after paying for the assessment, once that
+  notice is closed). No lesson yet: only the line on 首頁. No child: nothing.
+  iPhone: that one button
   only, never called 允許, no way to close it (Apple's guide on screens before
   a system question); Android: also 稍後再說 (Google's). After a yes, school
   events and offers are asked about apart (Apple 4.5.4: never ticked

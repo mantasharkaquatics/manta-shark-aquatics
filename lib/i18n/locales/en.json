@@ -3239,6 +3239,8 @@
   "inbox.all": "See all notifications",
   "pushAsk.title": "{name}'s lessons: know right away",
   "pushAsk.titleMany": "Your swimmers' lessons: know right away",
+  "pushAsk.titleBooked": "We'll remind you, and tell you right away of any change",
+  "pushAsk.sayBooked": "Booked!",
   "pushAsk.say": "I have a lesson!",
   "pushAsk.sayTrial": "I have my Swim Assessment!",
   "pushAsk.remind": "Before each lesson",

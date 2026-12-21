@@ -3239,6 +3239,8 @@
   "inbox.all": "看所有通知",
   "pushAsk.title": "{name} 的课，有事马上通知您",
   "pushAsk.titleMany": "孩子们的课，有事马上通知您",
+  "pushAsk.titleBooked": "上课前一天提醒您，停课马上通知您",
+  "pushAsk.sayBooked": "约好了！",
   "pushAsk.say": "我有课哦",
   "pushAsk.sayTrial": "我有游泳评估哦",
   "pushAsk.remind": "上课前提醒",

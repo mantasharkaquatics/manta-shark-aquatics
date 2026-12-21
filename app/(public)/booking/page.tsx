@@ -40,6 +40,7 @@ import { openPayment, PAY_RETURN_EVENT } from '@/lib/pay-redirect'
 import { afterSpend, pointsText } from '@/lib/points-split'
 import { appLook } from '@/lib/native-app'
 import SwimmerFace from '@/components/swimmer/SwimmerFace'
+import PushAsk from '@/components/PushAsk'
 import { lookOf } from '@/lib/swimmer-look'
 import { fmtDate } from '@/lib/fmt-date'
 import { APP_BACK_EVENT } from '@/lib/app-back'
@@ -904,6 +905,8 @@ export default function BookingPage() {
     init()
   }, [initTry])
 
+  const pushAsking = useRef(false)
+  const onPushAsk = useCallback((open: boolean) => { pushAsking.current = open }, [])
   // A booking made: 首頁, 課表 and 我的 (kept loaded in the app) read again.
   useEffect(() => { if (success) window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT)) }, [success])
   useEffect(() => {
@@ -913,6 +916,7 @@ export default function BookingPage() {
     pageScrollTo(0)
     setCountdown(30)
     const interval = setInterval(() => {
+      if (pushAsking.current) return // the push screen is up: the page waits
       setCountdown(prev => (prev <= 1 ? 0 : prev - 1))
     }, 1000)
     return () => clearInterval(interval)
@@ -2943,8 +2947,17 @@ export default function BookingPage() {
     </div>
   )
 
+  // The first lesson made (earliest date): what the push screen speaks of.
+  const firstMade = recurPlan.length > 0 ? recurPlan.reduce((a, b) => (b.date < a.date ? b : a))
+    : selectedDate && selectedSlot ? { date: localDs(selectedDate), time: selectedSlot.time } : null
   if (success) return (
     <div className="msa-fill" style={{ minHeight: 'calc(100dvh - var(--nav-space, 0px))', ...PAGE_BG, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingLeft: '24px', paddingRight: '24px', paddingBottom: '24px' }}>
+      {/* In the app: a lesson to be told about, so now is the time to ask about
+          push (owner, 2026-12-21). Not for one waiting on the other family. */}
+      {!isPartnerBookingSuccess && !isReschedule && firstMade && selectedStudent && (
+        <PushAsk booked auto active={panel?.active !== false} look={lookOf(selectedStudent)} onOpenChange={onPushAsk}
+          lesson={{ date: firstMade.date, time: firstMade.time, trial: isTrial }} />
+      )}
       <div className="msa-done-card" style={{
         background: '#fff', borderRadius: '20px', padding: '48px', boxShadow: '0 16px 40px rgba(18,37,74,0.12)',
         textAlign: 'center', maxWidth: '480px', width: '100%',
@@ -3207,7 +3220,7 @@ export default function BookingPage() {
               </div>
             )}
             <FamilyBooking key={location ?? 'all'} kids={students.filter(s => famTicked.includes(s.id))} courses={courseTypes} location={location ?? null} balance={balance} gift={giftPts}
-              face={k => <SwimmerFace look={lookOf(students.find(s => s.id === k.id)!)} size={40} />} onExit={() => { setSiblingMode(false); pageScrollTo(0) }}
+              face={k => <SwimmerFace look={lookOf(students.find(s => s.id === k.id)!)} size={40} />} look={lookOf(students.find(s => famTicked.includes(s.id))!)} onExit={() => { setSiblingMode(false); pageScrollTo(0) }}
               onPair={() => {
                 /* 1-on-2 for the two ticked children (owner, 2026-11-04, 問題 5 選項 A):
                    the page's own 1-on-2 flow, both swimmers already chosen. */
