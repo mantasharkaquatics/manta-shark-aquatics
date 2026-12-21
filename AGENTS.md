@@ -512,6 +512,20 @@ lib/push-text.ts (the words), docs/migration-push.sql, components/AppBridge.tsx
 - Never put the pool's address in a push (it shows on a locked screen).
 - Nothing is sent until FCM_SERVICE_ACCOUNT (the Firebase service account
   JSON, as is or base64) is set; without it every family keeps its texts.
+- **The phone's question is opened only by our own screen** (owner,
+  2026-12-21, 版本 B「孩子的游泳小人」; components/PushAsk.tsx,
+  lib/push-ask.ts). The iPhone asks once in the life of the app, so AppBridge
+  never asks: 首頁 first shows the child's swimmer, the next lesson and what
+  the notices are for, and 下一步 opens the question. iPhone: that one button
+  only, never called 允許, no way to close it (Apple's guide on screens before
+  a system question); Android: also 稍後再說 (Google's). After a yes, school
+  events and offers are asked about apart (Apple 4.5.4: never ticked
+  beforehand). While push is off: one line on 首頁 (✕ hides it 30 days) and a
+  button in 通知設定. Once the phone may not ask again, both open a sheet on
+  the phone's own switch; its button needs the AppSettings plugin
+  (mobile/ios/App/App/AppSettings.swift, Android AppSettingsPlugin.java), so
+  older builds read the steps instead. No points or gifts for turning push
+  on (App Store 5.1.2(i)).
 - In the browser none of this runs: lib/native-app.ts only answers inside the
   app, where Capacitor puts its bridge on window.
 - The admin family page (/admin/members/<id>) lists the family's phones with

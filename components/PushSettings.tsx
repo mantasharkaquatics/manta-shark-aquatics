@@ -3,7 +3,9 @@ import Link from 'next/link'
 
 import { useEffect, useState } from 'react'
 import { useT } from '@/lib/i18n/provider'
-import { isNativeApp, pushPlugin } from '@/lib/native-app'
+import { isNativeApp, type PushPermission } from '@/lib/native-app'
+import { askPushPermission, pushPermission } from '@/lib/push-ask'
+import { PushSettingsGuide } from '@/components/PushAsk'
 
 /* "Notifications" in My Account, inside the phone app only (owner,
    2026-10-27): three switches, per person. Closures and lessons the school
@@ -26,7 +28,8 @@ const SOON_CSS = `
 
 export default function PushSettings() {
   const t = useT()
-  const [phoneOff, setPhoneOff] = useState(false)
+  const [perm, setPerm] = useState<PushPermission | null>(null)
+  const [guide, setGuide] = useState(false)
   const [on, setOn] = useState<Record<Key, boolean> | null>(null)
   const [saving, setSaving] = useState<Key | null>(null)
   const [error, setError] = useState(false)
@@ -41,7 +44,7 @@ export default function PushSettings() {
   useEffect(() => {
     if (!isNativeApp()) return
     // Inside a promise: whatever the bridge returns, a throw stays here.
-    Promise.resolve().then(() => pushPlugin()?.checkPermissions()).then(p => setPhoneOff(p?.receive === 'denied')).catch(() => {})
+    pushPermission().then(setPerm)
     fetch('/api/push/settings', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
@@ -56,7 +59,7 @@ export default function PushSettings() {
     if (!isNativeApp()) return
     const again = () => {
       if (document.visibilityState !== 'visible') return
-      Promise.resolve().then(() => pushPlugin()?.checkPermissions()).then(p => setPhoneOff(p?.receive === 'denied')).catch(() => {})
+      pushPermission().then(setPerm)
     }
     document.addEventListener('visibilitychange', again)
     return () => document.removeEventListener('visibilitychange', again)
@@ -106,7 +109,16 @@ export default function PushSettings() {
     <section className="ac-card">
       <style>{SOON_CSS}</style>
       <p className="ac-label">{t('push.settings.title')}</p>
-      {phoneOff && <div className="ac-err" style={{ marginBottom: 10 }}>{t('push.settings.phoneOff')}</div>}
+      {/* Off on the phone: one button, to its question while it may still ask,
+          else to where its switch is (owner, 2026-12-21). */}
+      {perm && perm !== 'granted' && (
+        <div className="ac-err" style={{ marginBottom: 12 }}>
+          {t(perm === 'denied' ? 'push.settings.phoneOff' : 'push.settings.notYet')}
+          <button type="button" className="ac-btn gold" style={{ width: '100%', marginTop: 10 }}
+            onClick={() => { if (perm === 'denied') setGuide(true); else askPushPermission().then(p => { if (p) setPerm(p) }) }}>{t('pushAsk.turnOn')}</button>
+        </div>
+      )}
+      {guide && perm !== 'granted' && <PushSettingsGuide onClose={() => setGuide(false)} />}
       <div className="ac-stack" style={{ gap: 12 }}>
         {KEYS.map(k => (
           <div key={k} className="ac-row">

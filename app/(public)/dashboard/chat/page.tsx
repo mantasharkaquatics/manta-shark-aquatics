@@ -15,6 +15,7 @@ import { findFamily, signedInUser } from '@/lib/my-parent'
 import { isNativeApp } from '@/lib/native-app'
 import { BRAND, FONT_BODY } from '@/lib/brand'
 import { fmtDate } from '@/lib/fmt-date'
+import { markNewsAsked, newsAsked, turnOnNews } from '@/lib/push-ask'
 import Icon from '@/components/ui/Icon'
 import Sheet from '@/components/ui/Sheet'
 import { INBOX_OPEN_EVENT, INBOX_SEEN_EVENT } from '@/lib/chat-open'
@@ -37,7 +38,6 @@ import { INBOX_OPEN_EVENT, INBOX_SEEN_EVENT } from '@/lib/chat-open'
 type Announcement = { id: string; title: string; body: string; pinned: boolean; created_at: string; needs_ack?: boolean }
 type Inbox = { announcements: Announcement[]; closures: Closure[]; notices: ChatEvent[]; seen: { announcements: string | null; notices: string | null }; chat?: number; acked?: string[] }
 
-const NEWS_ASKED = 'msa_news_push_asked'
 
 const css = `
 .ib { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: ${BRAND.paper}; font-family: ${FONT_BODY}; }
@@ -197,15 +197,13 @@ export default function ChatPage() {
      be told of new announcements (Apple 4.5.4 wants that yes from the family). */
   useEffect(() => {
     if (!listOpen || !isNativeApp()) return
-    let asked = false
-    try { asked = localStorage.getItem(NEWS_ASKED) === '1' } catch { /* private */ }
-    if (asked) return
+    if (newsAsked()) return
     fetch('/api/push/settings', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(d => { if (d && d.news === false) setAskNews(true) }).catch(() => {})
   }, [listOpen])
   const answerNews = (yes: boolean) => {
     setAskNews(false)
-    try { localStorage.setItem(NEWS_ASKED, '1') } catch { /* private */ }
-    if (yes) fetch('/api/push/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ news: true }) }).catch(() => {})
+    markNewsAsked()
+    if (yes) turnOnNews()
   }
 
   const newer = (at: string, seen: string | null | undefined) => !seen || at > seen

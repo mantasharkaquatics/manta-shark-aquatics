@@ -8,14 +8,16 @@ import { useLocale } from '@/lib/i18n/provider'
 import { browserPlugin, PAY_RETURN_EVENT } from '@/lib/pay-redirect'
 import { APP_CLASS, TEXT_SIZE_FN, applyPhoneTextSize, appPlatform, appPlugin, pushPlugin, rememberToken, rememberedToken, type NativeListenable } from '@/lib/native-app'
 import { clearAccountData } from '@/lib/local-account-data'
+import { PUSH_ANSWERED_EVENT } from '@/lib/push-ask'
 import { sanitizeNext } from '@/lib/safe-next'
 
 /* Push notifications inside the phone app (owner, 2026-10-27; lib/push.ts).
    Renders nothing, and does nothing in a browser.
 
-   When someone is signed in on the app: ask once for permission to notify
-   (the phone's own prompt), get the phone's Firebase token and tell the
-   server who it belongs to (/api/push/device). Again each time the app comes
+   When someone is signed in on the app: get the phone's Firebase token and
+   tell the server who it belongs to (/api/push/device). It never opens the
+   phone's own question: components/PushAsk.tsx says first what the notices
+   are for (owner, 2026-12-21). Again each time the app comes
    back to the front, so the server knows the family still uses it. Signing
    out forgets the phone, so the next person's notices are not the last one's.
    Tapping a notification opens the page it names. */
@@ -153,7 +155,7 @@ export default function AppBridge() {
     let busy = false
     let again = false
 
-    const sync = async (ask: boolean, freshToken?: string) => {
+    const sync = async (freshToken?: string) => {
       // One at a time; a call that comes in meanwhile runs once more after,
       // so a language change during the first report is not lost.
       if (busy) { again = true; return }
@@ -161,8 +163,7 @@ export default function AppBridge() {
       try {
         const { data: { session } } = await supabase.auth.getSession()
         if (!session) return
-        let perm = (await fm.checkPermissions()).receive
-        if (ask && (perm === 'prompt' || perm === 'prompt-with-rationale')) perm = (await fm.requestPermissions()).receive
+        const perm = (await fm.checkPermissions()).receive
         const granted = perm === 'granted'
         // Without permission there may be no token to fetch; the one from
         // before is then reported as switched off.
@@ -178,10 +179,10 @@ export default function AppBridge() {
         // A push is extra; nothing on the page depends on it.
       } finally {
         busy = false
-        if (again) { again = false; sync(false) }
+        if (again) { again = false; sync() }
       }
     }
-    resync.current = () => { sync(false) }
+    resync.current = () => { sync() }
     removers.push(() => { resync.current = null })
 
     const forget = () => {
@@ -208,20 +209,23 @@ export default function AppBridge() {
       } catch { /* no listener, no crash */ }
     }
 
-    sync(true)
+    sync()
+    const answered = () => { sync() }
+    window.addEventListener(PUSH_ANSWERED_EVENT, answered)
+    removers.push(() => window.removeEventListener(PUSH_ANSWERED_EVENT, answered))
     listen(fm, 'tokenReceived', e => {
       const token = (e as { token?: string } | null)?.token
-      if (token) sync(false, token)
+      if (token) sync(token)
     })
     listen(fm, 'notificationActionPerformed', e => {
       const url = (e as { notification?: { data?: Record<string, unknown> } } | null)?.notification?.data?.url
       // Our own pages only.
       if (typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')) window.location.assign(url)
     })
-    listen(appPlugin(), 'appStateChange', e => { if ((e as { isActive?: boolean } | null)?.isActive) sync(false) })
+    listen(appPlugin(), 'appStateChange', e => { if ((e as { isActive?: boolean } | null)?.isActive) sync() })
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
-      if (event === 'SIGNED_IN') sync(true)
+      if (event === 'SIGNED_IN') sync()
       if (event === 'SIGNED_OUT') { forget(); clearAccountData() }
     })
     removers.push(() => subscription.unsubscribe())

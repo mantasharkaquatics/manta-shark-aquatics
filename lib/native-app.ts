@@ -84,6 +84,15 @@ export interface AppBadgePlugin {
 export const appBadgePlugin = (): AppBadgePlugin | null =>
   (cap()?.Plugins?.AppBadge as AppBadgePlugin | undefined) ?? null
 
+/** The phone's own notification switch for this app, one tap away (owner,
+ *  2026-12-21; mobile/ios/App/App/AppSettings.swift and Android's
+ *  AppSettingsPlugin.java). Missing on builds made before it. */
+export interface AppSettingsPlugin {
+  openNotifications(): Promise<void>
+}
+export const appSettingsPlugin = (): AppSettingsPlugin | null =>
+  (cap()?.Plugins?.AppSettings as AppSettingsPlugin | undefined) ?? null
+
 /** The app's language button (components/AppShell) asks the website bar
  *  (components/Navbar), which stays mounted inside the app, to switch:
  *  detail = the Locale. */

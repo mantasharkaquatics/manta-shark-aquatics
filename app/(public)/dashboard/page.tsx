@@ -56,6 +56,7 @@ import AddToCalendar from '@/components/AddToCalendar'
 import { lookOf, type SwimmerLook } from '@/lib/swimmer-look'
 import { fmtDate } from '@/lib/fmt-date'
 import Icon from '@/components/ui/Icon'
+import PushAsk from '@/components/PushAsk'
 
 /* The phone layout lives here rather than in inline styles, because an inline
    style beats a media query and these three sections have to be shaped
@@ -4302,6 +4303,22 @@ export default function DashboardPage() {
               <span style={{ flex: 1, minWidth: 0 }}>{label}</span>
               <b>{t('dash.newReportsView')} ›</b>
             </button>
+          )
+        })()}
+
+        {/* Turning on push (owner, 2026-12-21): the child's swimmer and what the
+            notices are for, then the phone's question; one line while it is off. */}
+        {appHome && (() => {
+          const today = getTodayLA(), now = getNowMinutesLA()
+          const next = upcomingBookings.find(b => b.status === 'confirmed' && (b.session_date > today
+            || (b.session_date === today && Number(b.start_time.slice(0, 2)) * 60 + Number(b.start_time.slice(3, 5)) > now)))
+          const kid = students.find(s => s.id === next?.student_id) || students[0]
+          const day = !next ? '' : next.session_date === today ? t('dash.week.today') : next.session_date === plusDays(today, 1) ? t('dash.next.tomorrow')
+            : fmtDate(new Date(next.session_date + 'T12:00:00'), intlOf(locale), getDaysUntil(next.session_date) < 7 ? { weekday: 'short' } : { month: 'numeric', day: 'numeric', weekday: 'short' })
+          return (
+            <PushAsk name={students.length === 1 ? students[0].full_name : null} look={swimmerItems.find(i => i.id === kid?.id)?.look ?? null}
+              lesson={next ? { when: day + ' ' + formatTime(next.start_time), trial: !!next.is_trial } : null}
+              active={panel?.active !== false && celebrate.length === 0} showLine={!safetyMissing || viewer} />
           )
         })()}
 
