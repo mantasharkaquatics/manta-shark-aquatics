@@ -1662,7 +1662,7 @@
   "admin.finance.pool.total": "合計",
   "admin.nav.birthdays": "生日卡片",
   "admin.bday.title": "生日卡片",
-  "admin.bday.intro": "每天早上 8 點，當天生日的學員會收到一張生日卡（用家庭選的語言），附贈 {points} 點、{months} 個月內有效。只寄給有訂閱電子報的家庭。",
+  "admin.bday.intro": "每天早上 8 點處理。贈點：{points} 點、{months} 個月內有效，每位學員每年一次，給過去 12 個月上過課（只做過評估不算）或在泳隊的學員，有沒有訂閱都送。卡片：用家庭選的語言寄 Email，只寄給有訂閱電子報的家庭。",
   "admin.bday.noAddress": "尚未開始寄送：還沒設定學校的郵寄地址。美國法律規定行銷信必須附實體地址，所以補上地址之前不會寄給任何家庭。寄給自己的測試信仍可使用。",
   "admin.bday.prev": "上個月",
   "admin.bday.next": "下個月",
@@ -2085,5 +2085,11 @@
   "admin.members.app.show.never": "從未登入",
   "admin.members.app.on": "App",
   "admin.members.app.none": "沒裝 App",
-  "admin.members.app.lastOpened": "最後打開 App：{when}"
+  "admin.members.app.lastOpened": "最後打開 App：{when}",
+  "admin.bday.col.gift": "贈點",
+  "admin.bday.gift.given": "已送 {n} 點",
+  "admin.bday.gift.will": "會送 {n} 點",
+  "admin.bday.gift.none": "12 個月內沒上課",
+  "admin.bday.gift.notGiven": "沒有送",
+  "admin.bday.gift.off": "未開啟"
 }

@@ -327,3 +327,20 @@ export async function pushTeamPaymentFailed(svc: SupabaseClient, studentId: stri
     console.warn('push: team payment push failed', e instanceof Error ? e.message : '')
   }
 }
+
+/** The birthday gift of points came in (owner, 2026-12-21). An offer, so it is
+ *  pushed only to those who said yes to 優惠和活動; the 通知 list keeps it for
+ *  every paying member with the app. Never throws. */
+export async function pushBirthdayGift(svc: SupabaseClient, g: { parentId: string; who: string; points: number; expiresAt: string }): Promise<void> {
+  await pushFamily(svc, g.parentId, {
+    category: 'news',
+    kind: 'birthday_gift',
+    viewerOk: false,
+    url: '/dashboard?points=1',
+    text: (L) => {
+      const t = getT(L) as T
+      const date = fmtDate(new Date(g.expiresAt), dateTag(L), { month: L === 'en' ? 'short' : 'numeric', day: 'numeric', timeZone: 'America/Los_Angeles' })
+      return { title: t('push.bday.title', { who: g.who || t('push.yourSwimmer') }), body: t('push.bday.body', { n: g.points, date }) }
+    },
+  })
+}

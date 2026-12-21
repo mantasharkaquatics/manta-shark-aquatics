@@ -1714,10 +1714,13 @@ in the app. Three switches and one rule came out of it:
   the AI's POOLS line). Strings around {place} carry no state of their own.
   Lessons still say their pool only when it has an address (unchanged), and
   Brea has none.
-- **The birthday gift is off** -- `BIRTHDAY_GIFT_ON = false` in
-  lib/points.ts. Cards still go to subscribed families, without the gift
-  ticket and without points; the AI promises none; the pages say "birthday
-  card", not "gift".
+- **The birthday gift is one 1-on-1's points** (owner, 2026-12-21; it was off
+  from 2026-12-07) -- `BIRTHDAY_GIFT_ON` / `BIRTHDAY_GIFT_POINTS` in
+  lib/points.ts, rules in lib/birthday.ts: once a year per swimmer with a
+  lesson in the last 12 months (not only the assessment) or on the Swim Team,
+  good for three months. Given apart from the card: subscribed or not, push
+  on or off -- never make it a reward for turning push on (App Store
+  5.1.2(i)). The push about it is category 'news'. The terms say the same.
 
 <!-- BEGIN:nextjs-agent-upgrade -->
 

@@ -9,6 +9,7 @@ type Item = {
   kind: 'active' | 'returning' | 'new' | 'adult'; lang: string
   skip: 'not_subscribed' | 'no_email' | null
   card: { status: 'pending' | 'sent' | 'email_failed'; sent_at: string | null } | null
+  gift: boolean; giftGiven: number | null
 }
 type Data = { today: string; month: string; mailingAddressSet: boolean; giftPoints: number; giftMonths: number; items: Item[] }
 
@@ -62,6 +63,12 @@ export default function BirthdaysClient() {
     return <span className="text-gray-400">{d && it.date === d.today ? t('admin.bday.st.today') : t('admin.bday.st.upcoming')}</span>
   }
 
+  const gift = (it: Item) => {
+    if (it.giftGiven) return <span className="text-emerald-300">{t('admin.bday.gift.given', { n: it.giftGiven })}</span>
+    if (!it.gift) return <span className="text-gray-500">{t(d?.giftPoints ? 'admin.bday.gift.none' : 'admin.bday.gift.off')}</span>
+    return <span className="text-gray-400">{d && it.date >= d.today ? t('admin.bday.gift.will', { n: d.giftPoints }) : t('admin.bday.gift.notGiven')}</span>
+  }
+
   return (
     <div>
       <h1 className="text-2xl font-bold text-white font-serif">{t('admin.bday.title')}</h1>
@@ -96,12 +103,13 @@ export default function BirthdaysClient() {
                 <th className="px-4 py-3 font-medium">{t('admin.bday.col.swimmer')}</th>
                 <th className="px-4 py-3 font-medium">{t('admin.bday.col.version')}</th>
                 <th className="px-4 py-3 font-medium">{t('admin.bday.col.status')}</th>
+                <th className="px-4 py-3 font-medium">{t('admin.bday.col.gift')}</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody>
               {d.items.length === 0 && (
-                <tr><td colSpan={5} className="px-4 py-6 text-gray-500">{t('admin.bday.empty')}</td></tr>
+                <tr><td colSpan={6} className="px-4 py-6 text-gray-500">{t('admin.bday.empty')}</td></tr>
               )}
               {d.items.map(it => (
                 <tr key={it.studentId} className={`border-t border-[#1e3a6e]/60 ${it.date === d.today ? 'bg-[#c9a84c]/10' : ''}`}>
@@ -109,6 +117,7 @@ export default function BirthdaysClient() {
                   <td className="px-4 py-3 text-white">{it.name} <span className="text-gray-500 text-xs">{t('admin.bday.turns', { n: it.age })}</span></td>
                   <td className="px-4 py-3"><span className={`text-xs px-2 py-0.5 rounded-full border ${KIND_STYLE[it.kind]}`}>{t('admin.bday.kind.' + it.kind)}</span></td>
                   <td className="px-4 py-3 text-xs">{status(it)}</td>
+                  <td className="px-4 py-3 text-xs">{gift(it)}</td>
                   <td className="px-4 py-3 text-right">
                     <button onClick={() => test(it)} disabled={busy === it.studentId}
                       className="text-xs px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-300 hover:border-[#c9a84c]/50 hover:text-[#c9a84c] disabled:opacity-40 whitespace-nowrap">

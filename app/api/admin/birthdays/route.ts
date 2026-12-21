@@ -31,10 +31,15 @@ export async function GET(req: NextRequest) {
     const list = await birthdaysBetween(auth.svc, from, to, today)
     const ids = list.map(s => s.studentId)
     const cards = new Map<string, any>()
+    const gifts = new Map<string, number>()
     if (ids.length) {
       const { data, error } = await auth.svc.from('birthday_cards').select('student_id, status, sent_at, kind, points').eq('year', year).in('student_id', ids)
       if (error && !/birthday_cards/.test(error.message)) throw new Error(error.message)
       for (const c of data || []) cards.set(c.student_id, c)
+      const g = await auth.svc.from('point_ledger').select('delta_granted, pricing').eq('reason', 'birthday_gift')
+        .in('pricing->>studentId', ids).eq('pricing->>year', String(year))
+      if (g.error) throw new Error(g.error.message)
+      for (const l of g.data || []) gifts.set(l.pricing.studentId, Number(l.delta_granted))
     }
     return NextResponse.json({
       today, month,
@@ -43,6 +48,7 @@ export async function GET(req: NextRequest) {
       items: list.map(s => ({
         studentId: s.studentId, name: s.fullName, date: s.date, age: s.age, kind: s.kind === 'adult' ? 'adult' : s.history,
         lang: s.lang, skip: skipReason(s), card: cards.get(s.studentId) || null,
+        gift: s.gift, giftGiven: gifts.get(s.studentId) ?? null,
       })),
     })
   } catch (e: any) {

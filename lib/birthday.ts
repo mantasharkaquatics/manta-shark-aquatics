@@ -1,19 +1,20 @@
 import { applyPoints, DuplicateLedgerEntry } from '@/lib/points-wallet'
-import { BASE_POINTS, BIRTHDAY_GIFT_ON } from '@/lib/points'
+import { BIRTHDAY_GIFT_ON, BIRTHDAY_GIFT_POINTS } from '@/lib/points'
 import { allRows, allRowsIn } from '@/lib/db-paging'
 import { getT, toLocale, dateTag, type Locale } from '@/lib/i18n/all'
 import { sendRawEmail } from '@/lib/email'
+import { pushBirthdayGift } from '@/lib/push-text'
 import { CONTACT_EMAIL, SCHOOL_MAILING_ADDRESS, SITE_URL } from '@/lib/site-config'
 import { unsubscribeToken, unsubscribePageUrl, unsubscribeHeaders } from '@/lib/unsubscribe'
 import { ADULT_AGE, accountHolderOf, missingHolderColumn, type HolderRow } from '@/lib/account-holder'
 
-/* BIRTHDAY CARDS (owner, 2026-10-14).
+/* BIRTHDAY CARDS (owner, 2026-10-14) AND THE BIRTHDAY GIFT (2026-12-21).
 
    Every morning at 8 (Pacific, cron-job.org -> /api/cron/birthday-cards) each
    swimmer whose birthday it is gets a card by email, in the family's language,
-   with a gift of points.
+   and -- apart from the card -- a gift of points when they swim with us.
 
-   - Who: every swimmer, taking lessons or not, child or adult, whose family is
+   - The card, who: every swimmer, taking lessons or not, child or adult, whose family is
      subscribed to the newsletter and has an email. The card carries a gift and
      a booking button, which makes it marketing mail; the newsletter switch is
      the family's consent, and the footer has a one-click unsubscribe link.
@@ -24,22 +25,29 @@ import { ADULT_AGE, accountHolderOf, missingHolderColumn, type HolderRow } from 
      books a lesson and the text says come back), and an adult, 18 or over
      ("adult": no age number, and spoken to directly when the account holder
      is the swimmer).
-   - The gift: one 1-on-4 lesson's worth of granted points, good for three
-     months. One card and one gift per swimmer per year: birthday_cards has
-     (student_id, year) unique, and the gift is looked for in the ledger before
-     it is given, so a second run the same day changes nothing. A card whose
-     email failed is tried again by the next few days' runs (LOOKBACK_DAYS).
+   - The gift: one 1-on-1 lesson's worth of granted points, good for three
+     months, to every swimmer who had a lesson in the last twelve months (not
+     only the Swim Assessment) or is on the Swim Team. A new account or a
+     swimmer added for the points has neither. **Never tied to the newsletter
+     or to push**: Apple does not allow a reward for turning push on (App
+     Store 5.1.2(i)). A family that takes offers by push hears of it at once;
+     every family with the app finds it in the 通知 list and the statement.
+   - One card and one gift per swimmer per year: birthday_cards has
+     (student_id, year) unique, and the ledger has a unique index on swimmer
+     and year, so a second run, or a birthday corrected later, gives nothing
+     again. A card whose email failed is tried again by the next few days'
+     runs (LOOKBACK_DAYS).
    - Born on 29 February: the card comes on 28 February in other years. */
 
 type Svc = any
 
-// The gift is off for now: BIRTHDAY_GIFT_ON in lib/points.ts.
-export { BIRTHDAY_GIFT_ON }
-export const BIRTHDAY_GIFT_POINTS = BIRTHDAY_GIFT_ON ? BASE_POINTS['1on4'] : 0
+export { BIRTHDAY_GIFT_ON, BIRTHDAY_GIFT_POINTS }
 // Also written out in the terms (Section 3, "three months"): change both together.
 export const BIRTHDAY_GIFT_MONTHS = 3
 export { ADULT_AGE }
 const ACTIVE_WINDOW_DAYS = 60
+/** The gift asks for a lesson this recently. In the terms (Section 3) too. */
+const GIFT_LESSON_DAYS = 365
 
 export type CardKind = 'active' | 'returning' | 'adult'
 
@@ -65,6 +73,8 @@ export type BirthdaySwimmer = {
   email: string | null
   lang: Locale
   subscribed: boolean
+  /** Gets the gift: a lesson in the last twelve months, or on the Swim Team. */
+  gift: boolean
 }
 
 const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
@@ -120,7 +130,7 @@ export async function birthdaysBetween(svc: Svc, from: string, to: string, today
   const parentIds = [...new Set(due.map((x: any) => x.s.parent_id).filter(Boolean))] as string[]
   const parents = new Map<string, any>()
   const { data: fams, error: famErr } = await allRowsIn(parentIds, chunk => svc.from('parents')
-    .select('id, first_name, last_name, email, preferred_language, newsletter_subscribed').in('id', chunk).order('id'))
+    .select('id, first_name, last_name, email, preferred_language, newsletter_subscribed, deletion_requested_at').in('id', chunk).order('id'))
   if (famErr) throw new Error('parents: ' + (famErr.message || famErr))
   for (const p of fams) parents.set(p.id, p)
 
@@ -131,16 +141,24 @@ export async function birthdaysBetween(svc: Svc, from: string, to: string, today
   const studentIds = due.map((x: any) => x.s.id)
   const active = new Set<string>()
   const ever = new Set<string>()
+  const swims = new Set<string>()
+  const giftSince = addDays(today, -GIFT_LESSON_DAYS)
   const since = addDays(today, -ACTIVE_WINDOW_DAYS)
   const { data: rows, error: bookErr } = await allRowsIn(studentIds, chunk => svc.from('bookings')
-    .select('id, student_id, cs:class_sessions!bookings_class_session_id_fkey(session_date)')
+    .select('id, student_id, is_trial, cs:class_sessions!bookings_class_session_id_fkey(session_date)')
     .in('student_id', chunk).in('status', ['confirmed', 'completed']).order('id'))
   if (bookErr) throw new Error('bookings: ' + (bookErr.message || bookErr))
   for (const r of rows) {
     const d: string | undefined = r.cs?.session_date
     if (d && d >= since) active.add(r.student_id)
     if (d && d < today) ever.add(r.student_id)
+    // A lesson already had, not one booked ahead: that could be cancelled again.
+    if (d && d < today && d >= giftSince && !r.is_trial) swims.add(r.student_id)
   }
+  const { data: team, error: teamErr } = await allRowsIn(studentIds, chunk => svc.from('team_memberships')
+    .select('id, student_id').in('student_id', chunk).in('status', ['active', 'past_due', 'trialing']).order('id'))
+  if (teamErr) throw new Error('team_memberships: ' + (teamErr.message || teamErr))
+  for (const m of team) swims.add(m.student_id)
 
   return due.map(({ s, date }: any): BirthdaySwimmer => {
     const p = parents.get(s.parent_id) || {}
@@ -162,6 +180,7 @@ export async function birthdaysBetween(svc: Svc, from: string, to: string, today
       email: p.email || null,
       lang: toLocale(p.preferred_language),
       subscribed: !!p.newsletter_subscribed,
+      gift: BIRTHDAY_GIFT_ON && !!p.id && !p.deletion_requested_at && swims.has(s.id),
     }
   }).sort((a: BirthdaySwimmer, b: BirthdaySwimmer) => a.date.localeCompare(b.date) || a.fullName.localeCompare(b.fullName))
 }
@@ -226,7 +245,7 @@ export function renderBirthdayCard(sw: BirthdaySwimmer, opts: { points: number; 
   const address = SCHOOL_MAILING_ADDRESS.trim() || (opts.test ? '(mailing address not set yet)' : '')
 
   const lane = `<img src="${site}/email/lane-rope.png" width="600" alt="" style="display:block;width:100%;height:auto;border:0;">`
-  // The gift ticket only when there is a gift (BIRTHDAY_GIFT_ON).
+  // The gift ticket only when this swimmer got a gift.
   const ticket = opts.points > 0 ? `<tr><td class="pad" style="background:#ffffff;padding:24px 36px 4px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${ORANGE};border-radius:14px;"><tr>
    <td class="tkl" valign="middle" style="padding:20px 22px;border-right:3px dashed #ffffff;">
@@ -292,6 +311,8 @@ export type RunResult = {
   date: string
   skipped?: 'no_mailing_address' | 'no_unsubscribe_secret'
   sent: number
+  /** Gifts of points added by this run. */
+  gifts: number
   alreadyDone: number
   notSubscribed: number
   failed: string[]
@@ -307,9 +328,10 @@ export const LOOKBACK_DAYS = 3
 /** Today's cards, plus any of the last few days' still unsent. Safe to run
  *  again: each step is done once per swimmer per year. */
 export async function sendBirthdayCards(svc: Svc, today: string, now: Date = new Date()): Promise<RunResult> {
-  const out: RunResult = { date: today, sent: 0, alreadyDone: 0, notSubscribed: 0, failed: [] }
-  if (!SCHOOL_MAILING_ADDRESS.trim()) return { ...out, skipped: 'no_mailing_address' }
-  if (!unsubscribeToken('check')) return { ...out, skipped: 'no_unsubscribe_secret' }
+  const out: RunResult = { date: today, sent: 0, gifts: 0, alreadyDone: 0, notSubscribed: 0, failed: [] }
+  // What marketing mail needs; the gift is not mail and is given regardless.
+  if (!SCHOOL_MAILING_ADDRESS.trim()) out.skipped = 'no_mailing_address'
+  else if (!unsubscribeToken('check')) out.skipped = 'no_unsubscribe_secret'
 
   const year = Number(today.slice(0, 4))
   // Not back past 1 January: birthdaysBetween reads within one year, and last
@@ -321,9 +343,12 @@ export async function sendBirthdayCards(svc: Svc, today: string, now: Date = new
     // The counts describe today; an earlier day's swimmer only counts when
     // this run sends or fails their card.
     const isToday = sw.date === today
-    if (skipReason(sw)) { if (isToday) out.notSubscribed++; continue }
     try {
-      const r = await sendOne(svc, sw, year, now)
+      const gift = sw.gift ? await giveGift(svc, sw, year, now) : null
+      if (gift?.fresh) out.gifts++
+      if (out.skipped) continue
+      if (skipReason(sw)) { if (isToday) out.notSubscribed++; continue }
+      const r = await sendOne(svc, sw, year, now, gift)
       if (r === 'done') { if (isToday) out.alreadyDone++ }
       else if (r === 'sent') out.sent++
       else out.failed.push(`${sw.studentId}: email not sent`)
@@ -335,14 +360,49 @@ export async function sendBirthdayCards(svc: Svc, today: string, now: Date = new
   return out
 }
 
-async function sendOne(svc: Svc, sw: BirthdaySwimmer, year: number, now: Date): Promise<'sent' | 'done' | 'email_failed'> {
+type Gift = { ledgerId: string; points: number; expiresAt: string | null; fresh: boolean }
+
+/** The year's gift, once per swimmer: looked for in the ledger, then given.
+ *  Two overlapping runs can both pass the look (found 2026-10-15); the unique
+ *  index on the ledger (swimmer, year) refuses the second, applyPoints has
+ *  already undone its wallet change, and the first one's row is used. */
+async function giveGift(svc: Svc, sw: BirthdaySwimmer, year: number, now: Date): Promise<Gift> {
+  const find = async (): Promise<Gift | null> => {
+    const { data, error } = await svc.from('point_ledger').select('id, delta_granted, granted_expires_at')
+      .eq('parent_id', sw.parentId).eq('reason', 'birthday_gift')
+      .contains('pricing', { kind: 'birthday', studentId: sw.studentId, year }).limit(1)
+    if (error) throw new Error('point_ledger: ' + error.message)
+    const l = data?.[0]
+    return l ? { ledgerId: l.id, points: Number(l.delta_granted), expiresAt: l.granted_expires_at, fresh: false } : null
+  }
+  const had = await find()
+  if (had) return had
+  try {
+    const res = await applyPoints(svc, {
+      parentId: sw.parentId, reason: 'birthday_gift', points: BIRTHDAY_GIFT_POINTS,
+      toGranted: true, grantedExpiresAt: threeMonthsFrom(now), actor: 'system',
+      note: `Birthday gift for ${sw.fullName}`,
+      pricing: { kind: 'birthday', studentId: sw.studentId, year },
+    })
+    await pushBirthdayGift(svc, { parentId: sw.parentId, who: sw.firstName, points: BIRTHDAY_GIFT_POINTS, expiresAt: res.grantedExpiresAt || threeMonthsFrom(now) })
+    return { ledgerId: res.ledgerId, points: BIRTHDAY_GIFT_POINTS, expiresAt: res.grantedExpiresAt, fresh: true }
+  } catch (e) {
+    if (!(e instanceof DuplicateLedgerEntry)) throw e
+    const won = await find()
+    if (!won) throw e
+    return won
+  }
+}
+
+async function sendOne(svc: Svc, sw: BirthdaySwimmer, year: number, now: Date, gift: Gift | null): Promise<'sent' | 'done' | 'email_failed'> {
   // 1. The row for this swimmer and year: made once, then only moved forward.
-  let { data: row } = await svc.from('birthday_cards').select('id, status, ledger_id').eq('student_id', sw.studentId).eq('year', year).maybeSingle()
+  let { data: row } = await svc.from('birthday_cards').select('id, status').eq('student_id', sw.studentId).eq('year', year).maybeSingle()
   if (row?.status === 'sent') return 'done'
   if (!row) {
     const { data: made, error } = await svc.from('birthday_cards').insert({
       student_id: sw.studentId, parent_id: sw.parentId, year, kind: sw.kind, status: 'pending', email_to: sw.email,
-    }).select('id, status, ledger_id').single()
+      ledger_id: gift?.ledgerId ?? null, points: gift?.points ?? 0,
+    }).select('id, status').single()
     if (error) {
       if (/duplicate|unique/i.test(error.message)) return 'done' // another run has it
       throw new Error('birthday_cards insert: ' + error.message)
@@ -350,48 +410,8 @@ async function sendOne(svc: Svc, sw: BirthdaySwimmer, year: number, now: Date): 
     row = made
   }
 
-  // 2. The gift, once. Looked for in the ledger too, so a run that stopped
-  //    between giving the points and noting it does not give them again.
-  //    None while the gift is off (BIRTHDAY_GIFT_ON).
-  let ledgerId: string | null = row.ledger_id
-  let expiresAt: string | null = null
-  if (!ledgerId && BIRTHDAY_GIFT_ON) {
-    const { data: had } = await svc.from('point_ledger').select('id, granted_expires_at')
-      .eq('parent_id', sw.parentId).eq('reason', 'birthday_gift')
-      .contains('pricing', { kind: 'birthday', studentId: sw.studentId, year }).limit(1)
-    if (had && had.length > 0) {
-      ledgerId = had[0].id; expiresAt = had[0].granted_expires_at
-    } else {
-      try {
-        const res = await applyPoints(svc, {
-          parentId: sw.parentId, reason: 'birthday_gift', points: BIRTHDAY_GIFT_POINTS,
-          toGranted: true, grantedExpiresAt: threeMonthsFrom(now), actor: 'system',
-          note: `Birthday gift for ${sw.fullName}`,
-          pricing: { kind: 'birthday', studentId: sw.studentId, year },
-        })
-        ledgerId = res.ledgerId; expiresAt = res.grantedExpiresAt
-      } catch (e) {
-        // Two overlapping runs can both pass the lookup above (found
-        // 2026-10-15). A unique index on the ledger (one birthday_gift per
-        // swimmer per year) rejects the second grant, and applyPoints has
-        // already undone its wallet change: the gift is there, use it.
-        if (!(e instanceof DuplicateLedgerEntry)) throw e
-        const { data: won } = await svc.from('point_ledger').select('id, granted_expires_at')
-          .eq('parent_id', sw.parentId).eq('reason', 'birthday_gift')
-          .contains('pricing', { kind: 'birthday', studentId: sw.studentId, year }).limit(1)
-        if (!won || won.length === 0) throw e
-        ledgerId = won[0].id; expiresAt = won[0].granted_expires_at
-      }
-    }
-    await svc.from('birthday_cards').update({ ledger_id: ledgerId, points: BIRTHDAY_GIFT_POINTS }).eq('id', row.id)
-  } else if (ledgerId) {
-    const { data: l } = await svc.from('point_ledger').select('granted_expires_at').eq('id', ledgerId).maybeSingle()
-    expiresAt = l?.granted_expires_at ?? null
-  }
-
-  // 3. The card.
-  // A card whose gift was given before the switch went off still shows it.
-  const card = renderBirthdayCard(sw, { points: ledgerId ? (BIRTHDAY_GIFT_POINTS || BASE_POINTS['1on4']) : BIRTHDAY_GIFT_POINTS, expiresAt: expiresAt || threeMonthsFrom(now), parentId: sw.parentId })
+  // 2. The card, with the gift on it when there was one.
+  const card = renderBirthdayCard(sw, { points: gift?.points ?? 0, expiresAt: gift?.expiresAt || threeMonthsFrom(now), parentId: sw.parentId })
   const ok = await sendRawEmail({ to: sw.email!, subject: card.subject, html: card.html, headers: card.headers })
   await svc.from('birthday_cards').update(ok
     ? { status: 'sent', sent_at: new Date().toISOString(), email_to: sw.email, error: null }
@@ -401,6 +421,6 @@ async function sendOne(svc: Svc, sw: BirthdaySwimmer, year: number, now: Date): 
 
 /** A test card to a member of staff: no points, no record. */
 export async function sendTestCard(sw: BirthdaySwimmer, to: string, now: Date = new Date()): Promise<boolean> {
-  const card = renderBirthdayCard(sw, { points: BIRTHDAY_GIFT_POINTS, expiresAt: threeMonthsFrom(now), parentId: sw.parentId, test: true })
+  const card = renderBirthdayCard(sw, { points: sw.gift ? BIRTHDAY_GIFT_POINTS : 0, expiresAt: threeMonthsFrom(now), parentId: sw.parentId, test: true })
   return sendRawEmail({ to, subject: card.subject, html: card.html })
 }

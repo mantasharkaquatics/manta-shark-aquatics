@@ -1875,7 +1875,7 @@
   "bday.email.btnMine": "See my lessons",
   "bday.email.btnBook": "Book a lesson",
   "bday.email.ticket": "Birthday gift",
-  "bday.email.ticketLine": "One 1-on-4 group lesson",
+  "bday.email.ticketLine": "One 30-minute 1-on-1 lesson",
   "bday.email.ticketBody": "Added to your account today. Use them on any lesson.",
   "bday.email.points": "{n} points",
   "bday.email.valid": "Valid until {date}",
@@ -3255,7 +3255,7 @@
   "pushAsk.on": "Lesson notifications are on",
   "pushAsk.news.title": "Offers and events: want to hear about them?",
   "pushAsk.news.bday": "Birthday offers",
-  "pushAsk.news.bdayDesc": "Something special when your swimmer turns a year older",
+  "pushAsk.news.bdayDesc": "Know when your swimmer's birthday points arrive",
   "pushAsk.news.meet": "Swim meets",
   "pushAsk.news.meetDesc": "Meet dates and when sign-up opens",
   "pushAsk.news.event": "School events",
@@ -3277,5 +3277,7 @@
   "pushAsk.guide.allow": "Turn on Allow notifications",
   "pushAsk.guide.open": "Open phone settings",
   "pushAsk.guide.failed": "The settings did not open. Please open them on your phone.",
-  "push.settings.notYet": "Notifications are not on yet on this phone."
+  "push.settings.notYet": "Notifications are not on yet on this phone.",
+  "push.bday.title": "Happy birthday, {who}!",
+  "push.bday.body": "Your birthday gift is in: {n} points, enough for one 30-minute 1-on-1 lesson. Use them by {date}."
 }

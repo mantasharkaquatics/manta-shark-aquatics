@@ -1662,7 +1662,7 @@
   "admin.finance.pool.total": "Total",
   "admin.nav.birthdays": "Birthday cards",
   "admin.bday.title": "Birthday cards",
-  "admin.bday.intro": "Every morning at 8, each swimmer with a birthday that day gets a card by email in their family’s language, with {points} bonus points good for {months} months. Only families subscribed to the newsletter receive it.",
+  "admin.bday.intro": "Every morning at 8. Gift: {points} bonus points, good for {months} months, once a year for each swimmer who had a lesson in the last 12 months (an assessment alone does not count) or is on the Swim Team, subscribed or not. Card: an email in the family’s language, only for families subscribed to the newsletter.",
   "admin.bday.noAddress": "Not sending yet: the school’s mailing address is not set. US law requires a postal address in marketing email, so no card goes to families until it is added. Test cards to yourself still work.",
   "admin.bday.prev": "Previous month",
   "admin.bday.next": "Next month",
@@ -2085,5 +2085,11 @@
   "admin.members.app.show.never": "Never signed in",
   "admin.members.app.on": "App",
   "admin.members.app.none": "No app",
-  "admin.members.app.lastOpened": "App last opened {when}"
+  "admin.members.app.lastOpened": "App last opened {when}",
+  "admin.bday.col.gift": "Gift",
+  "admin.bday.gift.given": "{n} points given",
+  "admin.bday.gift.will": "Will get {n} points",
+  "admin.bday.gift.none": "No lesson in 12 months",
+  "admin.bday.gift.notGiven": "Not given",
+  "admin.bday.gift.off": "Off"
 }

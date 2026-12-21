@@ -90,12 +90,12 @@ export type TopUpCourse = (typeof TOPUP_COURSES)[number]
    to reopen; every place reads it. */
 export const GROUP_CLASSES_OPEN = false
 
-/* The birthday card's gift of points is OFF for now (owner, 2026-12-07:
-   "先不送東西，我想好再說"). The card still goes to subscribed families, with
-   no gift on it and nothing added to the wallet (lib/birthday.ts). The AI
-   and the pages read this too. Turn it back on by setting it to true and
-   deciding the points (BIRTHDAY_GIFT_POINTS in lib/birthday.ts). */
-export const BIRTHDAY_GIFT_ON = false
+/* The birthday gift: one 30-minute 1-on-1's worth of points (owner,
+   2026-12-21; off from 2026-12-07 until then, before that one 1-on-4). Who
+   gets it and when: lib/birthday.ts. The AI, the terms and the pages read
+   these too. false = the card still goes, with no gift and no points. */
+export const BIRTHDAY_GIFT_ON = true
+export const BIRTHDAY_GIFT_POINTS = BIRTHDAY_GIFT_ON ? BASE_POINTS['1on1'] : 0
 
 /** The courses a family can book or buy points for right now. */
 export function courseOpen(slug: string | null | undefined): boolean {

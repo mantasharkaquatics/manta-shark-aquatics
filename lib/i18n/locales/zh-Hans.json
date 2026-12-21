@@ -1875,7 +1875,7 @@
   "bday.email.btnMine": "查看我的课程",
   "bday.email.btnBook": "预约课程",
   "bday.email.ticket": "生日礼券",
-  "bday.email.ticketLine": "一对四团体课一堂",
+  "bday.email.ticketLine": "一堂 30 分钟 1 对 1",
   "bday.email.ticketBody": "今天已加到您的账户，任何课程都能用。",
   "bday.email.points": "{n} 点",
   "bday.email.valid": "有效至 {date}",
@@ -3255,7 +3255,7 @@
   "pushAsk.on": "上课通知已经打开",
   "pushAsk.news.title": "优惠和活动，也要通知您吗？",
   "pushAsk.news.bday": "生日优惠",
-  "pushAsk.news.bdayDesc": "孩子生日时，有专属的优惠",
+  "pushAsk.news.bdayDesc": "孩子的生日赠点入账时通知您",
   "pushAsk.news.meet": "比赛",
   "pushAsk.news.meetDesc": "比赛日期，和开始报名的时间",
   "pushAsk.news.event": "学校活动",
@@ -3277,5 +3277,7 @@
   "pushAsk.guide.allow": "打开「允许通知」",
   "pushAsk.guide.open": "打开手机设置",
   "pushAsk.guide.failed": "没有打开，请直接到手机的设置。",
-  "push.settings.notYet": "这部手机还没有打开通知。"
+  "push.settings.notYet": "这部手机还没有打开通知。",
+  "push.bday.title": "{who}，生日快乐！",
+  "push.bday.body": "送您 {n} 点生日赠点，可以上一堂 30 分钟的 1 对 1。请在 {date} 前使用。"
 }

@@ -1875,7 +1875,7 @@
   "bday.email.btnMine": "查看我的課程",
   "bday.email.btnBook": "預約課程",
   "bday.email.ticket": "生日禮券",
-  "bday.email.ticketLine": "一對四團體課一堂",
+  "bday.email.ticketLine": "一堂 30 分鐘 1 對 1",
   "bday.email.ticketBody": "今天已加到您的帳戶，任何課程都能用。",
   "bday.email.points": "{n} 點",
   "bday.email.valid": "有效至 {date}",
@@ -3255,7 +3255,7 @@
   "pushAsk.on": "上課通知已經打開",
   "pushAsk.news.title": "優惠和活動，也要通知您嗎？",
   "pushAsk.news.bday": "生日優惠",
-  "pushAsk.news.bdayDesc": "孩子生日時，有專屬的優惠",
+  "pushAsk.news.bdayDesc": "孩子的生日贈點入帳時通知您",
   "pushAsk.news.meet": "比賽",
   "pushAsk.news.meetDesc": "比賽日期，和開始報名的時間",
   "pushAsk.news.event": "學校活動",
@@ -3277,5 +3277,7 @@
   "pushAsk.guide.allow": "打開「允許通知」",
   "pushAsk.guide.open": "打開手機設定",
   "pushAsk.guide.failed": "沒有打開，請直接到手機的設定。",
-  "push.settings.notYet": "這支手機還沒有打開通知。"
+  "push.settings.notYet": "這支手機還沒有打開通知。",
+  "push.bday.title": "{who}，生日快樂！",
+  "push.bday.body": "送您 {n} 點生日贈點，可以上一堂 30 分鐘的 1 對 1。請在 {date} 前使用。"
 }
