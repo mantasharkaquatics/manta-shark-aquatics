@@ -1892,7 +1892,7 @@
   "admin.ann.kindNotice": "School notice",
   "admin.ann.kindPromo": "Event / offer",
   "admin.ann.kindNoticeNote": "For closures, schedule changes and other things families need to know: pushed to everyone with the app and emailed to every chosen family.",
-  "admin.ann.kindPromoNote": "For events and offers: pushed only to people who turned on “School news and events”, emailed only to newsletter subscribers (with an unsubscribe link).",
+  "admin.ann.kindPromoNote": "For events and offers: pushed only to people who turned on “Offers and events”, emailed only to newsletter subscribers (with an unsubscribe link).",
   "admin.ann.how": "How it reaches them",
   "admin.ann.howApp": "It always shows in Messages → Notifications in the app and on the website. Add a push or an email below.",
   "admin.ann.pushCount": "{n} families have the app",

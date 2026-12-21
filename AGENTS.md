@@ -526,7 +526,8 @@ lib/push-text.ts (the words), docs/migration-push.sql, components/AppBridge.tsx
   only, never called 允許, no way to close it (Apple's guide on screens before
   a system question); Android: also 稍後再說 (Google's). After a yes, school
   events and offers are asked about apart (Apple 4.5.4: never ticked
-  beforehand). While push is off: one line on 首頁 (✕ hides it 30 days) and a
+  beforehand), naming what comes: 生日優惠, 比賽, 學校活動, 新課程 (owner,
+  2026-12-21; the 優惠和活動 switch says the same). While push is off: one line on 首頁 (✕ hides it 30 days) and a
   button in 通知設定. Once the phone may not ask again, both open a sheet on
   the phone's own switch; its button needs the AppSettings plugin
   (mobile/ios/App/App/AppSettings.swift, Android AppSettingsPlugin.java), so
@@ -924,7 +925,7 @@ edge, a round amber send button. docs/migration-app-inbox.sql.
 - **The bell's list**, top down: 學校公告 -- active pool closures, what the desk posts on Admin >
   公告 (lib/announcements.ts, pinned first, shown as typed), then push_log.
   "Also push" sends category 'news' (opens ?tab=notices; the old ?tab=news
-  still works), which goes only to people who turned on 學校公告與活動 --
+  still works), which goes only to people who turned on 優惠和活動 --
   the one switch that is OFF unless turned on (Apple 4.5.4). The page asks
   once, the first time the list is opened in the app (under 最近: push_log). push_log is written by
   pushFamily for every person with the app (whether or not that kind of

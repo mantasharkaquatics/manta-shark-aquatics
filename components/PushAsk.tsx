@@ -10,7 +10,7 @@ import { useDialogFocus } from '@/lib/use-dialog-focus'
 import { appPlatform, appSettingsPlugin, type PushPermission } from '@/lib/native-app'
 import { askPushPermission, markNewsAsked, newsAsked, PUSH_ANSWERED_EVENT, pushPermission, turnOnNews } from '@/lib/push-ask'
 import { showToast } from '@/components/ui/Toast'
-import Icon from '@/components/ui/Icon'
+import Icon, { type IconName } from '@/components/ui/Icon'
 import Sheet from '@/components/ui/Sheet'
 import SwimmerFace from '@/components/swimmer/SwimmerFace'
 import { NEUTRAL_LOOK, type SwimmerLook } from '@/lib/swimmer-look'
@@ -63,9 +63,6 @@ const CSS = `
 .pa-ic { flex: none; width: 42px; height: 42px; border-radius: 50%; background: #e8f0fb; color: #2050a0; display: grid; place-items: center; font-size: 20px }
 .pa-list b { display: block; font-size: 15.5px; color: #12254a }
 .pa-list small { display: block; font-size: 13.5px; line-height: 1.5; color: #56647d }
-.pa-news { padding: 24px 20px }
-.pa-news .pa-ic { width: 54px; height: 54px; font-size: 27px; margin-bottom: 14px }
-.pa-news p { margin: 10px 0 0; font-size: 15px; line-height: 1.65; color: #56647d }
 .pa-ok { display: flex; align-items: center; gap: 10px; background: #f1faf5; border: 1px solid #b7e0cc; border-radius: 14px; padding: 13px 15px;
   color: #1f7a57; font-weight: 800; font-size: 15.5px }
 .pa-ok svg { font-size: 22px; flex: none }
@@ -178,7 +175,13 @@ function AskScreen({ name, look, lesson, booked, later, onLater, onDone }: {
   const when = !lesson ? '' : (lesson.date === today ? t('dash.week.today') : lesson.date === addDaysYMD(today, 1) ? t('dash.next.tomorrow')
     : fmtDate(new Date(lesson.date + 'T12:00:00'), dateTag(locale), lesson.date < addDaysYMD(today, 7) ? { weekday: 'short' } : { month: 'numeric', day: 'numeric', weekday: 'short' }))
     + ' ' + formatTime12h(lesson.time).replace(' ', '\u00a0')
-  const rows = [['clock', 'remind'], ['note', 'report'], ['warn', 'closure']] as const
+  const list = (rows: readonly (readonly [IconName, string])[]) => (
+    <ul className="pa-card pa-list">
+      {rows.map(([icon, k]) => (
+        <li key={k}><span className="pa-ic" aria-hidden="true"><Icon name={icon} /></span><div><b>{t(`pushAsk.${k}`)}</b><small>{t(`pushAsk.${k}Desc`)}</small></div></li>
+      ))}
+    </ul>
+  )
   return (
     <div ref={box} className="pa" tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="pa-t" data-no-tab-swipe="">
       {step === 'why' ? (
@@ -189,11 +192,7 @@ function AskScreen({ name, look, lesson, booked, later, onLater, onDone }: {
           </SwimmerPicture>
           <div className="pa-body">
             <h1 id="pa-t">{booked ? t('pushAsk.titleBooked') : name ? t('pushAsk.title', { name }) : t('pushAsk.titleMany')}</h1>
-            <ul className="pa-card pa-list">
-              {rows.map(([icon, k]) => (
-                <li key={k}><span className="pa-ic" aria-hidden="true"><Icon name={icon} /></span><div><b>{t(`pushAsk.${k}`)}</b><small>{t(`pushAsk.${k}Desc`)}</small></div></li>
-              ))}
-            </ul>
+            {list([['clock', 'remind'], ['note', 'report'], ['warn', 'closure']])}
           </div>
           <div className="pa-foot">
             <button type="button" className="pa-go" disabled={busy} aria-busy={busy || undefined} onClick={next}>{t('pushAsk.next')}</button>
@@ -205,15 +204,16 @@ function AskScreen({ name, look, lesson, booked, later, onLater, onDone }: {
         <>
           <div className="pa-body mid">
             <div className="pa-ok" role="status"><Icon name="check" />{t('pushAsk.on')}</div>
-            <div className="pa-card pa-news">
-              <span className="pa-ic" aria-hidden="true"><Icon name="megaphone" /></span>
+            <div>
               <h1 id="pa-t">{t('pushAsk.news.title')}</h1>
-              <p>{t('pushAsk.news.body')}</p>
+              {/* What the owner's offers are, named one by one (owner, 2026-12-21). */}
+              {list([['gift', 'news.bday'], ['trophy', 'news.meet'], ['calendar', 'news.event'], ['swim-fr', 'news.course']])}
             </div>
           </div>
           <div className="pa-foot">
             <button type="button" className="pa-go" disabled={busy} onClick={() => news(true)}>{t('inbox.ask.yes')}</button>
             <button type="button" className="pa-no" disabled={busy} onClick={() => news(false)}>{t('pushAsk.news.no')}</button>
+            <p>{t('pushAsk.change')}</p>
           </div>
         </>
       )}

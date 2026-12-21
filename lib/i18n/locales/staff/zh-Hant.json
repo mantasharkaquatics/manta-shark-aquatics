@@ -1892,7 +1892,7 @@
   "admin.ann.kindNotice": "學校通知",
   "admin.ann.kindPromo": "活動／優惠",
   "admin.ann.kindNoticeNote": "停課、時間變更等家長需要知道的事：推播給所有有 App 的人，Email 寄給每個選到的家庭。",
-  "admin.ann.kindPromoNote": "活動和優惠：推播只給打開「學校公告與活動」的人，Email 只寄給訂閱電子報的家庭（附取消訂閱連結）。",
+  "admin.ann.kindPromoNote": "活動和優惠：推播只給打開「優惠和活動」的人，Email 只寄給訂閱電子報的家庭（附取消訂閱連結）。",
   "admin.ann.how": "怎麼通知",
   "admin.ann.howApp": "一定會出現在 App 和網站的「訊息 → 通知」。下面可以再加推播和 Email。",
   "admin.ann.pushCount": "{n} 個家庭有 App",

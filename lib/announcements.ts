@@ -26,7 +26,7 @@ import { getTodayLA } from '@/lib/date'
      (category 'always') and emailed to the main account and its family
      members;
    - kind 'promo' (events, offers): pushed only to people who turned on
-     學校公告與活動 (category 'news', off until turned on -- Apple 4.5.4) and
+     優惠和活動 (category 'news', off until turned on -- Apple 4.5.4) and
      emailed only to newsletter subscribers, with an unsubscribe link and the
      postal address (CAN-SPAM).
    Not kept in push_log: the list itself holds them.
