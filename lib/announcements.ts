@@ -6,6 +6,7 @@ import { sendRawEmail } from '@/lib/email'
 import { SCHOOL_MAILING_ADDRESS, SITE_URL } from '@/lib/site-config'
 import { unsubscribeToken, unsubscribePageUrl, unsubscribeHeaders } from '@/lib/unsubscribe'
 import { createHmac, timingSafeEqual } from 'crypto'
+import { getTodayLA } from '@/lib/date'
 
 /* Announcements the desk writes on Admin > 公告 (owner, 2026-10-28) for the
    app's 學校公告 list. docs/migration-app-inbox.sql. Written in the desk's own
@@ -40,7 +41,15 @@ import { createHmac, timingSafeEqual } from 'crypto'
    remind only the families who have not seen it, by push and email, by
    hand or once by itself remind_after_hours after posting
    (remindDueAnnouncements, run by the 15-minute cleanup cron). No text
-   message: the SMS terms do not cover announcements. */
+   message: the SMS terms do not cover announcements.
+
+   Scheduled, edited (owner, 2026-12-21; docs/migration-announcement-
+   schedule.sql): an announcement can wait (pending) for send_at; families
+   see nothing and nothing goes out until the 15-minute cleanup cron sends it
+   (sendDueAnnouncements), with the push / email chosen then (want_push /
+   want_email), and its created_at becomes the moment it went. The words can
+   be changed after posting (edited_at); what was pushed or emailed stays as
+   it was sent. A test copy can be emailed to the desk's own address. */
 
 export type AnnouncementKind = 'notice' | 'promo'
 export type Audience = 'all' | 'some'
@@ -73,11 +82,16 @@ export type DeskAnnouncement = Announcement & {
   remind_after_hours?: number | null
   auto_reminded_at?: string | null
   reminders?: Reminder[]
+  pending?: boolean
+  send_at?: string | null
+  want_push?: boolean
+  want_email?: boolean
+  edited_at?: string | null
 }
 
 const FAMILY_COLS = 'id, title, body, pinned, expires_at, created_at'
 const READ_COLS = FAMILY_COLS + ', audience, recipients, excluded, needs_ack'
-const DESK_COLS = FAMILY_COLS + ', pushed_at, push_count, audience, recipients, excluded, kind, emailed_at, email_count, needs_ack, remind_after_hours, auto_reminded_at, reminders'
+const DESK_COLS = FAMILY_COLS + ', pushed_at, push_count, audience, recipients, excluded, kind, emailed_at, email_count, needs_ack, remind_after_hours, auto_reminded_at, reminders, pending, send_at, want_push, want_email, edited_at'
 
 type Reach = { audience?: Audience | null; recipients?: string[] | null; excluded?: string[] | null }
 
@@ -92,11 +106,15 @@ export function meantFor(a: Reach, parentId: string): boolean {
  *  for everyone, as it was. */
 export async function activeAnnouncements(svc: SupabaseClient, parentId: string): Promise<Announcement[]> {
   const now = new Date().toISOString()
-  const read = (cols: string) => svc.from('announcements').select(cols)
-    .is('deleted_at', null).or(`expires_at.is.null,expires_at.gt.${now}`)
-    .order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(100)
-  let { data, error } = await read(READ_COLS)
-  if (error) ({ data, error } = await read(FAMILY_COLS))
+  const read = (cols: string, sent: boolean) => {
+    let q = svc.from('announcements').select(cols)
+      .is('deleted_at', null).or(`expires_at.is.null,expires_at.gt.${now}`)
+    if (sent) q = q.eq('pending', false)
+    return q.order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(100)
+  }
+  let { data, error } = await read(READ_COLS, true)
+  if (error) ({ data, error } = await read(READ_COLS, false))
+  if (error) ({ data, error } = await read(FAMILY_COLS, false))
   if (error) return []
   return ((data || []) as unknown as (Announcement & Reach)[])
     .filter(a => meantFor(a, parentId))
@@ -199,7 +217,7 @@ export async function pushAnnouncement(svc: SupabaseClient, a: Pick<Announcement
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-type MailOpts = { id: string; needsAck: boolean; reminder: boolean }
+type MailOpts = { id: string; needsAck: boolean; reminder: boolean; test?: boolean }
 
 function renderEmail(a: Pick<Announcement, 'title' | 'body'>, lang: string | null, kind: AnnouncementKind, parentId: string, o: MailOpts) {
   const L = toLocale(lang)
@@ -214,9 +232,9 @@ function renderEmail(a: Pick<Announcement, 'title' | 'body'>, lang: string | nul
     headers = token ? unsubscribeHeaders(parentId, token) : undefined
   }
   const body = a.body ? `<p style="color:#16294a;line-height:1.7;white-space:pre-wrap;">${esc(a.body).replace(/\n/g, '<br>')}</p>` : ''
-  const href = seenLink(o.id, parentId, o.needsAck, L)
+  const href = o.test ? `${SITE_URL}/dashboard/chat?tab=notices` : seenLink(o.id, parentId, o.needsAck, L)
   const html = `<!doctype html><html lang="${L}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;background:#f6f9fd;"><div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 16px;"><div style="text-align: center; margin-bottom: 24px;"><div style="color: #12254a; font-size: 18px; font-weight: 800; letter-spacing: 0.3em;">MANTA SHARK</div></div><div style="background: white; border-radius: 10px; padding: 28px;"><p style="color:#8a6400;font-size:12px;font-weight:700;letter-spacing:0.08em;margin:0 0 8px;">${esc(t('ann.email.eyebrow'))}</p><h2 style="color: #12254a; margin-top: 0;">${esc(a.title)}</h2>${body}${o.needsAck ? `<p style="color:#56647d;line-height:1.6;">${esc(t('ann.email.ackAsk'))}</p>` : ''}<div style="text-align:center; margin: 28px 0 8px;"><a href="${esc(href)}" style="display: inline-block; background: #f09800; color: #12254a; font-weight: 800; padding: 14px 32px; border-radius: 10px; text-decoration: none;">${esc(t(o.needsAck ? 'ann.email.ack' : 'ann.email.button'))}</a></div></div><div style="color:#8a97ad;font-size:12px;line-height:1.7;text-align:center;margin-top:16px;">${foot}<br>Manta Shark Aquatics &middot; ${esc(SCHOOL_MAILING_ADDRESS)}</div></div></body></html>`
-  return { subject: title, html, headers }
+  return { subject: o.test ? `[TEST] ${title}` : title, html, headers }
 }
 
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -361,7 +379,7 @@ export async function remindUnread(svc: SupabaseClient, id: string, opts: { push
 export async function remindDueAnnouncements(svc: SupabaseClient): Promise<number> {
   const { data, error } = await svc.from('announcements')
     .select('id, created_at, remind_after_hours, expires_at, pushed_at, emailed_at')
-    .is('deleted_at', null).is('auto_reminded_at', null).not('remind_after_hours', 'is', null).limit(50)
+    .is('deleted_at', null).eq('pending', false).is('auto_reminded_at', null).not('remind_after_hours', 'is', null).limit(50)
   if (error) return 0
   const now = Date.now()
   let n = 0
@@ -377,4 +395,111 @@ export async function remindDueAnnouncements(svc: SupabaseClient): Promise<numbe
     n++
   }
   return n
+}
+
+// ---------------------------------------------------------------------------
+// Sending one, now or when its time comes
+
+/** Push and email an announcement that has just become visible, to the
+ *  families it is for that are not blocked now. Push is done before this
+ *  returns; the emails are handed back to run after the answer. */
+export async function dispatchAnnouncement(svc: SupabaseClient, id: string, opts: { push: boolean; email: boolean }): Promise<{ reach: number; pushed: number | null; emailing: boolean; sendEmails: () => Promise<void> } | null> {
+  const { data } = await svc.from('announcements').select(DESK_COLS).eq('id', id).maybeSingle()
+  if (!data) return null
+  const a = data as unknown as DeskAnnouncement
+  const families = await announcementFamilies(svc)
+  const reach = reachOf(a, families).filter(f => !f.blocked).map(f => f.id)
+  const kind: AnnouncementKind = a.kind === 'promo' ? 'promo' : 'notice'
+  let pushed: number | null = null
+  if (opts.push && reach.length) {
+    pushed = await pushAnnouncement(svc, a, reach, kind)
+    await svc.from('announcements').update({ pushed_at: new Date().toISOString(), push_count: pushed }).eq('id', id)
+  }
+  const emailing = opts.email && reach.length > 0
+  const sendEmails = async () => {
+    if (!emailing) return
+    const n = await emailAnnouncement(svc, a, reach, kind, { id, needsAck: !!a.needs_ack, reminder: false }).catch(e => {
+      console.error('[announcements] email', e instanceof Error ? e.message : e)
+      return 0
+    })
+    await svc.from('announcements').update({ emailed_at: new Date().toISOString(), email_count: n }).eq('id', id)
+  }
+  return { reach: reach.length, pushed, emailing, sendEmails }
+}
+
+/** Make a waiting announcement visible now and send it. Claimed with
+ *  pending=true in the update, so the cron and "send now" cannot both send. */
+export async function releaseAnnouncement(svc: SupabaseClient, id: string) {
+  const { data: claimed } = await svc.from('announcements')
+    .update({ pending: false, created_at: new Date().toISOString() })
+    .eq('id', id).eq('pending', true).is('deleted_at', null).select('id, want_push, want_email')
+  const row = (claimed || [])[0] as { id: string; want_push: boolean; want_email: boolean } | undefined
+  if (!row) return null
+  return dispatchAnnouncement(svc, id, { push: row.want_push, email: row.want_email })
+}
+
+/** The cron's pass: scheduled announcements whose time has come. */
+export async function sendDueAnnouncements(svc: SupabaseClient): Promise<number> {
+  const { data, error } = await svc.from('announcements').select('id')
+    .eq('pending', true).is('deleted_at', null).lte('send_at', new Date().toISOString()).order('send_at').limit(20)
+  if (error) return 0
+  let n = 0
+  for (const { id } of (data || []) as { id: string }[]) {
+    const r = await releaseAnnouncement(svc, id).catch(e => { console.error('[announcements] scheduled send', e instanceof Error ? e.message : e); return null })
+    if (!r) continue
+    await r.sendEmails()
+    n++
+  }
+  return n
+}
+
+/** A test copy to the desk's own address: marked [TEST], its button opens
+ *  the 通知 list, nothing is recorded. */
+export async function emailTest(to: string, a: Pick<Announcement, 'title' | 'body'>, lang: string, kind: AnnouncementKind, needsAck: boolean): Promise<boolean> {
+  const mail = renderEmail(a, lang, kind, 'test', { id: 'test', needsAck, reminder: false, test: true })
+  return sendRawEmail({ to, subject: mail.subject, html: mail.html })
+}
+
+// ---------------------------------------------------------------------------
+// What the desk can filter the families by
+
+export type FamilyTags = { levels: number[]; coaches: string[]; team: boolean; fixed: boolean; soon: boolean }
+
+/** For each family: its swimmers' levels, the coaches it had or has lessons
+ *  with (60 days back, everything ahead), Swim Team, a running fixed class,
+ *  a lesson in the next 14 days. And the coaches' names. */
+export async function familyTags(svc: SupabaseClient): Promise<{ tags: Map<string, FamilyTags>; coaches: { id: string; name: string }[] }> {
+  const today = getTodayLA()
+  const shift = (d: string, n: number) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10) }
+  const from = shift(today, -60), soon = shift(today, 14)
+  const [studs, books, team, fixed, coaches] = await Promise.all([
+    allRows(() => svc.from('students').select('id, parent_id, current_level').order('id')),
+    allRows(() => svc.from('bookings').select('id, parent_id, cs:class_sessions!bookings_class_session_id_fkey!inner(session_date, coach_id)')
+      .in('status', ['confirmed', 'completed']).gte('cs.session_date', from).order('id')),
+    allRows(() => svc.from('team_memberships').select('id, student_id').in('status', ['active', 'past_due', 'trialing']).order('id')),
+    allRows(() => svc.from('fixed_classes').select('id, parent_id').eq('status', 'active').order('id')),
+    svc.from('coaches').select('id, first_name, last_name').order('first_name'),
+  ])
+  const tags = new Map<string, FamilyTags>()
+  const get = (pid: string) => { let t = tags.get(pid); if (!t) { t = { levels: [], coaches: [], team: false, fixed: false, soon: false }; tags.set(pid, t) } return t }
+  const parentOf = new Map<string, string>()
+  for (const s of studs.data as { id: string; parent_id: string | null; current_level: number | null }[]) {
+    if (!s.parent_id) continue
+    parentOf.set(s.id, s.parent_id)
+    const t = get(s.parent_id)
+    if (s.current_level && !t.levels.includes(s.current_level)) t.levels.push(s.current_level)
+  }
+  for (const b of books.data as { parent_id: string | null; cs: { session_date: string; coach_id: string | null } | null }[]) {
+    if (!b.parent_id || !b.cs) continue
+    const t = get(b.parent_id)
+    if (b.cs.coach_id && !t.coaches.includes(b.cs.coach_id)) t.coaches.push(b.cs.coach_id)
+    if (b.cs.session_date >= today && b.cs.session_date <= soon) t.soon = true
+  }
+  for (const m of team.data as { student_id: string }[]) { const pid = parentOf.get(m.student_id); if (pid) get(pid).team = true }
+  for (const f of fixed.data as { parent_id: string | null }[]) { if (f.parent_id) get(f.parent_id).fixed = true }
+  const used = new Set([...tags.values()].flatMap(t => t.coaches))
+  const names = ((coaches.data || []) as { id: string; first_name: string | null; last_name: string | null }[])
+    .filter(c => used.has(c.id))
+    .map(c => ({ id: c.id, name: `${c.first_name || ''} ${c.last_name || ''}`.trim() || '—' }))
+  return { tags, coaches: names }
 }

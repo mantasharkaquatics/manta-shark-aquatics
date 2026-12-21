@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { runWaitlist } from '@/lib/waitlist'
-import { remindDueAnnouncements } from '@/lib/announcements'
+import { remindDueAnnouncements, sendDueAnnouncements } from '@/lib/announcements'
 import { createClient } from '@supabase/supabase-js'
 import { sendEmail } from '@/lib/email'
 import { formatTime12h } from '@/lib/date'
@@ -265,7 +265,11 @@ export async function GET(req: NextRequest) {
   // Announcements set to remind, once, the families who have not seen them
   // (owner, 2026-12-20; lib/announcements.ts). After the answer: emails are
   // paced and can take a minute.
-  after(() => remindDueAnnouncements(supabase).catch(err => console.error('cleanup-pending-bookings: announcement reminders failed', err)))
+  // Scheduled announcements whose time has come go first (owner, 2026-12-21).
+  after(async () => {
+    await sendDueAnnouncements(supabase).catch(err => console.error('cleanup-pending-bookings: scheduled announcements failed', err))
+    await remindDueAnnouncements(supabase).catch(err => console.error('cleanup-pending-bookings: announcement reminders failed', err))
+  })
 
   return NextResponse.json({ deleted, checked: candidateIds.length, notified, reschedulesLapsed, trialsReleased, trialsConfirmed, waitlist, soon })
 }
