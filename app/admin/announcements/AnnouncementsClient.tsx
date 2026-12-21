@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import AlertModal from '@/components/AlertModal'
 import { useT, useLocale } from '@/lib/i18n/provider'
 import { dateTag } from '@/lib/i18n'
+import Icon from '@/components/ui/Icon'
+import { Btn, Chip, ChoiceCards, Segmented, Step, SwitchRow, inputCls } from './ui'
 
 /* Admin > 公告 (owner, 2026-10-28; who gets it 2026-12-20; lib/announcements.ts).
    What the desk writes here shows in the 訊息 > 通知 list of the families it is
@@ -54,9 +56,11 @@ const localInput = (iso: string) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-const field = 'w-full rounded-lg border border-[#1e3a6e] bg-[#0d1529] px-3 py-2 text-white text-sm focus:outline-none focus:border-[#c9a84c]'
-const box = field.replace('w-full ', 'w-auto ')
-const pill = (on: boolean) => `px-3 py-1.5 rounded-lg text-sm border ${on ? 'bg-[#c9a84c] text-[#0d1529] border-[#c9a84c] font-semibold' : 'border-[#1e3a6e] text-gray-300'}`
+const selectCls = 'min-h-[44px] rounded-xl border border-[#2a4a80] bg-[#0b1324] pl-3 pr-8 text-white text-sm focus:outline-none focus:border-[#c9a84c]'
+/** A date N days from now (YYYY-MM-DD, this computer's zone). */
+const dayFromNow = (n: number) => localInput(new Date(Date.now() + n * 86400000).toISOString()).slice(0, 10)
+/** Tomorrow at 9:00, this computer's zone, as a datetime-local value. */
+const tomorrowNine = () => dayFromNow(1) + 'T09:00'
 
 export default function AnnouncementsClient() {
   const t = useT()
@@ -95,6 +99,7 @@ export default function AnnouncementsClient() {
   const [blocking, setBlocking] = useState<string | null>(null)
   const [alertMsg, setAlertMsg] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  const [untilOn, setUntilOn] = useState(false)
   const [now] = useState(() => Date.now())
 
   const load = useCallback(async () => {
@@ -184,7 +189,7 @@ export default function AnnouncementsClient() {
         title, body, pinned, push, email, kind, audience, picked,
         needs_ack: needsAck, remind_after_hours: (push || email) && remindAfter ? remindAfter : null,
         send_at: later && sendAt ? new Date(sendAt).toISOString() : null,
-        expires_at: until ? new Date(until + 'T23:59:00').toISOString() : null,
+        expires_at: untilOn && until ? new Date(until + 'T23:59:00').toISOString() : null,
       }),
     }).catch(() => null)
     setBusy(false); setConfirmPost(false)
@@ -193,7 +198,8 @@ export default function AnnouncementsClient() {
       setAlertMsg(t(d.code === 'bad_expiry' ? 'admin.ann.err.expiry' : d.code === 'nobody' ? 'admin.ann.err.nobody' : d.code === 'bad_send_at' ? 'admin.ann.err.sendAt' : 'admin.ann.err.save'))
       return
     }
-    setTitle(''); setBody(''); setPinned(false); setUntil(''); setNeedsAck(false); setRemindAfter(0); setLater(false); setSendAt(''); setTestNote(null)
+    setTitle(''); setBody(''); setPinned(false); setUntil(''); setUntilOn(false); setNeedsAck(false); setRemindAfter(0); setLater(false); setSendAt(''); setTestNote(null)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
     if (d.scheduled) { setDone(t('admin.ann.scheduledDone', { n: d.reach, date: when(d.scheduled) })); load(); return }
     const parts = [t('admin.ann.postedTo', { n: d.reach })]
     if (d.pushed != null) parts.push(t('admin.ann.donePushed', { n: d.pushed }))
@@ -248,247 +254,284 @@ export default function AnnouncementsClient() {
   }
 
   const minLater = localInput(new Date(now + 5 * 60000).toISOString())
-  const canPost = !!title.trim() && reach.length > 0 && (!later || (!!sendAt && sendAt > minLater))
+  const timeOk = !later || (!!sendAt && sendAt > minLater)
+  const missing = [!title.trim() && t('admin.ann.need.title'), families != null && reach.length === 0 && t('admin.ann.need.who'), !timeOk && t('admin.ann.need.time')].filter(Boolean) as string[]
+  const canPost = missing.length === 0 && families != null
+  const channels = [t('admin.ann.sum.list'), push && t('admin.ann.sum.push', { n: appCount }), email && t('admin.ann.sum.email', { n: mailCount })].filter(Boolean).join(' · ')
+  const whenText = later ? (sendAt && timeOk ? t('admin.ann.sum.at', { date: when(new Date(sendAt).toISOString()) }) : t('admin.ann.sum.atUnset')) : t('admin.ann.sum.now')
 
   return (
-    <div className="p-6 md:p-8 max-w-3xl">
+    <div className="p-5 md:p-8 max-w-3xl pb-40">
       <AlertModal message={alertMsg} onClose={() => setAlertMsg(null)} />
-      <h1 className="text-2xl font-bold text-white">{t('admin.nav.announcements')}</h1>
-      <p className="text-gray-400 text-sm mt-1 mb-6">{t('admin.ann.intro')}</p>
-
-      <section className="rounded-xl border border-[#1e3a6e] bg-[#111d38] p-4 space-y-4 mb-8">
-        <label className="block">
-          <span className="block text-gray-300 text-xs mb-1">{t('admin.ann.title')}</span>
-          <input className={field} value={title} maxLength={120} onChange={e => setTitle(e.target.value)} />
-        </label>
-        <label className="block">
-          <span className="block text-gray-300 text-xs mb-1">{t('admin.ann.body')}</span>
-          <textarea className={field} rows={5} value={body} maxLength={4000} onChange={e => setBody(e.target.value)} />
-        </label>
-
-        {/* Who */}
+      <div className="flex items-center gap-3">
+        <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#c9a84c]/15 text-[#e6c76a]"><Icon name="megaphone" size={24} /></span>
         <div>
-          <span className="block text-gray-300 text-xs mb-1.5">{t('admin.ann.who')}</span>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('admin.ann.who')}>
-            <button type="button" role="radio" aria-checked={audience === 'all'} className={pill(audience === 'all')} onClick={() => pickAudience('all')}>{t('admin.ann.whoAll')}</button>
-            <button type="button" role="radio" aria-checked={audience === 'some'} className={pill(audience === 'some')} onClick={() => pickAudience('some')}>{t('admin.ann.whoSome')}</button>
-          </div>
-          <p className="text-sm text-white mt-2" role="status">
-            {families == null ? t('common.loading') : t('admin.ann.reach', { n: reach.length })}
+          <h1 className="text-2xl font-bold text-white">{t('admin.nav.announcements')}</h1>
+          <p className="text-gray-400 text-sm">{t('admin.ann.intro')}</p>
+        </div>
+      </div>
+
+      {done && (
+        <div className="mt-5 flex items-start gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-emerald-200" role="status">
+          <Icon name="check" size={22} />
+          <p className="flex-1 text-[15px]">{done}</p>
+          <button type="button" onClick={() => setDone(null)} aria-label={t('common.close')} className="text-emerald-300/80 hover:text-white"><Icon name="close" size={20} /></button>
+        </div>
+      )}
+
+      <div className="mt-6 space-y-5">
+        {/* 1. What it says */}
+        <Step n={1} title={t('admin.ann.s1')}>
+          <label className="block">
+            <span className="block text-gray-200 text-sm font-medium mb-1.5">{t('admin.ann.title')}</span>
+            <input className={inputCls} value={title} maxLength={120} placeholder={t('admin.ann.titlePh')} onChange={e => setTitle(e.target.value)} />
+          </label>
+          <label className="block">
+            <span className="block text-gray-200 text-sm font-medium mb-1.5">{t('admin.ann.body')}</span>
+            <textarea className={inputCls} rows={5} value={body} maxLength={4000} placeholder={t('admin.ann.bodyPh')} onChange={e => setBody(e.target.value)} />
+          </label>
+          <ChoiceCards label={t('admin.ann.kind')} value={kind} onChange={setKind} options={[
+            { value: 'notice', label: t('admin.ann.kindNotice'), desc: t('admin.ann.kindNoticeNote'), icon: 'school' },
+            { value: 'promo', label: t('admin.ann.kindPromo'), desc: t('admin.ann.kindPromoNote'), icon: 'gift' },
+          ]} />
+        </Step>
+
+        {/* 2. Who */}
+        <Step n={2} title={t('admin.ann.who')}>
+          <ChoiceCards label={t('admin.ann.who')} value={audience} onChange={pickAudience} options={[
+            { value: 'all', label: t('admin.ann.whoAll'), desc: t('admin.ann.whoAllDesc'), icon: 'group' },
+            { value: 'some', label: t('admin.ann.whoSome'), desc: t('admin.ann.whoSomeDesc'), icon: 'user' },
+          ]} />
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#0b1324] px-4 py-3">
+            <p className="text-white text-[15px]" role="status">
+              {families == null ? t('common.loading') : <><b className="text-[#e6c76a] text-lg">{reach.length}</b> {t('admin.ann.reachUnit')}</>}
+              {families != null && (leftOut > 0 || blockedCount > 0) && (
+                <span className="text-gray-400 text-sm">
+                  {leftOut ? ` · ${t('admin.ann.leftOut', { n: leftOut })}` : ''}
+                  {blockedCount ? ` · ${t('admin.ann.blockedN', { n: blockedCount })}` : ''}
+                </span>
+              )}
+            </p>
             {families != null && (
-              <span className="text-gray-400">
-                {leftOut ? ` · ${t('admin.ann.leftOut', { n: leftOut })}` : ''}
-                {blockedCount ? ` · ${t('admin.ann.blockedN', { n: blockedCount })}` : ''}
-              </span>
+              <Btn size="sm" icon={showList ? 'close' : 'sliders'} onClick={() => setShowList(v => !v)}>
+                {showList ? t('admin.ann.hideList') : audience === 'all' ? t('admin.ann.showListAll') : t('admin.ann.showListSome')}
+              </Btn>
             )}
-          </p>
-          {families != null && (
-            <button type="button" onClick={() => setShowList(v => !v)} className="mt-2 text-sm text-[#c9a84c] underline underline-offset-2">
-              {showList ? t('admin.ann.hideList') : audience === 'all' ? t('admin.ann.showListAll') : t('admin.ann.showListSome')}
-            </button>
-          )}
+          </div>
           {showList && families != null && (
-            <div className="mt-3 rounded-lg border border-[#1e3a6e] bg-[#0d1529]">
-              <div className="flex flex-wrap items-center gap-2 p-2 border-b border-[#1e3a6e]">
-                <input className={`${field} flex-1 min-w-[12rem]`} placeholder={t('admin.ann.search')} aria-label={t('admin.ann.search')} value={search} onChange={e => setSearch(e.target.value)} />
-                <button type="button" onClick={() => setAllShown(true)} className="px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-300 text-sm">{t('admin.ann.tickAll')}</button>
-                <button type="button" onClick={() => setAllShown(false)} className="px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-300 text-sm">{t('admin.ann.tickNone')}</button>
+            <div className="rounded-xl border border-[#1e3a6e] bg-[#0d1529] overflow-hidden">
+              <div className="p-3 space-y-3 border-b border-[#1e3a6e]">
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500"><Icon name="search" size={18} /></span>
+                  <input className={`${inputCls} pl-10`} placeholder={t('admin.ann.search')} aria-label={t('admin.ann.search')} value={search} onChange={e => setSearch(e.target.value)} />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select className={selectCls} aria-label={t('admin.ann.f.level')} value={fLevel} onChange={e => setFLevel(Number(e.target.value))}>
+                    <option value={0}>{t('admin.ann.f.levelAll')}</option>
+                    {levelsThere.map(l => <option key={l} value={l}>{t('admin.ann.f.levelN', { n: l })}</option>)}
+                  </select>
+                  <select className={selectCls} aria-label={t('admin.ann.f.coach')} value={fCoach} onChange={e => setFCoach(e.target.value)}>
+                    <option value="">{t('admin.ann.f.coachAll')}</option>
+                    {coaches.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                  <Chip on={fTeam} onClick={() => setFTeam(!fTeam)}>{t('admin.ann.f.team')}</Chip>
+                  <Chip on={fFixed} onClick={() => setFFixed(!fFixed)}>{t('admin.ann.f.fixed')}</Chip>
+                  <Chip on={fSoon} onClick={() => setFSoon(!fSoon)}>{t('admin.ann.f.soon')}</Chip>
+                  <Chip on={fApp} onClick={() => setFApp(!fApp)}>{t('admin.ann.f.app')}</Chip>
+                  {filtering && <Btn size="sm" variant="quiet" icon="close" onClick={clearFilters}>{t('admin.ann.f.clear')}</Btn>}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[13px] text-gray-400 flex-1 min-w-[14rem]">{filtering ? t('admin.ann.f.hint', { n: shown.length }) : t('admin.ann.blockHint')}</p>
+                  <div className="flex gap-2">
+                    <Btn size="sm" icon="check" onClick={() => setAllShown(true)}>{filtering ? t('admin.ann.tickShown', { n: shown.length }) : t('admin.ann.tickAll')}</Btn>
+                    <Btn size="sm" variant="quiet" onClick={() => setAllShown(false)}>{filtering ? t('admin.ann.untickShown') : t('admin.ann.tickNone')}</Btn>
+                  </div>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 px-2 py-2 border-b border-[#1e3a6e]">
-                <select className={box} aria-label={t('admin.ann.f.level')} value={fLevel} onChange={e => setFLevel(Number(e.target.value))}>
-                  <option value={0}>{t('admin.ann.f.levelAll')}</option>
-                  {levelsThere.map(l => <option key={l} value={l}>{t('admin.ann.f.levelN', { n: l })}</option>)}
-                </select>
-                <select className={box} aria-label={t('admin.ann.f.coach')} value={fCoach} onChange={e => setFCoach(e.target.value)}>
-                  <option value="">{t('admin.ann.f.coachAll')}</option>
-                  {coaches.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-                {([['team', fTeam, setFTeam], ['fixed', fFixed, setFFixed], ['soon', fSoon, setFSoon], ['app', fApp, setFApp]] as const).map(([k, on, set]) => (
-                  <button key={k} type="button" aria-pressed={on} onClick={() => set(!on)} className={pill(on)}>{t('admin.ann.f.' + k)}</button>
-                ))}
-                {filtering && <button type="button" onClick={clearFilters} className="text-xs text-gray-400 underline underline-offset-2">{t('admin.ann.f.clear')}</button>}
-              </div>
-              <p className="text-xs text-gray-500 px-3 pt-2">{filtering ? t('admin.ann.f.hint', { n: shown.length }) : t('admin.ann.blockHint')}</p>
-              <ul className="max-h-96 overflow-y-auto divide-y divide-[#1e3a6e]">
-                {shown.length === 0 && <li className="p-3 text-sm text-gray-500">{t('admin.ann.noMatch')}</li>}
-                {shown.map(f => (
-                  <li key={f.id} className={`flex items-center gap-3 px-3 py-2 ${f.blocked ? 'opacity-60' : ''}`}>
-                    <input type="checkbox" checked={!f.blocked && ticked.has(f.id)} disabled={f.blocked} onChange={() => toggle(f.id)} aria-label={f.name} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm text-white truncate">
-                        {f.name}
-                        {f.blocked && <span className="ml-2 text-[11px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-300">{t('admin.ann.blockedTag')}</span>}
-                      </p>
-                      <p className="text-xs text-gray-500 truncate">
-                        {[f.swimmers.join(', '), f.hasApp ? t('admin.ann.hasApp') : '', f.subscribed ? t('admin.ann.subscribed') : ''].filter(Boolean).join(' · ') || f.email}
-                      </p>
-                    </div>
-                    <button type="button" disabled={blocking === f.id} onClick={() => setBlocked(f, !f.blocked)}
-                      className={`shrink-0 px-2.5 py-1 rounded-lg text-xs border disabled:opacity-50 ${f.blocked ? 'border-gray-500 text-gray-300' : 'border-red-500/50 text-red-300'}`}>
-                      {f.blocked ? t('admin.ann.unblock') : t('admin.ann.block')}
-                    </button>
-                  </li>
-                ))}
+              <ul className="max-h-[28rem] overflow-y-auto divide-y divide-[#1e3a6e]">
+                {shown.length === 0 && <li className="p-4 text-sm text-gray-500">{t('admin.ann.noMatch')}</li>}
+                {shown.map(f => {
+                  const on = !f.blocked && ticked.has(f.id)
+                  return (
+                    <li key={f.id} className={`flex items-center gap-2 pr-3 ${f.blocked ? 'bg-red-950/20' : on ? 'bg-[#c9a84c]/[.05]' : ''}`}>
+                      <label className={`flex min-h-[60px] flex-1 items-center gap-3 px-4 py-2 min-w-0 ${f.blocked ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                        <input type="checkbox" className="h-5 w-5 shrink-0 accent-[#c9a84c]" checked={on} disabled={f.blocked} onChange={() => toggle(f.id)} />
+                        <span className="min-w-0 flex-1">
+                          <span className={`flex items-center gap-2 text-[15px] ${f.blocked ? 'text-gray-400 line-through decoration-gray-500' : 'text-white'}`}>
+                            <span className="truncate">{f.name}</span>
+                            {f.blocked && <span className="no-underline shrink-0 inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[12px] text-red-300"><Icon name="ban" size={13} />{t('admin.ann.blockedTag')}</span>}
+                          </span>
+                          <span className="block text-[13px] text-gray-400 truncate">
+                            {[f.swimmers.join(', '), f.hasApp ? t('admin.ann.hasApp') : '', f.subscribed ? t('admin.ann.subscribed') : ''].filter(Boolean).join(' · ') || f.email}
+                          </span>
+                        </span>
+                      </label>
+                      <Btn size="sm" variant={f.blocked ? 'secondary' : 'danger'} icon={f.blocked ? 'rotate' : 'ban'} disabled={blocking === f.id} onClick={() => setBlocked(f, !f.blocked)}>
+                        {f.blocked ? t('admin.ann.unblock') : t('admin.ann.block')}
+                      </Btn>
+                    </li>
+                  )
+                })}
               </ul>
             </div>
           )}
-        </div>
+        </Step>
 
-        {/* What kind */}
-        <div>
-          <span className="block text-gray-300 text-xs mb-1.5">{t('admin.ann.kind')}</span>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('admin.ann.kind')}>
-            <button type="button" role="radio" aria-checked={kind === 'notice'} className={pill(kind === 'notice')} onClick={() => setKind('notice')}>{t('admin.ann.kindNotice')}</button>
-            <button type="button" role="radio" aria-checked={kind === 'promo'} className={pill(kind === 'promo')} onClick={() => setKind('promo')}>{t('admin.ann.kindPromo')}</button>
+        {/* 3. How */}
+        <Step n={3} title={t('admin.ann.how')} hint={t('admin.ann.howApp')}>
+          <SwitchRow icon="bell" checked={push} onChange={setPush} label={t('admin.ann.push')} desc={t('admin.ann.pushDesc')} meta={t('admin.ann.pushCount', { n: appCount })} />
+          <SwitchRow icon="mail" checked={email} onChange={setEmail} label={t('admin.ann.email')} desc={t('admin.ann.emailDesc')} meta={t('admin.ann.emailCount', { n: mailCount })} />
+          <SwitchRow icon="check" checked={needsAck} onChange={setNeedsAck} label={t('admin.ann.needsAck')} desc={t('admin.ann.needsAckNote')} />
+          <div className={`rounded-xl border border-[#1e3a6e] bg-[#0d1529] p-4 ${!push && !email ? 'opacity-60' : ''}`}>
+            <div className="flex items-start gap-3">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#1a2a4d] text-gray-300"><Icon name="rotate" size={20} /></span>
+              <div className="flex-1">
+                <p className="text-[15px] font-semibold text-white">{t('admin.ann.autoRemind')}</p>
+                <p className="text-[13px] text-gray-400 mt-0.5">{!push && !email ? t('admin.ann.autoRemindNeeds') : t('admin.ann.autoRemindDesc')}</p>
+                <div className="mt-3">
+                  <Segmented label={t('admin.ann.autoRemind')} disabled={!push && !email} value={remindAfter} onChange={setRemindAfter}
+                    options={[{ value: 0, label: t('admin.ann.autoRemindOff') }, ...[24, 48, 72].map(h => ({ value: h, label: t('admin.ann.autoRemindAfter', { n: h }) }))]} />
+                </div>
+              </div>
+            </div>
           </div>
-          <p className="text-xs text-gray-400 mt-1.5">{t(kind === 'notice' ? 'admin.ann.kindNoticeNote' : 'admin.ann.kindPromoNote')}</p>
-        </div>
+        </Step>
 
-        {/* How */}
-        <div>
-          <span className="block text-gray-300 text-xs mb-1.5">{t('admin.ann.how')}</span>
-          <p className="text-sm text-gray-300">✓ {t('admin.ann.howApp')}</p>
-          <label className="flex items-center gap-2 text-sm text-gray-300 mt-1.5">
-            <input type="checkbox" checked={push} onChange={e => setPush(e.target.checked)} /> {t('admin.ann.push')}
-            <span className="text-gray-500 text-xs">{t('admin.ann.pushCount', { n: appCount })}</span>
-          </label>
-          <label className="flex items-center gap-2 text-sm text-gray-300 mt-1.5">
-            <input type="checkbox" checked={email} onChange={e => setEmail(e.target.checked)} /> {t('admin.ann.email')}
-            <span className="text-gray-500 text-xs">{t('admin.ann.emailCount', { n: mailCount })}</span>
-          </label>
-        </div>
+        {/* 4. When */}
+        <Step n={4} title={t('admin.ann.when')}>
+          <ChoiceCards label={t('admin.ann.when')} value={later ? 'later' : 'now'} onChange={v => { setLater(v === 'later'); if (v === 'later' && !sendAt) setSendAt(tomorrowNine()) }} options={[
+            { value: 'now', label: t('admin.ann.whenNow'), desc: t('admin.ann.whenNowDesc'), icon: 'send' },
+            { value: 'later', label: t('admin.ann.whenLater'), desc: t('admin.ann.whenLaterDesc'), icon: 'clock' },
+          ]} />
+          {later && (
+            <div className="rounded-xl border border-[#c9a84c]/50 bg-[#c9a84c]/[.06] p-4">
+              <label className="block">
+                <span className="block text-gray-200 text-sm font-medium mb-1.5">{t('admin.ann.whenPick')}</span>
+                <input type="datetime-local" className={`${inputCls} sm:max-w-xs`} min={minLater} value={sendAt} onChange={e => setSendAt(e.target.value)} />
+              </label>
+              <p className="text-[13px] text-gray-400 mt-2">{t('admin.ann.whenNote')}</p>
+            </div>
+          )}
+          <SwitchRow icon="bookmark" checked={pinned} onChange={setPinned} label={t('admin.ann.pinned')} desc={t('admin.ann.pinnedDesc')} />
+          <SwitchRow icon="calendar" checked={untilOn} onChange={v => { setUntilOn(v); if (v && !until) setUntil(dayFromNow(7)) }} label={t('admin.ann.untilLabel')} desc={t('admin.ann.untilDesc')}>
+            <input type="date" className={`${inputCls} sm:max-w-xs`} aria-label={t('admin.ann.untilLabel')} value={until} min={dayFromNow(0)} onChange={e => setUntil(e.target.value)} />
+          </SwitchRow>
+        </Step>
+      </div>
 
-        {/* Did they see it */}
-        <div>
-          <span className="block text-gray-300 text-xs mb-1.5">{t('admin.ann.follow')}</span>
-          <label className="flex items-start gap-2 text-sm text-gray-300">
-            <input type="checkbox" className="mt-1" checked={needsAck} onChange={e => setNeedsAck(e.target.checked)} />
-            <span>{t('admin.ann.needsAck')}<span className="block text-gray-500 text-xs">{t('admin.ann.needsAckNote')}</span></span>
-          </label>
-          <label className="flex flex-wrap items-center gap-2 text-sm text-gray-300 mt-2">
-            {t('admin.ann.autoRemind')}
-            <select className={box} value={remindAfter} disabled={!push && !email} onChange={e => setRemindAfter(Number(e.target.value))}>
-              <option value={0}>{t('admin.ann.autoRemindOff')}</option>
-              {[24, 48, 72].map(h => <option key={h} value={h}>{t('admin.ann.autoRemindAfter', { n: h })}</option>)}
-            </select>
-          </label>
-          {!push && !email && <p className="text-xs text-gray-500 mt-1">{t('admin.ann.autoRemindNeeds')}</p>}
-        </div>
-
-        {/* When */}
-        <div>
-          <span className="block text-gray-300 text-xs mb-1.5">{t('admin.ann.when')}</span>
-          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label={t('admin.ann.when')}>
-            <button type="button" role="radio" aria-checked={!later} className={pill(!later)} onClick={() => setLater(false)}>{t('admin.ann.whenNow')}</button>
-            <button type="button" role="radio" aria-checked={later} className={pill(later)} onClick={() => setLater(true)}>{t('admin.ann.whenLater')}</button>
-            {later && <input type="datetime-local" className={box} aria-label={t('admin.ann.whenLater')} min={minLater} value={sendAt} onChange={e => setSendAt(e.target.value)} />}
-          </div>
-          {later && <p className="text-xs text-gray-400 mt-1.5">{t('admin.ann.whenNote')}</p>}
-        </div>
-
-        <div className="flex flex-wrap gap-x-6 gap-y-3 items-end">
-          <label className="flex items-center gap-2 text-sm text-gray-300">
-            <input type="checkbox" checked={pinned} onChange={e => setPinned(e.target.checked)} /> {t('admin.ann.pinned')}
-          </label>
-          <label className="block">
-            <span className="block text-gray-300 text-xs mb-1">{t('admin.ann.until')}</span>
-            <input type="date" className={field} value={until} onChange={e => setUntil(e.target.value)} />
-          </label>
-        </div>
-
-        {done && <p className="text-sm text-emerald-400" role="status">{done}</p>}
+      {/* The send bar: what will happen, what is missing, and the two actions. */}
+      <div className="sticky bottom-0 z-10 -mx-5 md:-mx-8 mt-6 border-t border-[#2a4a80] bg-[#0d1529]/95 backdrop-blur px-5 md:px-8 py-4">
         {confirmPost ? (
-          <div className="rounded-lg border border-[#c9a84c]/50 p-3 space-y-3">
-            <p className="text-sm text-white">
+          <div className="space-y-3">
+            <p className="text-white text-[15px] font-semibold">
               {later && sendAt ? t('admin.ann.confirmLater', { n: reach.length, date: when(new Date(sendAt).toISOString()) }) : t('admin.ann.confirmLine', { n: reach.length })}
-              {push ? ` ${t('admin.ann.confirmPush', { n: appCount })}` : ''}
-              {email ? ` ${t('admin.ann.confirmEmail', { n: mailCount })}` : ''}
-              {needsAck ? ` ${t('admin.ann.confirmAck')}` : ''}
-              {(push || email) && remindAfter ? ` ${t('admin.ann.confirmRemind', { n: remindAfter })}` : ''}
             </p>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setConfirmPost(false)} disabled={busy} className="px-4 py-2 rounded-lg border border-[#1e3a6e] text-gray-400 text-sm">{t('common.cancel')}</button>
-              <button type="button" onClick={post} disabled={busy} className="px-4 py-2 rounded-lg bg-[#c9a84c] text-[#0d1529] text-sm font-semibold disabled:opacity-50">
+            <p className="text-gray-300 text-sm">{channels}{needsAck ? ` · ${t('admin.ann.confirmAck')}` : ''}{(push || email) && remindAfter ? ` · ${t('admin.ann.confirmRemind', { n: remindAfter })}` : ''}</p>
+            <div className="flex flex-wrap gap-3">
+              <Btn onClick={() => setConfirmPost(false)} disabled={busy}>{t('admin.ann.back')}</Btn>
+              <Btn variant="primary" size="lg" icon={later ? 'clock' : 'send'} onClick={post} disabled={busy}>
                 {busy ? t('admin.ann.posting') : later ? t('admin.ann.confirmSchedule') : t('admin.ann.confirm')}
-              </button>
+              </Btn>
             </div>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => setConfirmPost(true)} disabled={!canPost} className="px-4 py-2 rounded-lg bg-[#c9a84c] text-[#0d1529] text-sm font-semibold disabled:opacity-40">
-              {later ? t('admin.ann.schedule') : t('admin.ann.post')}
-            </button>
-            <button type="button" onClick={sendTest} disabled={!title.trim() || testing} className="px-4 py-2 rounded-lg border border-[#1e3a6e] text-gray-300 text-sm disabled:opacity-40">
-              {testing ? t('admin.ann.testSending') : t('admin.ann.test')}
-            </button>
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="min-w-0">
+              <p className="text-white text-[15px] font-semibold">{families == null ? t('common.loading') : `${t('admin.ann.reach', { n: reach.length })} · ${whenText}`}</p>
+              {missing.length > 0
+                ? <p className="text-[13px] text-amber-300 mt-0.5">{t('admin.ann.need', { list: missing.join('、') })}</p>
+                : <p className="text-[13px] text-gray-400 mt-0.5">{channels}</p>}
+              {testNote && <p className="text-[13px] text-emerald-300 mt-0.5" role="status">{testNote}</p>}
+            </div>
+            <div className="flex flex-wrap gap-3 shrink-0">
+              <Btn icon="mail" onClick={sendTest} disabled={!title.trim() || testing} title={!title.trim() ? t('admin.ann.need.title') : undefined}>
+                {testing ? t('admin.ann.testSending') : t('admin.ann.test')}
+              </Btn>
+              <Btn variant="primary" size="lg" icon={later ? 'clock' : 'send'} onClick={() => setConfirmPost(true)} disabled={!canPost}>
+                {later ? t('admin.ann.schedule') : t('admin.ann.post')}
+              </Btn>
+            </div>
           </div>
         )}
-        {testNote && <p className="text-sm text-emerald-400" role="status">{testNote}</p>}
-      </section>
+      </div>
 
+      {/* What was posted */}
+      <h2 className="mt-10 mb-4 text-white text-xl font-bold">{t('admin.ann.listTitle')}</h2>
       {!list ? <p className="text-gray-400 text-sm">{t('common.loading')}</p>
-        : list.length === 0 ? <p className="text-gray-500 text-sm">{t('admin.ann.empty')}</p>
+        : list.length === 0 ? <p className="rounded-xl border border-dashed border-[#1e3a6e] p-6 text-center text-gray-500">{t('admin.ann.empty')}</p>
         : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             {list.map(a => (
-              <div key={a.id} className={`rounded-xl border p-4 ${expired(a) ? 'border-[#1e3a6e] bg-[#0f1a33] opacity-60' : 'border-[#c9a84c]/40 bg-[#111d38]'}`}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-white font-semibold">
-                      {a.pinned && <span className="text-[#c9a84c] text-xs mr-2">{t('admin.ann.pinnedTag')}</span>}
-                      {a.pending && <span className="text-xs mr-2 px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">{t('admin.ann.pendingTag')}</span>}
-                      {a.kind === 'promo' && <span className="text-sky-300 text-xs mr-2">{t('admin.ann.promoTag')}</span>}
-                      {a.title}
-                    </p>
-                    <p className="text-gray-500 text-xs mt-0.5">
-                      {a.pending && a.send_at ? t('admin.ann.goesAt', { date: when(a.send_at) }) : when(a.created_at)} · {whoLine(a)}
-                      {a.pending ? ` · ${[a.want_push ? t('admin.ann.push') : '', a.want_email ? t('admin.ann.email') : ''].filter(Boolean).join(' + ') || t('admin.ann.howAppOnly')}` : ''}
-                      {a.edited_at ? ` · ${t('admin.ann.editedAt', { date: when(a.edited_at) })}` : ''}
-                      {a.expires_at ? ` · ${t(expired(a) ? 'admin.ann.ended' : 'admin.ann.endsOn', { date: when(a.expires_at) })}` : ''}
-                      {a.pushed_at ? ` · ${t('admin.ann.pushedTo', { n: a.push_count ?? 0 })}` : ''}
-                      {a.emailed_at ? ` · ${t('admin.ann.emailedTo', { n: a.email_count ?? 0 })}` : ''}
-                    </p>
-                  </div>
-                  {confirmDel === a.id ? (
-                    <div className="flex gap-2">
-                      <button type="button" onClick={() => setConfirmDel(null)} className="px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-400 text-sm">{t('common.cancel')}</button>
-                      <button type="button" onClick={() => remove(a.id)} className="px-3 py-1.5 rounded-lg bg-red-500/80 text-white text-sm">{t('admin.ann.removeYes')}</button>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {a.pending && <button type="button" onClick={() => sendNow(a.id)} className="px-3 py-1.5 rounded-lg bg-[#c9a84c] text-[#0d1529] text-sm font-semibold">{t('admin.ann.sendNow')}</button>}
-                      <button type="button" onClick={() => setEditing(v => (v === a.id ? null : a.id))} className="px-3 py-1.5 rounded-lg border border-gray-600 text-gray-300 text-sm">{t('admin.ann.edit')}</button>
-                      <button type="button" onClick={() => setConfirmDel(a.id)} className="px-3 py-1.5 rounded-lg border border-gray-600 text-gray-300 text-sm">{t(a.pending ? 'admin.ann.cancelScheduled' : 'admin.ann.remove')}</button>
-                    </div>
-                  )}
+              <article key={a.id} className={`rounded-2xl border p-5 ${a.pending ? 'border-sky-400/40 bg-[#10203f]' : expired(a) ? 'border-[#1e3a6e] bg-[#0f1a33] opacity-70' : 'border-[#1e3a6e] bg-[#111d38]'}`}>
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  {a.pending && <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-1 text-[12px] font-semibold text-sky-300"><Icon name="clock" size={14} />{t('admin.ann.pendingTag')} · {a.send_at ? when(a.send_at) : ''}</span>}
+                  {a.pinned && <span className="inline-flex items-center gap-1 rounded-full bg-[#c9a84c]/15 px-2.5 py-1 text-[12px] font-semibold text-[#e6c76a]"><Icon name="bookmark" size={14} />{t('admin.ann.pinnedTag')}</span>}
+                  {a.kind === 'promo' && <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-500/15 px-2.5 py-1 text-[12px] font-semibold text-fuchsia-300"><Icon name="gift" size={14} />{t('admin.ann.promoTag')}</span>}
+                  {expired(a) && <span className="rounded-full bg-gray-500/20 px-2.5 py-1 text-[12px] text-gray-300">{t('admin.ann.endedTag')}</span>}
                 </div>
+                <h3 className="text-white text-lg font-semibold">{a.title}</h3>
+                <p className="text-gray-400 text-[13px] mt-1">
+                  {a.pending ? t('admin.ann.writtenFor', { who: whoLine(a) }) : `${when(a.created_at)} · ${whoLine(a)}`}
+                  {a.pending ? ` · ${[a.want_push ? t('admin.ann.push') : '', a.want_email ? t('admin.ann.email') : ''].filter(Boolean).join(' + ') || t('admin.ann.howAppOnly')}` : ''}
+                  {a.edited_at ? ` · ${t('admin.ann.editedAt', { date: when(a.edited_at) })}` : ''}
+                  {a.expires_at ? ` · ${t(expired(a) ? 'admin.ann.ended' : 'admin.ann.endsOn', { date: when(a.expires_at) })}` : ''}
+                  {a.pushed_at ? ` · ${t('admin.ann.pushedTo', { n: a.push_count ?? 0 })}` : ''}
+                  {a.emailed_at ? ` · ${t('admin.ann.emailedTo', { n: a.email_count ?? 0 })}` : ''}
+                </p>
                 {editing === a.id
                   ? <EditForm a={a} onDone={() => { setEditing(null); load() }} onAlert={setAlertMsg} />
-                  : a.body && <p className="text-gray-300 text-sm mt-3 whitespace-pre-wrap">{a.body}</p>}
+                  : a.body && <p className="text-gray-200 text-[15px] leading-7 mt-3 whitespace-pre-wrap">{a.body}</p>}
+
                 {a.stats && (
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <span className="text-sm text-white">
-                      {t('admin.ann.seenOf', { n: a.stats.seen, total: a.stats.reach })}
-                      {a.needs_ack ? <span className="text-emerald-300"> · {t('admin.ann.ackedOf', { n: a.stats.acked, total: a.stats.reach })}</span> : ''}
-                    </span>
-                    <button type="button" onClick={() => setOpenReads(v => (v === a.id ? null : a.id))} className="text-sm text-[#c9a84c] underline underline-offset-2">
-                      {openReads === a.id ? t('admin.ann.hideReads') : t('admin.ann.showReads')}
-                    </button>
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:max-w-md">
+                    <Meter label={t('admin.ann.seenLabel')} n={a.stats.seen} total={a.stats.reach} />
+                    {a.needs_ack && <Meter label={t('admin.ann.ackedLabel')} n={a.stats.acked} total={a.stats.reach} green />}
                   </div>
                 )}
                 {(a.reminders || []).length > 0 && (
-                  <p className="text-gray-500 text-xs mt-1">
+                  <p className="text-gray-400 text-[13px] mt-2">
                     {(a.reminders || []).map(r => t(r.auto ? 'admin.ann.remindedAuto' : 'admin.ann.reminded', { date: when(r.at), n: r.families })).join(' · ')}
                   </p>
                 )}
-                {!a.auto_reminded_at && a.remind_after_hours ? (
-                  <p className="text-gray-500 text-xs mt-1">{t('admin.ann.autoPlanned', { date: when(new Date(Date.parse(a.created_at) + a.remind_after_hours * 3600000).toISOString()) })}</p>
+                {!a.pending && !a.auto_reminded_at && a.remind_after_hours ? (
+                  <p className="text-gray-400 text-[13px] mt-1">{t('admin.ann.autoPlanned', { date: when(new Date(Date.parse(a.created_at) + a.remind_after_hours * 3600000).toISOString()) })}</p>
                 ) : null}
+
+                {editing !== a.id && (
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#1e3a6e] pt-4">
+                    {confirmDel === a.id ? (
+                      <>
+                        <span className="text-sm text-red-200 mr-1">{t(a.pending ? 'admin.ann.cancelAsk' : 'admin.ann.removeAsk')}</span>
+                        <Btn size="sm" onClick={() => setConfirmDel(null)}>{t('admin.ann.keep')}</Btn>
+                        <Btn size="sm" variant="danger" icon="trash" onClick={() => remove(a.id)}>{t(a.pending ? 'admin.ann.cancelScheduled' : 'admin.ann.removeYes')}</Btn>
+                      </>
+                    ) : (
+                      <>
+                        {a.pending && <Btn size="sm" variant="primary" icon="send" onClick={() => sendNow(a.id)}>{t('admin.ann.sendNow')}</Btn>}
+                        {a.stats && <Btn size="sm" icon="eye" onClick={() => setOpenReads(v => (v === a.id ? null : a.id))}>{openReads === a.id ? t('admin.ann.hideReads') : t('admin.ann.showReads')}</Btn>}
+                        <Btn size="sm" icon="pencil" onClick={() => setEditing(a.id)}>{t('admin.ann.edit')}</Btn>
+                        <span className="flex-1" />
+                        <Btn size="sm" variant="danger" icon="trash" onClick={() => setConfirmDel(a.id)}>{t(a.pending ? 'admin.ann.cancelScheduled' : 'admin.ann.remove')}</Btn>
+                      </>
+                    )}
+                  </div>
+                )}
                 {openReads === a.id && <ReadsPanel a={a} onReminded={load} onAlert={setAlertMsg} />}
-              </div>
+              </article>
             ))}
           </div>
         )}
+    </div>
+  )
+}
+
+function Meter({ label, n, total, green }: { label: string; n: number; total: number; green?: boolean }) {
+  const pct = total ? Math.round((n / total) * 100) : 0
+  return (
+    <div className="rounded-xl bg-[#0b1324] p-3">
+      <p className="text-[12px] text-gray-400">{label}</p>
+      <p className="text-white text-lg font-bold">{n}<span className="text-gray-500 text-sm font-normal"> / {total}</span></p>
+      <div className="mt-1.5 h-1.5 rounded-full bg-[#1e2c4a]"><div className={`h-1.5 rounded-full ${green ? 'bg-emerald-400' : 'bg-[#c9a84c]'}`} style={{ width: `${pct}%` }} /></div>
     </div>
   )
 }
@@ -541,58 +584,56 @@ function ReadsPanel({ a, onReminded, onAlert }: { a: Row; onReminded: () => void
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { onAlert(t('admin.ann.err.copy')) }
   }
 
-  if (!rows) return <p className="text-gray-400 text-sm mt-3">{t('common.loading')}</p>
+  if (!rows) return <p className="text-gray-400 text-sm mt-4">{t('common.loading')}</p>
   return (
-    <div className="mt-3 rounded-lg border border-[#1e3a6e] bg-[#0d1529]">
-      <div className="flex flex-wrap gap-2 p-2 border-b border-[#1e3a6e]" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'unseen'} className={pill(tab === 'unseen')} onClick={() => setTab('unseen')}>
-          {t(a.needs_ack ? 'admin.ann.tabNotAcked' : 'admin.ann.tabUnseen', { n: unseen.length })}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'seen'} className={pill(tab === 'seen')} onClick={() => setTab('seen')}>
-          {t(a.needs_ack ? 'admin.ann.tabAcked' : 'admin.ann.tabSeen', { n: seen.length })}
-        </button>
+    <div className="mt-4 rounded-xl border border-[#1e3a6e] bg-[#0d1529] overflow-hidden">
+      <div className="p-3 border-b border-[#1e3a6e]">
+        <Segmented label={t('admin.ann.showReads')} value={tab} onChange={setTab} options={[
+          { value: 'unseen', label: t(a.needs_ack ? 'admin.ann.tabNotAcked' : 'admin.ann.tabUnseen', { n: unseen.length }) },
+          { value: 'seen', label: t(a.needs_ack ? 'admin.ann.tabAcked' : 'admin.ann.tabSeen', { n: seen.length }) },
+        ]} />
       </div>
       {tab === 'unseen' && unseen.length > 0 && (
-        <div className="p-3 border-b border-[#1e3a6e] space-y-2">
-          <p className="text-xs text-gray-400">{t('admin.ann.unseenHelp')}</p>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <label className="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" checked={push} onChange={e => setPush(e.target.checked)} /> {t('admin.ann.push')}</label>
-            <label className="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" checked={email} onChange={e => setEmail(e.target.checked)} /> {t('admin.ann.email')}</label>
-            {asking ? (
-              <span className="flex gap-2">
-                <button type="button" onClick={() => setAsking(false)} disabled={busy} className="px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-400 text-sm">{t('common.cancel')}</button>
-                <button type="button" onClick={remind} disabled={busy} className="px-3 py-1.5 rounded-lg bg-[#c9a84c] text-[#0d1529] text-sm font-semibold disabled:opacity-50">
-                  {busy ? t('admin.ann.posting') : t('admin.ann.remindYes', { n: unseen.length })}
-                </button>
-              </span>
-            ) : (
-              <button type="button" onClick={() => setAsking(true)} disabled={!push && !email} className="px-3 py-1.5 rounded-lg bg-[#c9a84c] text-[#0d1529] text-sm font-semibold disabled:opacity-40">
-                {t('admin.ann.remind', { n: unseen.length })}
-              </button>
-            )}
-            <button type="button" onClick={copy} className="px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-300 text-sm">{copied ? t('admin.ann.copied') : t('admin.ann.copyList')}</button>
+        <div className="p-4 border-b border-[#1e3a6e] space-y-3 bg-[#c9a84c]/[.04]">
+          <p className="text-[13px] text-gray-300">{t('admin.ann.unseenHelp')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Chip on={push} onClick={() => setPush(!push)}>{t('admin.ann.push')}</Chip>
+            <Chip on={email} onClick={() => setEmail(!email)}>{t('admin.ann.email')}</Chip>
           </div>
-          {note && <p className="text-sm text-emerald-400" role="status">{note}</p>}
+          {asking ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-white">{t('admin.ann.remindAsk', { n: unseen.length })}</span>
+              <Btn size="sm" onClick={() => setAsking(false)} disabled={busy}>{t('admin.ann.back')}</Btn>
+              <Btn size="sm" variant="primary" icon="send" onClick={remind} disabled={busy}>{busy ? t('admin.ann.posting') : t('admin.ann.remindYes', { n: unseen.length })}</Btn>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Btn size="sm" variant="primary" icon="bell" onClick={() => setAsking(true)} disabled={!push && !email}>{t('admin.ann.remind', { n: unseen.length })}</Btn>
+              <Btn size="sm" icon="copy" onClick={copy}>{copied ? t('admin.ann.copied') : t('admin.ann.copyList')}</Btn>
+            </div>
+          )}
+          {!push && !email && <p className="text-[13px] text-amber-300">{t('admin.ann.remindNeeds')}</p>}
+          {note && <p className="text-sm text-emerald-300" role="status">{note}</p>}
         </div>
       )}
-      <ul className="max-h-80 overflow-y-auto divide-y divide-[#1e3a6e]">
-        {shown.length === 0 && <li className="p-3 text-sm text-gray-500">{t(tab === 'unseen' ? 'admin.ann.allSeen' : 'admin.ann.noneSeen')}</li>}
+      <ul className="max-h-96 overflow-y-auto divide-y divide-[#1e3a6e]">
+        {shown.length === 0 && <li className="p-4 text-sm text-gray-500">{t(tab === 'unseen' ? 'admin.ann.allSeen' : 'admin.ann.noneSeen')}</li>}
         {shown.map(r => (
-          <li key={r.id} className="flex items-center gap-3 px-3 py-2">
+          <li key={r.id} className="flex items-center gap-3 px-4 py-3 min-h-[60px]">
             <div className="min-w-0 flex-1">
-              <p className="text-sm text-white truncate">{r.name}</p>
-              <p className="text-xs text-gray-500 truncate">
+              <p className="text-[15px] text-white truncate">{r.name}</p>
+              <p className="text-[13px] text-gray-400 truncate">
                 {[r.swimmers.join(', '), r.hasApp ? t('admin.ann.hasApp') : t('admin.ann.noApp')].filter(Boolean).join(' · ')}
               </p>
             </div>
-            <div className="shrink-0 text-right text-xs">
+            <div className="shrink-0 text-right text-[13px]">
               {r.seen_at ? (
                 <>
                   <p className="text-emerald-300">{r.acked_at ? t('admin.ann.ackedAt', { date: when(r.acked_at) }) : t('admin.ann.seenAt', { date: when(r.seen_at) })}</p>
                   <p className="text-gray-500">{r.via.map(viaLabel).join(' / ')}</p>
                 </>
               ) : r.phone ? (
-                <a href={`tel:${r.phone}`} className="text-[#c9a84c] underline underline-offset-2">{r.phone}</a>
+                <a href={`tel:${r.phone}`} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#2a4a80] px-3 text-[#e6c76a] hover:border-[#c9a84c]"><Icon name="phone" size={16} />{r.phone}</a>
               ) : <span className="text-gray-500">{r.email}</span>}
             </div>
           </li>
@@ -609,6 +650,7 @@ function EditForm({ a, onDone, onAlert }: { a: Row; onDone: () => void; onAlert:
   const [title, setTitle] = useState(a.title)
   const [body, setBody] = useState(a.body)
   const [pinned, setPinned] = useState(a.pinned)
+  const [untilOn, setUntilOn] = useState(!!a.expires_at)
   const [until, setUntil] = useState(a.expires_at ? localInput(a.expires_at).slice(0, 10) : '')
   const [needsAck, setNeedsAck] = useState(!!a.needs_ack)
   const [sendAt, setSendAt] = useState(a.send_at ? localInput(a.send_at) : '')
@@ -622,7 +664,7 @@ function EditForm({ a, onDone, onAlert }: { a: Row; onDone: () => void; onAlert:
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         id: a.id, title, body, pinned, needs_ack: needsAck,
-        expires_at: until ? new Date(until + 'T23:59:00').toISOString() : null,
+        expires_at: untilOn && until ? new Date(until + 'T23:59:00').toISOString() : null,
         ...(a.pending ? { send_at: sendAt ? new Date(sendAt).toISOString() : null, push, email } : {}),
       }),
     }).catch(() => null)
@@ -633,27 +675,37 @@ function EditForm({ a, onDone, onAlert }: { a: Row; onDone: () => void; onAlert:
   }
 
   return (
-    <div className="mt-3 space-y-3 rounded-lg border border-[#1e3a6e] bg-[#0d1529] p-3">
-      <input className={field} value={title} maxLength={120} aria-label={t('admin.ann.title')} onChange={e => setTitle(e.target.value)} />
-      <textarea className={field} rows={4} value={body} maxLength={4000} aria-label={t('admin.ann.body')} onChange={e => setBody(e.target.value)} />
-      <div className="flex flex-wrap gap-x-5 gap-y-2 items-center text-sm text-gray-300">
-        <label className="flex items-center gap-2"><input type="checkbox" checked={pinned} onChange={e => setPinned(e.target.checked)} /> {t('admin.ann.pinned')}</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={needsAck} onChange={e => setNeedsAck(e.target.checked)} /> {t('admin.ann.needsAck')}</label>
-        <label className="flex items-center gap-2">{t('admin.ann.until')} <input type="date" className={box} value={until} onChange={e => setUntil(e.target.value)} /></label>
-      </div>
+    <div className="mt-4 space-y-3 rounded-xl border border-[#c9a84c]/50 bg-[#0d1529] p-4">
+      <p className="flex items-center gap-2 text-[#e6c76a] text-sm font-semibold"><Icon name="pencil" size={16} />{t('admin.ann.editing')}</p>
+      <label className="block">
+        <span className="block text-gray-200 text-sm font-medium mb-1.5">{t('admin.ann.title')}</span>
+        <input className={inputCls} value={title} maxLength={120} onChange={e => setTitle(e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="block text-gray-200 text-sm font-medium mb-1.5">{t('admin.ann.body')}</span>
+        <textarea className={inputCls} rows={4} value={body} maxLength={4000} onChange={e => setBody(e.target.value)} />
+      </label>
       {a.pending && (
-        <div className="flex flex-wrap gap-x-5 gap-y-2 items-center text-sm text-gray-300">
-          <label className="flex items-center gap-2">{t('admin.ann.whenLater')} <input type="datetime-local" className={box} value={sendAt} onChange={e => setSendAt(e.target.value)} /></label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={push} onChange={e => setPush(e.target.checked)} /> {t('admin.ann.push')}</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={email} onChange={e => setEmail(e.target.checked)} /> {t('admin.ann.email')}</label>
-        </div>
+        <>
+          <label className="block">
+            <span className="block text-gray-200 text-sm font-medium mb-1.5">{t('admin.ann.whenPick')}</span>
+            <input type="datetime-local" className={`${inputCls} sm:max-w-xs`} value={sendAt} onChange={e => setSendAt(e.target.value)} />
+          </label>
+          <SwitchRow icon="bell" checked={push} onChange={setPush} label={t('admin.ann.push')} />
+          <SwitchRow icon="mail" checked={email} onChange={setEmail} label={t('admin.ann.email')} />
+        </>
       )}
-      <p className="text-xs text-gray-500">{t(a.pending ? 'admin.ann.editNotePending' : 'admin.ann.editNote')}</p>
-      <div className="flex gap-2">
-        <button type="button" onClick={onDone} disabled={busy} className="px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-400 text-sm">{t('common.cancel')}</button>
-        <button type="button" onClick={save} disabled={busy || !title.trim() || (a.pending && !sendAt)} className="px-3 py-1.5 rounded-lg bg-[#c9a84c] text-[#0d1529] text-sm font-semibold disabled:opacity-50">
+      <SwitchRow icon="check" checked={needsAck} onChange={setNeedsAck} label={t('admin.ann.needsAck')} />
+      <SwitchRow icon="bookmark" checked={pinned} onChange={setPinned} label={t('admin.ann.pinned')} />
+      <SwitchRow icon="calendar" checked={untilOn} onChange={v => { setUntilOn(v); if (v && !until) setUntil(dayFromNow(7)) }} label={t('admin.ann.untilLabel')}>
+        <input type="date" className={`${inputCls} sm:max-w-xs`} aria-label={t('admin.ann.untilLabel')} value={until} onChange={e => setUntil(e.target.value)} />
+      </SwitchRow>
+      <p className="text-[13px] text-gray-400">{t(a.pending ? 'admin.ann.editNotePending' : 'admin.ann.editNote')}</p>
+      <div className="flex flex-wrap gap-3">
+        <Btn onClick={onDone} disabled={busy}>{t('common.cancel')}</Btn>
+        <Btn variant="primary" icon="check" onClick={save} disabled={busy || !title.trim() || (a.pending && !sendAt)}>
           {busy ? t('admin.ann.posting') : t('admin.ann.save')}
-        </button>
+        </Btn>
       </div>
     </div>
   )
