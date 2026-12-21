@@ -6,6 +6,7 @@ import { sendRawEmail } from '@/lib/email'
 import { pushBirthdayGift } from '@/lib/push-text'
 import { CONTACT_EMAIL, SCHOOL_MAILING_ADDRESS, SITE_URL } from '@/lib/site-config'
 import { unsubscribeToken, unsubscribePageUrl, unsubscribeHeaders } from '@/lib/unsubscribe'
+import { addDaysYMD, formatDateLA, laWallTimeToUtcMs } from '@/lib/date'
 import { ADULT_AGE, accountHolderOf, missingHolderColumn, type HolderRow } from '@/lib/account-holder'
 
 /* BIRTHDAY CARDS (owner, 2026-10-14) AND THE BIRTHDAY GIFT (2026-12-21).
@@ -188,8 +189,8 @@ export async function birthdaysBetween(svc: Svc, from: string, to: string, today
 // ---------------------------------------------------------------------------
 // The card. Table layout and inline styles: what Gmail, Outlook and Apple Mail
 // render alike. Images are PNGs on the site (public/email). The media query
-// only stacks the gift ticket on phones; clients that ignore it get the
-// two-column ticket, which still reads.
+// only tightens the margins and stacks the footer on phones; clients that
+// ignore it still get a card that reads.
 
 const NAVY = '#12254a', ORANGE = '#f09800', INK = '#16294a', MUTED = '#5d6f8f'
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', Helvetica, Arial, sans-serif"
@@ -209,7 +210,7 @@ export function renderBirthdayCard(sw: BirthdaySwimmer, opts: { points: number; 
   const name = esc(sw.firstName || sw.fullName)
   const site = SITE_URL
   const adult = sw.kind === 'adult'
-  const expires = new Date(opts.expiresAt).toLocaleDateString(dateTag(L, 'en-US'), { timeZone: 'America/Los_Angeles', year: 'numeric', month: 'short', day: 'numeric' })
+  const expires = new Date(opts.expiresAt).toLocaleDateString(dateTag(L, 'en-US'), { timeZone: 'America/Los_Angeles', year: 'numeric', month: 'long', day: 'numeric' })
 
   const subject = (opts.test ? '[TEST] ' : '') + (adult
     ? t('bday.email.subjectAdult', { name: sw.firstName })
@@ -234,9 +235,24 @@ export function renderBirthdayCard(sw: BirthdaySwimmer, opts: { points: number; 
   const p1 = band === 'kid' ? t('bday.email.p1Kid') : t(`bday.email.p1Adult${band}${who}`, { name })
   const hk = h === 'active' ? 'Active' : h === 'returning' ? 'Returning' : 'New'
   const p2 = band === 'kid' ? t(`bday.email.p2Kid${hk}`) : t(`bday.email.p2Adult${hk}${who}`, { name })
-  const btn = sw.active
-    ? { label: sw.self ? t('bday.email.btnMine') : t('bday.email.btnProgress', { name }), href: `${site}/dashboard` }
-    : { label: t('bday.email.btnBook'), href: `${site}/booking` }
+  // One main button, about what the reader has just read (owner, 2026-12-21):
+  // spend the gift; else see the lessons they have; else book one. Booking
+  // links carry the swimmer, so 幫誰 is already answered. Signed out, proxy.ts
+  // sends the family to sign in and then on to the same page.
+  const sid = encodeURIComponent(sw.studentId)
+  const lessons = { label: sw.self ? t('bday.email.btnMine') : t('bday.email.btnLessons', { name }), href: `${site}/dashboard/schedule` }
+  const main = opts.points > 0 ? { label: t('bday.email.btnGift', { n: opts.points }), href: `${site}/booking?student=${sid}` }
+    : sw.active ? lessons
+    : { label: t('bday.email.btnBook'), href: `${site}/booking?student=${sid}` }
+  // The quieter second one, only beside a gift: a swimmer in lessons has
+  // something to look at.
+  const second = !(opts.points > 0 && sw.active) ? null
+    : sw.self ? lessons
+    : { label: t('bday.email.btnProgress', { name }), href: `${site}/dashboard?records=${sid}` }
+  // The colour is on the cell as well as the link, and the whole width is the
+  // link, so it is a full-size button in Outlook too (which ignores padding on
+  // an inline link).
+  const button = (b: { label: string; href: string }, quiet = false) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="${quiet ? '#ffffff' : NAVY}" style="border-radius:12px;background:${quiet ? '#ffffff' : NAVY};border:2px solid ${NAVY};"><a href="${b.href}" style="display:block;padding:14px 16px;color:${quiet ? NAVY : '#ffffff'};font-size:17px;line-height:22px;font-weight:800;text-decoration:none;border-radius:10px;">${b.label}</a></td></tr></table>`
 
   // A test card goes to staff: its link must not be able to unsubscribe the
   // family it was made from, so it points at the page without a token.
@@ -245,21 +261,27 @@ export function renderBirthdayCard(sw: BirthdaySwimmer, opts: { points: number; 
   const address = SCHOOL_MAILING_ADDRESS.trim() || (opts.test ? '(mailing address not set yet)' : '')
 
   const lane = `<img src="${site}/email/lane-rope.png" width="600" alt="" style="display:block;width:100%;height:auto;border:0;">`
-  // The gift ticket only when this swimmer got a gift.
-  const ticket = opts.points > 0 ? `<tr><td class="pad" style="background:#ffffff;padding:24px 36px 4px;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${ORANGE};border-radius:14px;"><tr>
-   <td class="tkl" valign="middle" style="padding:20px 22px;border-right:3px dashed #ffffff;">
-     <div style="color:${NAVY};font-size:12px;font-weight:900;letter-spacing:3px;text-transform:uppercase;">${t('bday.email.ticket')}</div>
-     <div style="color:${NAVY};font-size:24px;font-weight:900;margin-top:4px;">${t('bday.email.ticketLine')}</div>
-     <div style="color:#5a3a00;font-size:14px;margin-top:4px;">${t('bday.email.ticketBody')}</div></td>
-   <td class="tkr" width="190" valign="middle" align="center" style="padding:20px 14px;">
-     <div style="color:#ffffff;font-size:36px;font-weight:900;line-height:1;">${t('bday.email.points', { n: opts.points })}</div>
-     <div style="color:${NAVY};font-size:12px;font-weight:700;margin-top:6px;">${t('bday.email.valid', { date: expires })}</div></td>
-  </tr></table></td></tr>
+  // The gift ticket only when this swimmer got a gift: what it is, what it is
+  // worth, the last day, and the button that uses it, all in one box. Navy on
+  // the amber throughout -- white and brown on it were hard to read.
+  const ticket = opts.points > 0 ? `<tr><td class="pad" style="background:#ffffff;padding:26px 36px 0;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${ORANGE}" style="background:${ORANGE};border-radius:16px;color:${NAVY};">
+   <tr><td align="center" style="padding:22px 20px 18px;">
+     <div style="font-size:15px;line-height:1.4;font-weight:800;">${t('bday.email.ticket', { name })}</div>
+     <div class="pts" style="font-size:46px;line-height:1.15;font-weight:900;margin-top:2px;">${t('bday.email.points', { n: opts.points })}</div>
+     <div style="font-size:19px;line-height:1.4;font-weight:800;margin-top:4px;">${t('bday.email.ticketLine').replace('1-on-1', '<span style="white-space:nowrap;">1-on-1</span>')}</div></td></tr>
+   <tr><td align="center" style="padding:16px 20px 20px;border-top:3px dashed #ffffff;">
+     <div style="font-size:18px;line-height:1.4;font-weight:800;">${t('bday.email.valid', { date: expires })}</div>
+     <div style="font-size:15px;line-height:1.5;margin:4px 0 16px;">${t('bday.email.ticketBody')}</div>
+     ${button(main)}</td></tr>
+  </table></td></tr>
 ` : ''
-  const html = `<!doctype html><html lang="${L}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="format-detection" content="address=no,telephone=no,date=no"><title>${esc(subject)}</title>
-<style>a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}@media only screen and (max-width:480px){.big{font-size:112px!important}.h1m{font-size:28px!important}.pad{padding-left:22px!important;padding-right:22px!important}.tkl{display:block!important;width:auto!important;border-right:0!important;border-bottom:3px dashed #ffffff!important;padding:18px 20px!important;text-align:center!important}.tkr{display:block!important;width:auto!important;padding:16px 20px 18px!important;text-align:center!important}}</style></head>
+  const under = opts.points > 0 ? second : main
+  const preheader = opts.points > 0 ? t('bday.email.preheader', { n: opts.points, date: expires }) : sub
+  const html = `<!doctype html><html lang="${L}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><meta name="format-detection" content="address=no,telephone=no,date=no"><title>${esc(subject)}</title>
+<style>a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}@media only screen and (max-width:480px){.big{font-size:112px!important}.h1m{font-size:28px!important}.pad{padding-left:22px!important;padding-right:22px!important}.pts{font-size:42px!important}.ftl{display:block!important;width:112px!important;margin:0 auto!important;padding:0!important}.ftr{display:block!important;border-left:0!important;padding:14px 0 0!important;text-align:center!important}}</style></head>
 <body style="margin:0;padding:0;background:#fdf3e1;">
+<div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;color:#fdf3e1;">${preheader}${'&#8199;&#847; '.repeat(60)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fdf3e1;font-family:${FONT};"><tr><td align="center" style="padding:28px 12px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
 <tr><td style="background:#ffffff;border-radius:18px 18px 0 0;padding:0;"><img src="${site}/email/birthday-bunting.png" width="600" alt="" style="display:block;width:100%;height:auto;border:0;border-radius:18px 18px 0 0;"></td></tr>
@@ -272,20 +294,21 @@ export function renderBirthdayCard(sw: BirthdaySwimmer, opts: { points: number; 
   <p style="margin:0 0 12px;color:${INK};font-size:16px;line-height:1.7;">${hi}</p>
   <p style="margin:0 0 12px;color:${INK};font-size:16px;line-height:1.7;">${p1}</p>
   <p style="margin:0;color:${INK};font-size:16px;line-height:1.7;">${p2}</p></td></tr>
-${ticket}<tr><td class="pad" style="background:#ffffff;padding:20px 36px 6px;"><div style="font-family:${SERIF};font-style:italic;color:${NAVY};font-size:19px;">&mdash; ${t('bday.email.sign')}</div></td></tr>
-<tr><td class="pad" align="center" style="background:#ffffff;padding:24px 36px 30px;"><a href="${btn.href}" style="display:inline-block;background:${NAVY};color:#ffffff;font-size:15px;font-weight:800;padding:14px 30px;border-radius:10px;text-decoration:none;">${btn.label}</a></td></tr>
+<tr><td class="pad" style="background:#ffffff;padding:16px 36px 0;"><div style="font-family:${SERIF};font-style:italic;color:${NAVY};font-size:19px;">&mdash; ${t('bday.email.sign')}</div></td></tr>
+${ticket}${under ? `<tr><td class="pad" style="background:#ffffff;padding:${opts.points > 0 ? 14 : 26}px 36px 0;">${button(under, opts.points > 0)}</td></tr>
+` : ''}<tr><td style="background:#ffffff;height:30px;line-height:30px;font-size:1px;">&nbsp;</td></tr>
 <tr><td style="padding:0;">${lane}</td></tr>
 <tr><td class="pad" style="background:${NAVY};padding:26px 36px 24px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-    <td width="112" valign="middle" style="padding-right:18px;">
+    <td class="ftl" width="112" valign="middle" style="padding-right:18px;">
       <a href="${site}" style="display:block;background:#ffffff;border-radius:12px;padding:8px;"><img src="${site}/email-logo.png" width="96" alt="Manta Shark Aquatics" style="display:block;width:96px;height:auto;border:0;"></a></td>
-    <td valign="middle" style="border-left:1px solid #2c4475;padding-left:18px;color:#ffffff;font-size:14px;line-height:1.6;">
+    <td class="ftr" valign="middle" style="border-left:1px solid #2c4475;padding-left:18px;color:#ffffff;font-size:14px;line-height:1.6;">
       <div style="font-weight:700;">${t('bday.email.foot')}</div>
-      <div style="margin-top:4px;font-size:13px;"><a href="mailto:${CONTACT_EMAIL}" style="color:#f0b44d;text-decoration:none;">${CONTACT_EMAIL}</a></div>
-      <div style="font-size:13px;"><a href="${site}" style="color:#f0b44d;text-decoration:none;">mantasharkaquatics.net</a></div></td>
+      <a href="mailto:${CONTACT_EMAIL}" style="display:block;padding:10px 0;color:#f0b44d;font-size:15px;line-height:24px;text-decoration:underline;">${CONTACT_EMAIL}</a>
+      <a href="${site}" style="display:block;padding:10px 0;color:#f0b44d;font-size:15px;line-height:24px;text-decoration:underline;">${site.replace(/^https?:\/\//, '')}</a></td>
   </tr></table>
   <div style="height:1px;background:#2c4475;margin:22px 0 16px;line-height:1px;font-size:1px;">&nbsp;</div>
-  <div style="color:#8fa1c4;font-size:12px;line-height:1.7;text-align:center;">${t('bday.email.why')} <a href="${unsub}" style="color:#c9d3e6;text-decoration:underline;">${t('bday.email.unsubscribe')}</a>${address ? `<br><span style="color:#8fa1c4;text-decoration:none;">Manta Shark Aquatics &middot; ${esc(address).replace(/ /, '&#8203; ')}</span>` : ''}</div>
+  <div style="color:#a9b7d3;font-size:13px;line-height:1.6;text-align:center;">${t('bday.email.why')}<br><a href="${unsub}" style="display:inline-block;padding:11px 20px;color:#ffffff;font-size:14px;line-height:22px;text-decoration:underline;">${t('bday.email.unsubscribe')}</a>${address ? `<br><span style="color:#a9b7d3;text-decoration:none;">Manta Shark Aquatics &middot; ${esc(address).replace(/ /, '&#8203; ')}</span>` : ''}</div>
 </td></tr>
 </table></td></tr></table></body></html>`
 
@@ -294,10 +317,14 @@ ${ticket}<tr><td class="pad" style="background:#ffffff;padding:20px 36px 6px;"><
 
 // ---------------------------------------------------------------------------
 
+/** The end of the day (Pacific) three months on. It used to be the same hour
+ *  as the gift, so points "good until March 21" were gone at 8 that morning
+ *  (found 2026-12-21). */
 function threeMonthsFrom(now: Date): string {
-  const d = new Date(now.getTime())
+  const d = new Date(formatDateLA(now) + 'T12:00:00Z')
   d.setUTCMonth(d.getUTCMonth() + BIRTHDAY_GIFT_MONTHS)
-  return d.toISOString()
+  const next = addDaysYMD(d.toISOString().slice(0, 10), 1)
+  return new Date(laWallTimeToUtcMs(next, '00:00') - 1000).toISOString()
 }
 
 /** Why a swimmer whose birthday it is gets no card, or null when they do. */

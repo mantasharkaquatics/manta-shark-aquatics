@@ -1721,6 +1721,11 @@ in the app. Three switches and one rule came out of it:
   good for three months. Given apart from the card: subscribed or not, push
   on or off -- never make it a reward for turning push on (App Store
   5.1.2(i)). The push about it is category 'news'. The terms say the same.
+- **The birthday card's main button does what the card says** (owner,
+  2026-12-21): with a gift it books with those points (/booking?student=),
+  inside the gift box beside the last day; progress is the quieter second
+  one. No gift: the lessons they have, else book. The gift is good through
+  the end of the day it names (Pacific). Buttons are full width, 50px.
 
 <!-- BEGIN:nextjs-agent-upgrade -->
 
