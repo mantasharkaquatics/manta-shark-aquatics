@@ -19,7 +19,7 @@
 // differently on a parent.
 export const BASE_POINTS: Record<string, number> = {
   '1on1': 65,
-  '1on2': 50,
+  '1on2': 40, // was 50 until 2026-12-23 (owner, after comparing local schools)
   '1on4': 40,
 }
 
@@ -89,6 +89,8 @@ export type TopUpCourse = (typeof TOPUP_COURSES)[number]
    (the desk can still see and manage old group lessons). Set it back to true
    to reopen; every place reads it. */
 export const GROUP_CLASSES_OPEN = false
+// Before reopening: a 1-on-4 costs the same as a 1-on-2 now (40), so give it its
+// own price first, or two top-up cards sell for the same amount.
 
 /* The birthday gift: one 30-minute 1-on-1's worth of points (owner,
    2026-12-21; off from 2026-12-07 until then, before that one 1-on-4). Who

@@ -56,11 +56,12 @@ eq('價格明細不再帶 VIP 欄位', 'vipLevel' in priceLesson({ courseSlug: '
 console.log('\n定價（設計書裡引用過的數字）')
 const p = (o) => priceLesson({ sessionDate: WED, startTime: '16:15', ...o })
 eq('1對1 原價',            p({ courseSlug: '1on1' }).charged, 65)
-eq('1對2 原價',            p({ courseSlug: '1on2' }).charged, 50)
+eq('1對2 原價',            p({ courseSlug: '1on2' }).charged, 40)
 eq('1對4 原價',            p({ courseSlug: '1on4' }).charged, 40)
 eq('游泳評估',             p({ isAssessment: true }).charged, 85)
 eq('1對1 60 分鐘 = ×2',    p({ courseSlug: '1on1', minutes: 60 }).charged, 130)
-eq('1對2 兩個自己的孩子',   p({ courseSlug: '1on2', seats: 2 }).charged, 100)
+eq('1對2 兩個自己的孩子',   p({ courseSlug: '1on2', seats: 2 }).charged, 80)
+eq('1對2 60 分鐘 = ×2',    p({ courseSlug: '1on2', minutes: 60 }).charged, 80)
 eq('早上 10:20 1對1',
    priceLesson({ courseSlug: '1on1', sessionDate: WED, startTime: '10:20' }).charged, OFF_PEAK_ENABLED ? 61 : 65)
 eq('早上 10:20 1對4',
@@ -107,8 +108,8 @@ console.log('\n儲值金額的邊界')
 // promises a number of lessons the price list does not back.
 eq('一對一 10 堂 = $650', topUpAmount('1on1', 10), 650)
 eq('一對一 30 堂 = $1,950', topUpAmount('1on1', 30), 1950)
-eq('一對二 10 堂 = $500', topUpAmount('1on2', 10), 500)
-eq('一對二 30 堂 = $1,500', topUpAmount('1on2', 30), 1500)
+eq('一對二 10 堂 = $400', topUpAmount('1on2', 10), 400)
+eq('一對二 30 堂 = $1,200', topUpAmount('1on2', 30), 1200)
 eq('一對四 10 堂 = $400', topUpAmount('1on4', 10), 400)
 eq('一對四 30 堂 = $1,200', topUpAmount('1on4', 30), 1200)
 // 1-on-4 is closed to families (lib/points GROUP_CLASSES_OPEN): its two
@@ -118,7 +119,8 @@ eq(GROUP_CLASSES_OPEN ? '六個方案' : '四個方案（一對四關閉）', TO
 // Two cards at the same price would be indistinguishable the moment they are
 // bought -- the ledger records points, not which card was clicked.
 eq('每個金額互不相同', new Set(TOPUP_PRESETS).size, nPresets)
-eq('一對四關閉時不賣 $400 / $1,200', GROUP_CLASSES_OPEN || (!TOPUP_PRESETS.includes(400) && !TOPUP_PRESETS.includes(1200)), true)
+eq('賣的金額：一對二 $400 / $1,200，一對一 $650 / $1,950', GROUP_CLASSES_OPEN || TOPUP_PRESETS.join() === '400,650,1200,1950', true)
+eq('一對四關閉時，$400 是一對二 10 堂', GROUP_CLASSES_OPEN || presetLessons(400)?.slug === '1on2', true)
 eq('每個金額都對得上一種課', TOPUP_PRESETS.filter(p => !presetLessons(p)).length, 0)
 eq('最貴的方案也在上限內', TOPUP_PRESETS.every(p => p >= MIN_TOPUP_DOLLARS && p <= MAX_TOPUP_DOLLARS), true)
 

@@ -271,7 +271,7 @@ export async function createBooking(auth: ParentCtx, body: any): Promise<NextRes
       .from('class_sessions').select('session_date, start_time, course_type_id').eq('id', ob.class_session_id).single()
     if (oldSess && minutesUntil(oldSess.session_date, oldSess.start_time, today, nowMin) < 24 * 60)
       return NextResponse.json({ error: 'Bookings within 24 hours cannot be rescheduled online. Please contact us.' }, { status: 400 })
-    // Same kind of lesson. Without this, a 1-on-2 seat (50 points) could be
+    // Same kind of lesson. Without this, a 1-on-2 seat (40 points) could be
     // moved onto a 1-on-1 (65) and the difference never charged.
     if (oldSess && oldSess.course_type_id !== course.id)
       return NextResponse.json({ error: 'A lesson can only be moved to the same kind of lesson. Please cancel and book again instead.' }, { status: 400 })

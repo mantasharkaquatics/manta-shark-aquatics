@@ -1699,8 +1699,9 @@ in the app. Three switches and one rule came out of it:
   list, create / recurring / family refuse it (`COURSE_CLOSED_ERROR`,
   err.courseClosed), group-classes answers nothing to a family, the waitlist
   refuses a class, the Points page sells 1-on-1 and 1-on-2 only
-  (`TOPUP_COURSES_SHOWN`; TOPUP_PRESETS follows, so $400 / $1,200 are not
-  accepted at checkout), /programs/group redirects to /programs, and the
+  (`TOPUP_COURSES_SHOWN`; TOPUP_PRESETS follows; $400 / $1,200 are the
+  1-on-2 amounts since 2026-12-23, when a 1-on-2 went from 50 to 40 points --
+  a 1-on-4 needs its own price before it reopens), /programs/group redirects to /programs, and the
   nav, programme cards, home cards and sitemap leave it out. The admin
   recommends no 1-on-4 after an assessment; everything else on the staff
   side is unchanged. The coaches' group blocks were deleted
