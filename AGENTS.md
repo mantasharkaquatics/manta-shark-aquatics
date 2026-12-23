@@ -230,7 +230,8 @@ you.
 # Locations: the school teaches at more than one pool
 
 `locations` (docs/migration-locations.sql) holds one row per pool -- `brea`,
-`monrovia` -- with `is_active` = families can see and book it. `lib/locations.ts`
+`monrovia`, `heritage-oak` (Heritage Oak Private School, Yorba Linda; owner,
+2026-12-23, docs/migration-heritage-oak.sql) -- with `is_active` = families can see and book it. `lib/locations.ts`
 has the type and helpers.
 
 - **Zones carry the pool.** Each block of a coach's hours
@@ -249,6 +250,13 @@ has the type and helpers.
   new that way. Two exceptions: a lesson at a pool that is NOT the open one
   (a hidden pool) is still named, to its family and coach (`lessonPoolShown`);
   and if the one open pool is not Brea, `{place}` and the footer name it.
+- **The public site names no pool, however many are open** (`POOLS_PUBLIC =
+  false` in lib/locations.ts; owner, 2026-12-14: "Southern California" only).
+  Home, footer, titles, sitemap, /locations, careers, the week preview and the
+  visitor chat read as with one pool; the picker on the booking page, lessons,
+  emails and staff screens name them. The closure banner still says which pool.
+- **"I'm here" is per pool**: a lesson at a pool without coordinates keeps the
+  QR even when another pool has them (/api/checkin/self).
 - **Hidden = families cannot book there.** Parent booking routes offer and
   accept only blocks at open pools (`familyCanBookAt`, `familyZones` in
   `lib/zones.ts`); staff routes are not limited.

@@ -74,6 +74,16 @@ export const activeLocations = (all: Location[]) => all.filter(l => l.is_active)
 /** More than one pool open to families: the picker and the location lines show. */
 export const showLocations = (all: Location[]) => activeLocations(all).length > 1
 
+/** Whether the PUBLIC site names the pools once more than one is open: the
+ *  "Our locations" cards and footer links, the /locations pages, "{place}" in
+ *  titles, the sitemap, the careers posting, the week preview's switch and
+ *  the visitor chat. false = all of those keep saying "Southern California"
+ *  (owner, 2026-12-14: no town names; and Brea's address is not one to
+ *  advertise), while families still pick a pool on the booking page and read
+ *  it on every lesson. The pool-closed banner is the exception: it must say
+ *  which pool. */
+export const POOLS_PUBLIC: boolean = false
+
 /**
  * Whether a lesson's pool is named to its family (and its coach): always once
  * more than one pool is open; with one open, only for a lesson that is NOT at

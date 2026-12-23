@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireParent } from '@/lib/api-auth'
 import { readJson, badRequest } from '@/lib/http'
 import { checkInStudent, checkInStatus, openLessonLocationId } from '@/lib/checkin'
-import { getCheckInVenues, nearestVenue, distanceM, MAX_ACCURACY_M, MAX_ACCURACY_SLACK_M } from '@/lib/venues'
+import { getLocations } from '@/lib/locations'
+import { venuesOf, getCheckInVenues, nearestVenue, distanceM, MAX_ACCURACY_M, MAX_ACCURACY_SLACK_M } from '@/lib/venues'
 
 /* The parent's "I'm here" button (owner, 2026-09-26: a web version of the
    arrive-and-you're-checked-in that native swim-school apps do; the fully
@@ -32,10 +33,17 @@ export async function GET() {
   const auth = await requireParent({ viewer: true })
   if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   // Enabled = at least one pool has coordinates.
-  if ((await getCheckInVenues(auth.svc)).length === 0) return NextResponse.json({ enabled: false, students: {} })
+  const venues = await getCheckInVenues(auth.svc)
+  if (venues.length === 0) return NextResponse.json({ enabled: false, students: {} })
 
   const ids = await ownStudentIds(auth.svc, auth.parent.id)
-  const entries = await Promise.all(ids.map(async id => [id, await checkInStatus(auth.svc, id)] as const))
+  const entries = await Promise.all(ids.map(async id => {
+    const st = await checkInStatus(auth.svc, id)
+    // A lesson at a pool WITHOUT coordinates keeps the QR: offering "I'm here"
+    // there only ever answered "not at the pool" once another pool had them.
+    const pool = st.open ? await openLessonLocationId(auth.svc, id) : null
+    return [id, pool && !venues.some(v => v.id === pool) ? { ...st, open: false } : st] as const
+  }))
   return NextResponse.json({ enabled: true, students: Object.fromEntries(entries) })
 }
 
@@ -51,7 +59,8 @@ export async function POST(req: NextRequest) {
   const ids = await ownStudentIds(auth.svc, auth.parent.id)
   if (!ids.includes(student_id)) return NextResponse.json({ error: 'Unauthorized', code: 'not_yours' }, { status: 403 })
 
-  const venues = await getCheckInVenues(auth.svc)
+  const pools = await getLocations(auth.svc)
+  const venues = venuesOf(pools)
   const near = nearestVenue(venues, lat, lng)
   if (!near) return NextResponse.json({ error: 'Not available', code: 'not_configured' }, { status: 503 })
 
@@ -63,11 +72,16 @@ export async function POST(req: NextRequest) {
   // The lesson's own pool, when it has coordinates: the parent must be there.
   // Standing at the OTHER pool gets told where the lesson is rather than a
   // bare "not at the pool" (a family with lessons at both may simply have
-  // driven to the wrong one). A pool without coordinates, or no lesson open
-  // right now, falls back to "near any check-in point" -- the check-in below
-  // then says what it always said (not open yet, or a team practice).
+  // driven to the wrong one). A lesson at a pool without coordinates cannot be
+  // checked in from any other pool. No lesson open right now falls back to
+  // "near any check-in point" -- the check-in below then says what it always
+  // said (not open yet, or a team practice).
   const lessonPoolId = await openLessonLocationId(auth.svc, student_id)
   const lessonPool = lessonPoolId ? venues.find(v => v.id === lessonPoolId) : undefined
+  if (lessonPoolId && !lessonPool) {
+    const name = pools.find(l => l.id === lessonPoolId)?.name || lessonPoolId
+    return NextResponse.json({ error: `This lesson is at ${name}`, code: 'wrong_pool', pool: name }, { status: 422 })
+  }
   let venue = near.venue
   if (lessonPool) {
     if (!within(lessonPool)) {

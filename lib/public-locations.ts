@@ -2,7 +2,7 @@ import { unstable_cache } from 'next/cache'
 import { createClient } from '@supabase/supabase-js'
 import { serviceClient } from '@/lib/api-auth'
 import { getTodayLA } from '@/lib/date'
-import { PUBLIC_LOCATION_COLUMNS, DEFAULT_LOCATION_ID, activeLocations, showLocations, type Location } from '@/lib/locations'
+import { POOLS_PUBLIC, PUBLIC_LOCATION_COLUMNS, DEFAULT_LOCATION_ID, activeLocations, showLocations, type Location } from '@/lib/locations'
 
 /* The pool list for the public site's prerendered pages (server only).
 
@@ -35,8 +35,13 @@ const readLocations = unstable_cache(async (): Promise<Location[]> => {
   return ((data || []) as Partial<Location>[]).map(l => ({ ...l, address: null, map_url: null }) as Location)
 }, ['public-locations-v2'], { revalidate: TTL, tags: ['locations'] })
 
-/** Every pool, active or not, in display order; [] when it cannot be read. */
+/** Every pool, active or not, in display order; [] when it cannot be read --
+ *  and always [] while the public site names no pools (POOLS_PUBLIC in
+ *  lib/locations.ts), which every caller reads as "one pool": no location
+ *  cards, footer links, pages or sitemap entries, and the place is
+ *  "Southern California". */
 export async function publicLocations(): Promise<Location[]> {
+  if (!POOLS_PUBLIC) return []
   try { return await readLocations() } catch { return [] }
 }
 

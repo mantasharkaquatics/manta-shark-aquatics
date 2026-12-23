@@ -23,7 +23,8 @@ export const runtime = 'nodejs'
 // 2026-10-22): the confirmation emails, the reminder SMS and the lesson's
 // details on the dashboard.
 //
-// No create or delete: the two rows come from the migration, and a pool's id
+// No create or delete: the rows come from the migrations
+// (docs/migration-locations.sql, docs/migration-heritage-oak.sql), and a pool's id
 // is referenced by every zone and lesson at it.
 
 export async function GET() {

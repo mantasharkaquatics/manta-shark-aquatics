@@ -9,7 +9,7 @@ import { teamSeatsHeldAll } from '@/lib/waitlist'
 import { renewalHolds, heldSeats, allRows } from '@/lib/fixed-classes'
 import { inviteHeldSessions } from '@/lib/bookings/invite-holds'
 import { privateSlotOpen } from '@/lib/bookings/private-slot'
-import { activeLocations, getLocations, locationParam, showLocations, zoneAtLocation, DEFAULT_LOCATION_ID } from '@/lib/locations'
+import { activeLocations, getLocations, locationParam, showLocations, zoneAtLocation, DEFAULT_LOCATION_ID, POOLS_PUBLIC } from '@/lib/locations'
 
 // The week ahead, for the public programme pages (owner, 2026-09-28): each of
 // /programs/private, /programs/group and /programs/team shows the open times of
@@ -31,7 +31,9 @@ import { activeLocations, getLocations, locationParam, showLocations, zoneAtLoca
 // answer is for ONE pool, ?location=<id> (the first open pool when absent or
 // unknown), and also carries { location, locations: [{ id, name }] } so the
 // preview can draw its pool switch. With one pool the parameter is ignored and
-// the answer is exactly what it was.
+// the answer is exactly what it was. While the public site names no pools
+// (POOLS_PUBLIC false) there is no switch either: the answer is the times of
+// every OPEN pool together, and the booking page asks which pool.
 
 const DAYS = 7
 const LESSON_MIN = 30
@@ -58,7 +60,8 @@ export async function GET(req: NextRequest) {
   // hidden pool's times are not shown to the public by naming it.
   const allLocs = await getLocations(svc)
   const openLocs = activeLocations(allLocs)
-  const multi = showLocations(allLocs)
+  const multi = POOLS_PUBLIC && showLocations(allLocs)
+  const together = !POOLS_PUBLIC && showLocations(allLocs)
   // With one pool open it is that pool, not null: null reads as every pool
   // (zoneAtLocation), and the preview listed the hours staff had already
   // painted at a pool not yet open -- times the booking page, pinned to the
@@ -66,10 +69,13 @@ export async function GET(req: NextRequest) {
   // locations migration, when there are no pool rows at all.
   const loc: string | null = multi
     ? (locationParam(req.nextUrl.searchParams.get('location'), openLocs) ?? openLocs[0].id)
-    : (openLocs[0]?.id ?? null)
+    : together ? null : (openLocs[0]?.id ?? null)
+  const openIds = new Set(openLocs.map(l => l.id))
+  const zoneHere = (r: { location_id?: string | null }) =>
+    together ? openIds.has(r.location_id || DEFAULT_LOCATION_ID) : zoneAtLocation(r, loc)
   const locInfo = multi ? { location: loc, locations: openLocs.map(l => ({ id: l.id, name: l.name })) } : {}
   // A coach with no zone rows is on the old weekly hours, which are Brea's.
-  const legacyHere = !loc || loc === DEFAULT_LOCATION_ID
+  const legacyHere = together ? openIds.has(DEFAULT_LOCATION_ID) : !loc || loc === DEFAULT_LOCATION_ID
   const from = getTodayLA()
   const to = addDays(from, DAYS - 1)
   const dates: string[] = []
@@ -101,7 +107,7 @@ export async function GET(req: NextRequest) {
     const all = zonesBy[cid] || []
     const dateRows = all.filter(r => r.kind === 'date' && r.override_date === ds)
     const picked = dateRows.length > 0 ? dateRows : all.filter(r => r.kind === 'weekly' && r.weekday === dowOf(ds))
-    return picked.some(r => r.zone_type === 'closed') ? null : picked.filter(r => zoneAtLocation(r, loc))
+    return picked.some(r => r.zone_type === 'closed') ? null : picked.filter(zoneHere)
   }
 
   // ── Squads: their fixed weekly times, and the practices of this week ──
@@ -119,7 +125,7 @@ export async function GET(req: NextRequest) {
 
     const weeklyBy: Record<string, Map<string, any>> = {}
     for (const cid of coachIds) for (const r of zonesBy[cid] || []) {
-      if (r.kind !== 'weekly' || r.zone_type !== 'team' || !tierIds.has(r.team_tier_id) || !zoneAtLocation(r, loc)) continue
+      if (r.kind !== 'weekly' || r.zone_type !== 'team' || !tierIds.has(r.team_tier_id) || !zoneHere(r)) continue
       const st = String(r.start_time).slice(0, 5), en = String(r.end_time).slice(0, 5)
       // Two coaches on one squad's practice is still one practice.
       ;(weeklyBy[r.team_tier_id] ||= new Map()).set(`${r.weekday}|${st}`, { weekday: r.weekday, start: st, end: en })

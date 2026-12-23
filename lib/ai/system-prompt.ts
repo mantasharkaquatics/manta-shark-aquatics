@@ -13,6 +13,9 @@ export type SystemPromptOptions = {
   /** The ACTIVE pools (lib/locations.ts activeLocations). Omitted or empty =
    *  before the locations migration, or the eval script: one pool. */
   pools?: Pick<Location, 'id' | 'name' | 'address'>[]
+  /** false = more than one pool is open but this reader is not told their
+   *  names (a visitor, while POOLS_PUBLIC in lib/locations.ts is false). */
+  namePools?: boolean
   /** live, more than one pool: {swimmer name: usual pool name} (/api/locations). */
   usualPoolsJson?: string
   /** Pools the desk has closed (lib/closures.ts closuresForAi); '' = none. */
@@ -24,7 +27,7 @@ export type SystemPromptOptions = {
 // closing a pool must not depend on a cache expiring. With one pool the
 // assistant names no place but Southern California; the ids are shown only
 // when there is a choice to pass to a tool.
-function poolLines(pools: SystemPromptOptions['pools']): string[] {
+function poolLines(pools: SystemPromptOptions['pools'], namePools = true): string[] {
   // The address is never given in chat (owner, 2026-10-22: it goes only to
   // families with a booking, in their confirmation email, reminder text and
   // dashboard). Anyone can open the chat, so the assistant never has it.
@@ -33,6 +36,9 @@ function poolLines(pools: SystemPromptOptions['pools']): string[] {
   // never a town. Families who swim with us already know where they go.
   if (!pools || pools.length <= 1) {
     return [`POOLS: the school teaches at one pool in Southern California; every lesson is there. Never name a city, town or pool, and never ask which pool. If someone asks where lessons are, say the pool's details are sent once a lesson is booked; a family with a lesson booked can also ask the team in this chat (offer escalate_to_human). ${where}`]
+  }
+  if (!namePools) {
+    return [`POOLS: the school teaches at ${pools.length} pools in Southern California. Never name a city, town, school or pool. If someone asks where lessons are, say a signed-in family sees the pools and picks one on the booking page, or offer to pass the question to the team. ${where}`]
   }
   return [
     'POOLS (the school teaches at each of these; the id in brackets is the value for a tool\'s location input):',
@@ -123,7 +129,7 @@ export function buildSystemPromptParts(o: SystemPromptOptions): { staticPart: st
   if (o.mode === 'guest') d.push('You are chatting with a website visitor who has not signed up yet.')
   else d.push(`The parent you are chatting with is ${o.parentName}.`)
   d.push('')
-  d.push(...poolLines(o.pools))
+  d.push(...poolLines(o.pools, o.namePools))
   if (o.closuresLine) { d.push(''); d.push(o.closuresLine) }
   if (o.mode === 'live' && o.usualPoolsJson) {
     d.push('USUAL POOL of each swimmer (the pool of their latest lesson; a swimmer not listed has no lessons yet):')
