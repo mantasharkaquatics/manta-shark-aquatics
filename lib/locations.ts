@@ -74,15 +74,24 @@ export const activeLocations = (all: Location[]) => all.filter(l => l.is_active)
 /** More than one pool open to families: the picker and the location lines show. */
 export const showLocations = (all: Location[]) => activeLocations(all).length > 1
 
-/** Whether the PUBLIC site names the pools once more than one is open: the
- *  "Our locations" cards and footer links, the /locations pages, "{place}" in
- *  titles, the sitemap, the careers posting, the week preview's switch and
- *  the visitor chat. false = all of those keep saying "Southern California"
- *  (owner, 2026-12-14: no town names; and Brea's address is not one to
- *  advertise), while families still pick a pool on the booking page and read
- *  it on every lesson. The pool-closed banner is the exception: it must say
- *  which pool. */
-export const POOLS_PUBLIC: boolean = false
+/** The pools the PUBLIC site may name, with their address, once the desk opens
+ *  them (owner, 2026-12-23: Heritage Oak recruits openly and the Pasadena
+ *  squad's club is public; the backyard pool in Monrovia is not). A pool that
+ *  is NOT here is private: it is on no public page, in no title or sitemap,
+ *  never told to a visitor in the chat, and its address goes only to a family
+ *  with a booking. A signed-in family still picks it on the booking page while
+ *  it is open. `city` is what titles say ("Swim lessons in Yorba Linda");
+ *  `runs` is what happens there: 'team' has practices only, so it is no
+ *  choice on the booking page. The pool-closed banner names any open pool. */
+export const PUBLIC_POOLS: Record<string, { city: string; runs: 'lessons' | 'team' }> = {
+  'heritage-oak': { city: 'Yorba Linda', runs: 'lessons' },
+  pasadena: { city: 'Pasadena', runs: 'team' },
+}
+export const isPublicPool = (id: string | null | undefined) => !!id && Object.hasOwn(PUBLIC_POOLS, id)
+/** Swim Team practices only: nothing to book there. */
+export const isTeamOnlyPool = (id: string | null | undefined) => isPublicPool(id) && PUBLIC_POOLS[id as string].runs === 'team'
+/** The town a public page says for a pool. */
+export const poolCity = (l: Pick<Location, 'id' | 'name'>) => (isPublicPool(l.id) ? PUBLIC_POOLS[l.id].city : l.name.trim())
 
 /**
  * Whether a lesson's pool is named to its family (and its coach): always once

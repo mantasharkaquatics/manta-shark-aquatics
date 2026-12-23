@@ -45,11 +45,11 @@ const css = `
   @media (prefers-reduced-motion: reduce) { .pc, .pc:hover { transition: none; transform: none; } }
 `
 
-export default function ProgramCards({ except }: { except?: ProgramKey }) {
+export default function ProgramCards({ except, only }: { except?: ProgramKey; only?: ProgramKey }) {
   const signedIn = useSignedIn()
   const t = useT()
   const locale = useLocale()
-  const list = PROGRAMS.filter(p => p.key !== except)
+  const list = PROGRAMS.filter(p => p.key !== except && (!only || p.key === only))
   return (
     <>
       <style>{css}</style>

@@ -9,7 +9,7 @@ import { teamSeatsHeldAll } from '@/lib/waitlist'
 import { renewalHolds, heldSeats, allRows } from '@/lib/fixed-classes'
 import { inviteHeldSessions } from '@/lib/bookings/invite-holds'
 import { privateSlotOpen } from '@/lib/bookings/private-slot'
-import { activeLocations, getLocations, locationParam, showLocations, zoneAtLocation, DEFAULT_LOCATION_ID, POOLS_PUBLIC } from '@/lib/locations'
+import { activeLocations, getLocations, locationParam, showLocations, zoneAtLocation, DEFAULT_LOCATION_ID, isPublicPool, isTeamOnlyPool } from '@/lib/locations'
 
 // The week ahead, for the public programme pages (owner, 2026-09-28): each of
 // /programs/private, /programs/group and /programs/team shows the open times of
@@ -27,13 +27,12 @@ import { activeLocations, getLocations, locationParam, showLocations, zoneAtLoca
 // GET ?kind=group        -> { from, days: [{ date, slots: [{ time, band }] }] }   (band '1-2' | null = any level)
 // GET ?kind=team         -> { from, tiers: [...], days: [{ date, slots: [{ time, end, tier_id }] }] }
 //
-// With more than one pool open to families (lib/locations showLocations) every
-// answer is for ONE pool, ?location=<id> (the first open pool when absent or
-// unknown), and also carries { location, locations: [{ id, name }] } so the
-// preview can draw its pool switch. With one pool the parameter is ignored and
-// the answer is exactly what it was. While the public site names no pools
-// (POOLS_PUBLIC false) there is no switch either: the answer is the times of
-// every OPEN pool together, and the booking page asks which pool.
+// Lessons are shown for ONE public pool (PUBLIC_POOLS in lib/locations.ts),
+// ?location=<id> (the first open one when absent or unknown), with
+// { location, locations: [{ id, name }] } so the preview can draw its pool
+// switch and link to that pool. With no public pool open -- and always for
+// the squads -- the answer is the times of every OPEN pool together, naming
+// none.
 
 const DAYS = 7
 const LESSON_MIN = 30
@@ -60,20 +59,20 @@ export async function GET(req: NextRequest) {
   // hidden pool's times are not shown to the public by naming it.
   const allLocs = await getLocations(svc)
   const openLocs = activeLocations(allLocs)
-  const multi = POOLS_PUBLIC && showLocations(allLocs)
-  const together = !POOLS_PUBLIC && showLocations(allLocs)
+  const named = kind === 'team' ? [] : openLocs.filter(l => isPublicPool(l.id) && !isTeamOnlyPool(l.id))
+  const together = named.length === 0 && showLocations(allLocs)
   // With one pool open it is that pool, not null: null reads as every pool
   // (zoneAtLocation), and the preview listed the hours staff had already
   // painted at a pool not yet open -- times the booking page, pinned to the
   // open pool, then did not offer (found 2026-10-15). null only before the
   // locations migration, when there are no pool rows at all.
-  const loc: string | null = multi
-    ? (locationParam(req.nextUrl.searchParams.get('location'), openLocs) ?? openLocs[0].id)
+  const loc: string | null = named.length > 0
+    ? (locationParam(req.nextUrl.searchParams.get('location'), named) ?? named[0].id)
     : together ? null : (openLocs[0]?.id ?? null)
   const openIds = new Set(openLocs.map(l => l.id))
   const zoneHere = (r: { location_id?: string | null }) =>
     together ? openIds.has(r.location_id || DEFAULT_LOCATION_ID) : zoneAtLocation(r, loc)
-  const locInfo = multi ? { location: loc, locations: openLocs.map(l => ({ id: l.id, name: l.name })) } : {}
+  const locInfo = named.length > 0 && openLocs.length > 1 ? { location: loc, locations: named.map(l => ({ id: l.id, name: l.name })) } : {}
   // A coach with no zone rows is on the old weekly hours, which are Brea's.
   const legacyHere = together ? openIds.has(DEFAULT_LOCATION_ID) : !loc || loc === DEFAULT_LOCATION_ID
   const from = getTodayLA()

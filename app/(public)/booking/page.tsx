@@ -26,7 +26,7 @@ import { getTodayLA, SLOT_STEP_MINUTES } from '@/lib/date'
 import { TRIAL_PRICE_CENTS, TRIAL_HOLD_MINUTES } from '@/lib/plans'
 import { assignVoucherKeys } from '@/lib/vouchers'
 import { BRAND, FONT_BODY, FONT_DISPLAY } from '@/lib/brand'
-import { DEFAULT_LOCATION_ID, locationLine } from '@/lib/locations'
+import { DEFAULT_LOCATION_ID, isTeamOnlyPool, locationLine } from '@/lib/locations'
 import FamilyBooking, { peekFamilyResume } from './FamilyBooking'
 import { SectionTitle, DoneRow, SelectCard, StepBar, COURSE_COLORS, CourseIcon, AmPmColumns, hh12, TimeLabel, useRovingDays } from './parts'
 import Sheet from '@/components/ui/Sheet'
@@ -455,8 +455,10 @@ export default function BookingPage() {
     try { urlLocRef.current = new URLSearchParams(window.location.search).get('location') } catch {}
     fetch('/api/locations').then(r => r.ok ? r.json() : null).catch(() => null)
       .then(j => {
-        setLocList(Array.isArray(j?.locations) ? j.locations : [])
-        setShowLoc(!!j?.show)
+        // Lessons only: a pool with nothing but squad practices is no choice here.
+        const pools = (Array.isArray(j?.locations) ? j.locations : []).filter((l: { id: string }) => !isTeamOnlyPool(l.id))
+        setLocList(pools)
+        setShowLoc(!!j?.show && pools.length > 1)
         setStudentLocs(j?.studentLocations && typeof j.studentLocations === 'object' ? j.studentLocations : {})
         setLocLoaded(true)
       })

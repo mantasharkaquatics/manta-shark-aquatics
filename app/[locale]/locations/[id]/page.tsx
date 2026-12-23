@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 import { marketingMetadata } from '@/lib/marketing-metadata'
+import { isTeamOnlyPool, poolCity } from '@/lib/locations'
 import { locationIds, locationPageData } from '@/lib/public-locations'
 import type { Locale } from '@/lib/i18n'
 import LocationContent from '@/app/(public)/locations/[id]/LocationContent'
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const { locale, id } = await params
   const data = await locationPageData(id)
   if (!data) return {}
-  return marketingMetadata('location', '/locations/' + id, locale as Locale, { name: data.location.name })
+  return marketingMetadata(isTeamOnlyPool(id) ? 'locationTeam' : 'location', '/locations/' + id, locale as Locale, { name: poolCity(data.location) })
 }
 
 export default async function Page({ params }: { params: Promise<{ locale: string; id: string }> }) {

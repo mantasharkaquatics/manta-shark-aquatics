@@ -24,11 +24,9 @@ const LEGAL = [
   { labelKey: 'legal.smsTerms', href: '/sms-terms' },
 ]
 
-/* `locations` is the pools open to families, passed in by the public layouts
-   (lib/public-locations.ts footerLocations). With one pool open -- whichever
-   it is -- the contact column names the region, not a town (owner,
-   2026-12-07: families already know where they swim). With more than one,
-   each pool's name links to its own page. */
+/* `locations` is the PUBLIC pools open to families, passed in by the public
+   layouts (lib/public-locations.ts footerLocations); each name links to its
+   own page. None: the contact column names the region (owner, 2026-12-07). */
 export default function Footer({ locations = [] }: { locations?: { id: string; name: string }[] }) {
   const t = useT()
   const locale = useLocale()
@@ -67,7 +65,7 @@ export default function Footer({ locations = [] }: { locations?: { id: string; n
             <div style={{ fontSize: '12px', fontWeight: 700, letterSpacing: '1.5px', textTransform: 'uppercase', color: BRAND.yellow, marginBottom: '16px' }}>{t('footer.contact')}</div>
             <p style={{ fontSize: '13px', color: 'rgba(255,255,255,0.62)', lineHeight: 1.8 }}>
               <a href={`mailto:${CONTACT_EMAIL}`} style={{ color: 'inherit', textDecoration: 'none' }}>{CONTACT_EMAIL}</a><br />
-              {locations.length > 1
+              {locations.length > 0
                 ? locations.map(l => (
                     <span key={l.id}>
                       <Link href={localePath('/locations/' + l.id, locale)} style={{ color: 'inherit', textDecoration: 'none' }}>{l.name}</Link><br />

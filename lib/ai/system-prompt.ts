@@ -1,6 +1,6 @@
 import { POLICIES } from './policies'
 import { TRIAL_HOLD_MINUTES } from '@/lib/plans'
-import type { Location } from '@/lib/locations'
+import { isPublicPool, isTeamOnlyPool, poolCity, type Location } from '@/lib/locations'
 
 export type SystemPromptOptions = {
   mode: 'live' | 'eval' | 'guest'
@@ -13,9 +13,6 @@ export type SystemPromptOptions = {
   /** The ACTIVE pools (lib/locations.ts activeLocations). Omitted or empty =
    *  before the locations migration, or the eval script: one pool. */
   pools?: Pick<Location, 'id' | 'name' | 'address'>[]
-  /** false = more than one pool is open but this reader is not told their
-   *  names (a visitor, while POOLS_PUBLIC in lib/locations.ts is false). */
-  namePools?: boolean
   /** live, more than one pool: {swimmer name: usual pool name} (/api/locations). */
   usualPoolsJson?: string
   /** Pools the desk has closed (lib/closures.ts closuresForAi); '' = none. */
@@ -27,23 +24,32 @@ export type SystemPromptOptions = {
 // closing a pool must not depend on a cache expiring. With one pool the
 // assistant names no place but Southern California; the ids are shown only
 // when there is a choice to pass to a tool.
-function poolLines(pools: SystemPromptOptions['pools'], namePools = true): string[] {
-  // The address is never given in chat (owner, 2026-10-22: it goes only to
-  // families with a booking, in their confirmation email, reminder text and
-  // dashboard). Anyone can open the chat, so the assistant never has it.
+function poolLines(pools: SystemPromptOptions['pools'], guest: boolean): string[] {
+  const list = pools || []
+  const open = list.filter(p => isPublicPool(p.id))
+  // A PRIVATE pool's address is never given in chat (owner, 2026-10-22: it
+  // goes only to families with a booking, in their confirmation email,
+  // reminder text and dashboard). Anyone can open the chat, so the assistant
+  // never has it. A public pool's address is on the website (2026-12-23).
   const where = 'The exact address is sent once a lesson is booked: in the confirmation email, the reminder text and on the lesson in the dashboard. Never give or guess an address in chat.'
-  // One pool open (owner, 2026-12-07): the school is "in Southern California",
-  // never a town. Families who swim with us already know where they go.
-  if (!pools || pools.length <= 1) {
+  // Nothing public and one pool open (owner, 2026-12-07): the school is "in
+  // Southern California", never a town.
+  if (open.length === 0 && list.length <= 1) {
     return [`POOLS: the school teaches at one pool in Southern California; every lesson is there. Never name a city, town or pool, and never ask which pool. If someone asks where lessons are, say the pool's details are sent once a lesson is booked; a family with a lesson booked can also ask the team in this chat (offer escalate_to_human). ${where}`]
   }
-  if (!namePools) {
-    return [`POOLS: the school teaches at ${pools.length} pools in Southern California. Never name a city, town, school or pool. If someone asks where lessons are, say a signed-in family sees the pools and picks one on the booking page, or offer to pass the question to the team. ${where}`]
+  if (guest && open.length === 0) {
+    return [`POOLS: the school teaches at ${list.length} pools in Southern California. Never name a city, town, school or pool. If someone asks where lessons are, say a signed-in family picks the pool on the booking page, or offer to pass the question to the team. ${where}`]
+  }
+  const line = (p: { id: string; name: string; address: string | null }) => {
+    const runs = isTeamOnlyPool(p.id) ? '; Swim Team practices only, no lessons to book there' : ''
+    if (!isPublicPool(p.id)) return `- ${p.name} [${p.id}]: a PRIVATE pool. ${where}`
+    return `- ${p.name} [${p.id}], ${poolCity(p)}${p.address ? `; address (public, may be given): ${p.address}` : ''}${runs}`
   }
   return [
-    'POOLS (the school teaches at each of these; the id in brackets is the value for a tool\'s location input):',
-    ...pools.map(p => `- ${p.name} [${p.id}]`),
-    where,
+    guest
+      ? 'POOLS (the public ones; name only these. If someone asks whether there are others, offer to pass the question to the team):'
+      : 'POOLS (the school teaches at each of these; the id in brackets is the value for a tool\'s location input):',
+    ...(guest ? open : list).map(line),
   ]
 }
 
@@ -129,7 +135,7 @@ export function buildSystemPromptParts(o: SystemPromptOptions): { staticPart: st
   if (o.mode === 'guest') d.push('You are chatting with a website visitor who has not signed up yet.')
   else d.push(`The parent you are chatting with is ${o.parentName}.`)
   d.push('')
-  d.push(...poolLines(o.pools, o.namePools))
+  d.push(...poolLines(o.pools, o.mode === 'guest'))
   if (o.closuresLine) { d.push(''); d.push(o.closuresLine) }
   if (o.mode === 'live' && o.usualPoolsJson) {
     d.push('USUAL POOL of each swimmer (the pool of their latest lesson; a swimmer not listed has no lessons yet):')

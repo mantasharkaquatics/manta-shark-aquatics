@@ -2,7 +2,7 @@ import { unstable_cache } from 'next/cache'
 import { createClient } from '@supabase/supabase-js'
 import { serviceClient } from '@/lib/api-auth'
 import { getTodayLA } from '@/lib/date'
-import { POOLS_PUBLIC, PUBLIC_LOCATION_COLUMNS, DEFAULT_LOCATION_ID, activeLocations, showLocations, type Location } from '@/lib/locations'
+import { PUBLIC_POOLS, PUBLIC_LOCATION_COLUMNS, activeLocations, type Location } from '@/lib/locations'
 
 /* The pool list for the public site's prerendered pages (server only).
 
@@ -27,37 +27,38 @@ const anon = () => createClient(
 )
 
 const readLocations = unstable_cache(async (): Promise<Location[]> => {
-  // No address, map link or phone: those are for families with a booking
-  // (owner, 2026-10-22), and the publishable key cannot read them anyway once
-  // docs/migration-safety-info.sql has run.
-  const { data, error } = await anon().from('locations').select(PUBLIC_LOCATION_COLUMNS).order('sort_order')
+  // Only the pools the public site may name (PUBLIC_POOLS), so a private
+  // pool cannot reach a public page through any caller.
+  const ids = Object.keys(PUBLIC_POOLS)
+  const { data, error } = await anon().from('locations').select(PUBLIC_LOCATION_COLUMNS).in('id', ids).order('sort_order')
   if (error) throw new Error(error.message)
-  return ((data || []) as Partial<Location>[]).map(l => ({ ...l, address: null, map_url: null }) as Location)
-}, ['public-locations-v2'], { revalidate: TTL, tags: ['locations'] })
+  const rows = (data || []) as Partial<Location>[]
+  // The address and map link of an OPEN public pool are public too; the
+  // publishable key cannot read them (docs/migration-safety-info.sql).
+  const open = rows.filter(l => l.is_active).map(l => l.id as string)
+  const where = new Map<string, { address: string | null; map_url: string | null }>()
+  if (open.length > 0) {
+    const { data: d, error: e } = await serviceClient().from('locations').select('id, address, map_url').in('id', open)
+    if (e) throw new Error(e.message)
+    for (const r of (d || []) as { id: string; address: string | null; map_url: string | null }[]) where.set(r.id, r)
+  }
+  return rows.map(l => ({ ...l, address: where.get(l.id!)?.address ?? null, map_url: where.get(l.id!)?.map_url ?? null }) as Location)
+}, ['public-locations-v3'], { revalidate: TTL, tags: ['locations'] })
 
-/** Every pool, active or not, in display order; [] when it cannot be read --
- *  and always [] while the public site names no pools (POOLS_PUBLIC in
- *  lib/locations.ts), which every caller reads as "one pool": no location
- *  cards, footer links, pages or sitemap entries, and the place is
- *  "Southern California". */
+/** The public pools (PUBLIC_POOLS), open or not, in display order; [] when
+ *  they cannot be read. With none open every page says "Southern California"
+ *  and shows no locations. */
 export async function publicLocations(): Promise<Location[]> {
-  if (!POOLS_PUBLIC) return []
   try { return await readLocations() } catch { return [] }
 }
 
-/** The pools a family can see, or [] while only one is open (nothing to show). */
+/** The public pools open to families: one is enough to show it. */
 export async function shownLocations(): Promise<Location[]> {
-  const all = await publicLocations()
-  return showLocations(all) ? activeLocations(all) : []
+  return activeLocations(await publicLocations())
 }
 
-/** The pools the footer names: the open ones once there is a choice, the one
- *  open pool when it is not Brea (Brea hidden, found 2026-10-15, F167), else
- *  [] -- the footer then reads "Brea, California" as it always has. */
-export async function footerLocations(): Promise<Location[]> {
-  const open = activeLocations(await publicLocations())
-  return open.length > 1 || (open.length === 1 && open[0].id !== DEFAULT_LOCATION_ID) ? open : []
-}
+/** The pools the footer names; [] = it says "Southern California". */
+export const footerLocations = shownLocations
 
 /* First names of the coaches who teach at a pool: anyone active with a
    painted block of hours there -- the weekly template, or a one-day override
@@ -96,8 +97,7 @@ export interface LocationPageData {
 }
 
 /** What /locations/[id] shows, or null when that page must not exist: an
- *  unknown or hidden pool, or only one pool open (the site has no location
- *  pages until there is a choice to make). */
+ *  unknown, private or not yet opened pool. */
 export async function locationPageData(id: string): Promise<LocationPageData | null> {
   const active = await shownLocations()
   const location = active.find(l => l.id === id)
@@ -107,10 +107,10 @@ export async function locationPageData(id: string): Promise<LocationPageData | n
   return { location, others: active.filter(l => l.id !== id), coaches }
 }
 
-/** Every pool id, for generateStaticParams. Hidden ones too: /zh-Hant and
+/** Every public pool id, for generateStaticParams. Closed ones too: /zh-Hant and
  *  /zh-Hans only serve ids prerendered at build (app/[locale]/layout.tsx sets
  *  dynamicParams = false), so a pool turned on later must already have its
  *  page, a 404 until then, refreshed by ISR like any other. */
 export async function locationIds(): Promise<string[]> {
-  return (await publicLocations()).map(l => l.id)
+  return Object.keys(PUBLIC_POOLS)
 }

@@ -231,7 +231,8 @@ you.
 
 `locations` (docs/migration-locations.sql) holds one row per pool -- `brea`,
 `monrovia`, `heritage-oak` (Heritage Oak Private School, Yorba Linda; owner,
-2026-12-23, docs/migration-heritage-oak.sql) -- with `is_active` = families can see and book it. `lib/locations.ts`
+2026-12-23, docs/migration-heritage-oak.sql), `pasadena` (Boys & Girls
+Club, Swim Team only; docs/migration-pasadena.sql) -- with `is_active` = families can see and book it. `lib/locations.ts`
 has the type and helpers.
 
 - **Zones carry the pool.** Each block of a coach's hours
@@ -243,24 +244,26 @@ has the type and helpers.
   sets it by hand; moving a lesson re-runs it. Repainting a coach's zones does
   NOT: lessons already booked keep their pool, and the zone save lists them
   (`pool_warnings`) for the desk.
-- **Everything shows only when more than one pool is active**
-  (`showLocations(all)`). With one, every page, email and SMS reads exactly as
-  it did before locations: no picker, no location line, no /locations pages,
-  and `{place}` in titles is "Brea" (`lib/location-place.ts`). Build anything
-  new that way. Two exceptions: a lesson at a pool that is NOT the open one
-  (a hidden pool) is still named, to its family and coach (`lessonPoolShown`);
-  and if the one open pool is not Brea, `{place}` and the footer name it.
-- **The public site names no pool, however many are open** (`POOLS_PUBLIC =
-  false` in lib/locations.ts; owner, 2026-12-14: "Southern California" only).
-  Home, footer, titles, sitemap, /locations, careers, the week preview and the
-  visitor chat read as with one pool; the picker on the booking page, lessons,
-  emails and staff screens name them. The closure banner still says which pool.
+- **Signed-in screens name a pool only when more than one is active**
+  (`showLocations(all)`). With one, the booking page, lessons, emails and SMS
+  read as before locations. Exception: a lesson at a pool that is NOT the open
+  one (a hidden pool) is still named, to its family and coach
+  (`lessonPoolShown`).
+- **Each pool is public or private** (`PUBLIC_POOLS` in lib/locations.ts;
+  owner, 2026-12-23: Heritage Oak recruits openly, the Pasadena Boys & Girls
+  Club is the squad's public place, the Monrovia backyard is private). Public
+  pages, titles, footer, sitemap, /locations, careers, the week preview and
+  the visitor chat know only the public pools that are open, address included;
+  with none open they say "Southern California". A pool not in that list is
+  private: named only to signed-in families, addressed only to those booked.
+  One open public pool is enough to show it. `runs: 'team'` = practices only:
+  no choice on the booking page. The closure banner still names any pool.
 - **"I'm here" is per pool**: a lesson at a pool without coordinates keeps the
   QR even when another pool has them (/api/checkin/self).
 - **Hidden = families cannot book there.** Parent booking routes offer and
   accept only blocks at open pools (`familyCanBookAt`, `familyZones` in
   `lib/zones.ts`); staff routes are not limited.
-- **The address is for families with a booking** (owner, 2026-10-22). Address,
+- **A private pool's address is for families with a booking** (owner, 2026-10-22). Address,
   map link, phone, arrival notes and the check-in point are not readable with
   the publishable key (docs/migration-safety-info.sql); the public site reads
   `PUBLIC_LOCATION_COLUMNS`, `/api/locations` sends them only to a family with

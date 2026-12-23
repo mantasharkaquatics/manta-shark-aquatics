@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useT, useLocale } from '@/lib/i18n/provider'
 import { localePath } from '@/lib/i18n/paths'
-import { locationMapUrl, type Location } from '@/lib/locations'
+import { isTeamOnlyPool, locationMapUrl, poolCity, type Location } from '@/lib/locations'
 import { BRAND } from '@/lib/brand'
 import { useFamilyStatus } from '@/lib/use-family-status'
 import BrandRoot from '@/components/brand/BrandRoot'
@@ -11,16 +11,16 @@ import ProgramCards from '@/app/(public)/programs/ProgramCards'
 
 /* One pool's page (/locations/[id], and its /zh-Hant and /zh-Hans twins).
 
-   It exists only while more than one pool is open to families -- the page
-   files return notFound() otherwise -- so it never has to explain itself to a
-   one-pool site. Its job is the question a second pool raises: "is it the same
-   school there?" Yes: the same programs, prices and points (owner,
-   2026-10-09), so the page says that once, shows who teaches there, and hands
-   the family to the booking page already set to this pool (?location=). */
+   It exists for a PUBLIC pool the desk has opened (PUBLIC_POOLS in
+   lib/locations.ts); the page files return notFound() otherwise. It says
+   where the pool is and what runs there -- lessons, or Swim Team practices
+   only -- and hands the family to the booking page already set to this pool
+   (?location=), or to the squads. */
 
 const css = `
   .lc-addr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 14px; font-size: 16px; color: rgba(255,255,255,0.9); font-weight: 600; }
   .lc-addr a { color: ${BRAND.yellow}; font-weight: 700; text-decoration: none; border-bottom: 1.5px solid ${BRAND.amber}; }
+  .lc-name { margin: 0 0 4px; font-size: 18px; font-weight: 800; color: #fff; }
   .lc-coaches { display: flex; flex-wrap: wrap; gap: 10px; }
   .lc-coaches span { background: #fff; border: 1px solid ${BRAND.line}; border-radius: 999px; padding: 9px 18px;
     font-size: 15px; font-weight: 700; color: ${BRAND.navy}; }
@@ -46,6 +46,7 @@ export default function LocationContent({ location, others, coaches }: {
   const t = useT()
   const locale = useLocale()
   const name = location.name
+  const team = isTeamOnlyPool(location.id)
   const address = addressOf(location)
   // A search for the bare town name is no help finding the pool: offer the
   // map only for a real address or a link the desk set by hand.
@@ -54,7 +55,7 @@ export default function LocationContent({ location, others, coaches }: {
   // is carried on there (the home page does the same).
   const { signedIn } = useFamilyStatus()
   const bookTo = '/booking?location=' + encodeURIComponent(location.id)
-  const bookHref = signedIn === false ? '/register?next=' + encodeURIComponent(bookTo) : bookTo
+  const bookHref = team ? localePath('/programs/team', locale) : signedIn === false ? '/register?next=' + encodeURIComponent(bookTo) : bookTo
 
   return (
     <BrandRoot>
@@ -63,16 +64,17 @@ export default function LocationContent({ location, others, coaches }: {
       <header className="b-hero">
         <div className="b-wrap">
           <p className="b-eyebrow">{t('location.eyebrow')}</p>
-          <h1>{t('location.title', { name })}</h1>
+          <h1>{t(team ? 'location.titleTeam' : 'location.title', { name: poolCity(location) })}</h1>
+          <p className="lc-name">{name}</p>
           {(address || mapUrl) && (
             <p className="lc-addr">
               {address && <span>{address}</span>}
               {mapUrl && <a href={mapUrl} target="_blank" rel="noopener noreferrer">{t('location.map')} ↗</a>}
             </p>
           )}
-          <p className="b-lead">{t('location.same')}</p>
+          <p className="b-lead">{t(team ? 'location.teamLead' : 'location.same')}</p>
           <div className="b-ctas">
-            <Link className="b-btn gold" href={bookHref}>{t('location.book', { name })} →</Link>
+            <Link className="b-btn gold" href={bookHref}>{team ? t('home.locations.team') : t('location.book', { name })} →</Link>
             <Link className="b-btn ghost" href={localePath('/plans', locale)}>{t('adapt.cta.prices')}</Link>
           </div>
         </div>
@@ -83,10 +85,10 @@ export default function LocationContent({ location, others, coaches }: {
           <div className="b-head">
             <p className="b-eyebrow">{t('page.programs')}</p>
             <h2>{t('location.programs.title', { name })}</h2>
-            <p>{t('location.programs.sub')}</p>
+            {!team && <p>{t('location.programs.sub')}</p>}
           </div>
-          <ProgramCards />
-          <p className="b-body" style={{ marginTop: 22 }}>{t('home.programs.note')}</p>
+          <ProgramCards {...(team ? { only: 'team' as const } : { except: 'team' as const })} />
+          {!team && <p className="b-body" style={{ marginTop: 22 }}>{t('home.programs.note')}</p>}
         </div>
       </section>
 
@@ -126,9 +128,9 @@ export default function LocationContent({ location, others, coaches }: {
       <section className="b-final">
         <div className="b-wrap">
           <h2>{t('location.final.title', { name })}</h2>
-          <p>{t('location.final.body')}</p>
+          {!team && <p>{t('location.final.body')}</p>}
           <div className="b-ctas">
-            <Link className="b-btn gold" href={bookHref}>{t('location.book', { name })} →</Link>
+            <Link className="b-btn gold" href={bookHref}>{team ? t('home.locations.team') : t('location.book', { name })} →</Link>
           </div>
         </div>
       </section>

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { SITE_URL, HIRING } from '@/lib/site-config'
 import { shownLocations } from '@/lib/public-locations'
+import { poolCity } from '@/lib/locations'
 import CareersContent from './CareersContent'
 
 // This page is deliberately EXEMPT from the pre-launch noindex in app/layout.tsx.
@@ -61,10 +62,10 @@ const jobPosting = {
 }
 
 export default async function CareersPage() {
-  // One pool: Brea, exactly as before. More: one Place per pool (schema.org
-  // takes a list), named as the pool is -- each name is its town.
+  // The towns of the public pools once any is open (schema.org takes a list);
+  // until then Brea, as before.
   const pools = await shownLocations()
-  const posting = pools.length > 1 ? { ...jobPosting, jobLocation: pools.map(l => place(l.name)) } : jobPosting
+  const posting = pools.length > 0 ? { ...jobPosting, jobLocation: pools.map(l => place(poolCity(l))) } : jobPosting
   return (
     <>
       {/* Structured data only while the role is really open. A JobPosting for a

@@ -7,7 +7,7 @@ import { localePath } from '@/lib/i18n/paths'
 import { useFamilyStatus, isSignedInNow, TEAM_CHECKOUT } from '@/lib/use-family-status'
 import { BRAND, HERO_GRADIENT, FONT_DISPLAY, FONT_BODY, wakeImage } from '@/lib/brand'
 import FitChips, { HAS_FIT } from '@/components/programs/FitChips'
-import { activeLocations, showLocations, type Location } from '@/lib/locations'
+import { activeLocations, isTeamOnlyPool, type Location } from '@/lib/locations'
 import { placeName } from '@/lib/location-place'
 import { GROUP_CLASSES_OPEN } from '@/lib/points'
 import Icon from '@/components/ui/Icon'
@@ -41,7 +41,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
   const router = useRouter()
   const { signedIn, allAssessed } = useFamilyStatus()
   const place = placeName(locations, t)
-  const pools = showLocations(locations) ? activeLocations(locations) : []
+  const pools = activeLocations(locations)
   // Booking already set to that pool; a signed-out visitor registers first
   // and is carried on there, as with bookAssessment above.
   const bookAt = (id: string) => {
@@ -474,8 +474,8 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
           </div>
         </section>
 
-        {/* OUR LOCATIONS: only once there is more than one pool to choose from.
-            Same programmes and prices everywhere, so a card is just where it
+        {/* OUR LOCATIONS: the public pools that are open (PUBLIC_POOLS).
+            Same prices and points everywhere, so a card is just where it
             is, its own page, and booking already set to that pool. */}
         {pools.length > 0 && (
           <section className="h-sec h-why h-locs-sec">
@@ -493,7 +493,9 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
                       <h3>{l.name}</h3>
                       {addr && addr.toLowerCase() !== l.name.trim().toLowerCase() && <p>{addr}</p>}
                       <div className="acts">
-                        <Link className="h-btn gold tap-auto" href={bookAt(l.id)}>{t('home.locations.book')}</Link>
+                        {isTeamOnlyPool(l.id)
+                          ? <Link className="h-btn gold tap-auto" href={localePath('/programs/team', locale)}>{t('home.locations.team')}</Link>
+                          : <Link className="h-btn gold tap-auto" href={bookAt(l.id)}>{t('home.locations.book')}</Link>}
                         <Link className="v" href={localePath('/locations/' + l.id, locale)}>{t('home.locations.view')} →</Link>
                       </div>
                     </div>

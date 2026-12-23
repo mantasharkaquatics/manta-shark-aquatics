@@ -1,14 +1,13 @@
 import { NextResponse } from 'next/server'
 import { getAuthUser, serviceClient, familyOf } from '@/lib/api-auth'
-import { activeLocations, getLocations, showLocations, poolHasDetails, withoutDetails, DEFAULT_LOCATION_ID, type Location } from '@/lib/locations'
+import { activeLocations, getLocations, showLocations, poolHasDetails, withoutDetails, isPublicPool, DEFAULT_LOCATION_ID, type Location } from '@/lib/locations'
 
 // GET -> the pools families can book, whether to show a location at all, and
 // (signed-in family) each swimmer's usual pool: the pool of their latest
 // lesson, booked or swum, so the booking page opens there.
 // `hidden`: the pools closed to booking, only so a lesson already at one can
 // still be named on the family's cards (lib/locations lessonPoolShown, found
-// 2026-10-15, F66). Never offered for booking. The table is readable by
-// anyone (RLS select), so this tells nobody anything new.
+// 2026-10-15, F66). Never offered for booking; signed-in families only.
 //
 // `details`: the address, map link, phone and arrival notes (owner,
 // 2026-10-22: "the address only goes to families with a booking"). Sent only
@@ -22,9 +21,9 @@ export async function GET() {
   const anyDetails = all.some(poolHasDetails)
   const studentLocations: Record<string, string> = {}
   let booked = false
+  const user = await getAuthUser()
 
   if (show || anyDetails) {
-    const user = await getAuthUser()
     if (user) {
       const { data: parent } = await familyOf(svc, user.id, 'id', { viewer: true })
       if (parent) {
@@ -62,12 +61,16 @@ export async function GET() {
   const out = (l: Location) => {
     const { id, name, address, map_url, sort_order, is_active, phone, directions } = l
     const row = { id, name, address, map_url, sort_order, is_active, phone: phone ?? null, directions: directions ?? null }
-    return booked ? row : withoutDetails(row)
+    // A public pool's address is on the website; the rest waits for a booking.
+    return booked ? row : isPublicPool(id) ? { ...withoutDetails(row), address, map_url } : withoutDetails(row)
   }
+  // Not signed in: the public pools only. A private pool (lib/locations.ts
+  // PUBLIC_POOLS) is not named to a visitor.
+  const open = activeLocations(all).filter(l => user || isPublicPool(l.id))
   return NextResponse.json(
     {
-      locations: activeLocations(all).map(out), show, details: booked && anyDetails, studentLocations,
-      hidden: all.filter(l => !l.is_active).map(out),
+      locations: open.map(out), show: user ? show : open.length > 1, details: booked && anyDetails, studentLocations,
+      hidden: user ? all.filter(l => !l.is_active).map(out) : [],
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )

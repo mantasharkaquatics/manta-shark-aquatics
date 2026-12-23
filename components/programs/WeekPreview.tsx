@@ -141,7 +141,7 @@ export default function WeekPreview({ kind }: { kind: 'private' | 'group' | 'tea
 
   const data = cache[ck]
   // The pool on screen, for the switch and for the links into booking.
-  const here = pools.length > 1 ? (loc ?? (data && data !== 'error' ? data.location : null) ?? null) : null
+  const here = loc ?? (data && data !== 'error' ? data.location : null) ?? null
   const target = kind === 'team'
     ? (signedIn ? TEAM_CHECKOUT : localePath('/plans', locale) + '#team')
     : signedIn ? '/booking' + (here ? '?location=' + encodeURIComponent(here) : '') : localePath('/assessment', locale)
