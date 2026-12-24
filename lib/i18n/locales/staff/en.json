@@ -355,6 +355,8 @@
   "admin.locations.stateShown": "{n} pools are open to families, so families pick a pool when booking and see it on every lesson.",
   "admin.locations.empty": "No pools yet. Run docs/migration-locations.sql first.",
   "admin.locations.open": "Open to families",
+  "admin.locations.openInvite": "Open to families you scheduled there",
+  "admin.locations.inviteHint": "Private: only families the school has booked a lesson for here can see this pool and book it themselves. To add a family, book their first lesson here from the desk. Other families and the public website never see it.",
   "admin.locations.hidden": "Hidden from families",
   "admin.locations.toggle": "Families can book at {name}",
   "admin.locations.hideAsk.title": "{name} still has {n} booked lesson(s) from today on",

@@ -355,6 +355,8 @@
   "admin.locations.stateShown": "目前有 {n} 个场馆开放给家长，家长预约时会选场馆，每堂课也都会显示场馆。",
   "admin.locations.empty": "还没有场馆。请先执行 docs/migration-locations.sql。",
   "admin.locations.open": "开放给家长",
+  "admin.locations.openInvite": "只开放给安排过的家庭",
+  "admin.locations.inviteHint": "私人场馆：只有学校帮忙排过这里的课的家庭，才看得到、也能自己预约。要加一个家庭，请先在后台帮他们排第一堂课。其他家庭和公开网站都看不到。",
   "admin.locations.hidden": "家长看不到",
   "admin.locations.toggle": "家长可预约 {name}",
   "admin.locations.hideAsk.title": "{name} 从今天起还有 {n} 堂已预约的课",

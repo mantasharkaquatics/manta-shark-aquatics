@@ -2,7 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { getCoachBlocks, isBlocked } from '@/lib/availability'
 import { getTodayLA, getNowMinutesLA, minutesUntil, isGridStart, GRID_ERROR } from '@/lib/date'
 import { LEAD_TIME_MINUTES } from '@/lib/booking-time'
-import { getEffectiveZones, legacyHoursFit } from '@/lib/zones'
+import { familyPools } from '@/lib/locations'
+import { familyZones, getEffectiveZones, legacyHoursFit } from '@/lib/zones'
 import { renewalHolds, heldSeats } from '@/lib/fixed-classes'
 import { sessionsHeldByInvites } from '@/lib/bookings/invite-holds'
 
@@ -43,7 +44,10 @@ export async function assessmentSlotError(svc: SupabaseClient, o: {
 
   // A legacy coach (no zone rows) is held to his coach_availability hours; he
   // used to skip the check and take any time at all (found 2026-10-15).
-  const eff = await getEffectiveZones(svc, o.coachId, o.date)
+  // Only at a pool this family may book (familyPools): this check used to
+  // take a hidden pool's hours, unlike every other parent booking route.
+  const { data: stu } = await svc.from('students').select('parent_id').eq('id', o.studentId).maybeSingle()
+  const eff = familyZones(await getEffectiveZones(svc, o.coachId, o.date), await familyPools(svc, stu?.parent_id))
   // On the 35-minute grid (lib/date.ts, found 2026-10-15): an assessment at
   // 15:20 took both the 15:00 and the 15:35 slot. Zoned coaches only -- a
   // legacy coach's hours run every 35 minutes from his own start time.
@@ -72,7 +76,6 @@ export async function assessmentSlotError(svc: SupabaseClient, o: {
   // so any hold overlapping the time is the whole slot to it (heldSeats
   // returns Infinity for a hold of another course type). The swimmer's own
   // family is never kept out of its own slot.
-  const { data: stu } = await svc.from('students').select('parent_id').eq('id', o.studentId).maybeSingle()
   const holds = await renewalHolds(svc, o.date, o.date, stu?.parent_id ?? null)
   if (heldSeats(holds, o.coachId, o.date, s, e, '') > 0)
     return 'This time slot is no longer available. Please pick another time.'

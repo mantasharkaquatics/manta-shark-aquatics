@@ -3,7 +3,7 @@ import { getAuthUser, serviceClient, familyOf } from '@/lib/api-auth'
 import { getCoachBlocks, blockedIntervalsFor } from '@/lib/availability'
 import { familyZones, getEffectiveZones } from '@/lib/zones'
 import { renewalHolds, minToTime } from '@/lib/fixed-classes'
-import { activeLocations, getLocations, locationParam } from '@/lib/locations'
+import { activeLocations, familyPools, getLocations, locationParam } from '@/lib/locations'
 
 // Who may read a coach's booked times (2026-10-04). This route used to answer
 // anyone, logged in or not, with every booked student's id and -- given any
@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
   // A family is shown only pools open to families (familyZones, found
   // 2026-10-15, F168); an admin still sees a hidden pool's blocks.
   const rawLoc = searchParams.get('location')
-  const pools = await getLocations(supabase)
+  const pools = caller.staff ? await getLocations(supabase) : await familyPools(supabase, caller.parentId)
   const location = rawLoc ? locationParam(rawLoc, caller.staff ? pools : activeLocations(pools)) : null
   const effZones = await getEffectiveZones(supabase, coach_id, session_date, location)
   const zones = caller.staff ? effZones : familyZones(effZones, pools)

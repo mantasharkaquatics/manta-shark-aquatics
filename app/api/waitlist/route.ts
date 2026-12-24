@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
     ])
     if (!coach || coach.is_active === false || !ct || ct.slug !== '1on1') return bad('not_found', 'Coach or lesson not found', 404)
     Object.assign(row, { coach_id: coach.id, course_type_id: ct.id, slot_date: date, slot_start: time, minutes })
-    if (!(await slotTeachable(svc, coach.id, ct.id, date, time, minutes))) return bad('not_teaching', 'The coach does not teach this lesson at that time')
+    if (!(await slotTeachable(svc, coach.id, ct.id, date, time, minutes, parent.id))) return bad('not_teaching', 'The coach does not teach this lesson at that time')
   }
 
   // Only a place that is really taken can be waited for.

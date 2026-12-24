@@ -7,7 +7,7 @@ import { requireParent } from '@/lib/api-auth'
 import { getCoachBlocks, isBlocked } from '@/lib/availability'
 import { sessionsHeldByInvites } from '@/lib/bookings/invite-holds'
 import { familyZones, getEffectiveZones } from '@/lib/zones'
-import { activeLocations, getLocations, locationParam } from '@/lib/locations'
+import { activeLocations, familyPools, locationParam } from '@/lib/locations'
 import { getTodayLA, getNowMinutesLA, formatTime12h, minutesUntil, daySlots, isGridStart, LESSON_MINUTES } from '@/lib/date'
 import { LEAD_TIME_MINUTES, isWithin24Hours, singleMaxDate, SINGLE_TOO_FAR_ERROR, FIXED_NO_RESCHEDULE_ERROR, SWIMMER_INACTIVE_ERROR } from '@/lib/booking-time'
 import { priceLesson } from '@/lib/points'
@@ -48,7 +48,7 @@ async function loadDay(svc: any, date: string, courseTypeId: string, parentId: s
     svc.from('class_sessions')
       .select('id, coach_id, start_time, end_time, course_type_id, enrolled_count, max_students, status')
       .eq('session_date', date).in('status', ['open', 'full']),
-    getLocations(svc),
+    familyPools(svc, parentId),
   ])
   const ids = (coaches || []).map((c: any) => c.id)
   const blocks = await getCoachBlocks(svc, ids, date)
@@ -196,7 +196,7 @@ export async function POST(req: NextRequest) {
   // so the hour list only offers that pool's times. Booking and rescheduling
   // still check the zone as before; the database stores which pool it is.
   const location = action === 'options' && typeof body.location === 'string' && body.location
-    ? locationParam(body.location, activeLocations(await getLocations(svc))) : null
+    ? locationParam(body.location, activeLocations(await familyPools(svc, parent.id))) : null
   const day = await loadDay(svc, session_date, ct.id, parent.id, location)
   const nameOf = (id: string) => { const c = day.coaches.find((x: any) => x.id === id); return c ? c.first_name : '' }
 

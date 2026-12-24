@@ -6,7 +6,7 @@ import { getTodayLA, SLOT_STEP_MINUTES } from '@/lib/date'
 import { renewalHolds, allRows, allRowsIn } from '@/lib/fixed-classes'
 import { inviteHeldSessions } from '@/lib/bookings/invite-holds'
 import { privateSlotOpen } from '@/lib/bookings/private-slot'
-import { activeLocations, familyCanBookAt, getLocations, locationParam, zoneAtLocation, DEFAULT_LOCATION_ID } from '@/lib/locations'
+import { activeLocations, familyCanBookAt, familyPools, locationParam, zoneAtLocation, DEFAULT_LOCATION_ID } from '@/lib/locations'
 
 // Every coach's open private-lesson times over the booking window, in one call.
 //
@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
   const student_id = q.get('student_id')
   if (!student_id) return NextResponse.json({ error: 'Missing student' }, { status: 400 })
   const rawLoc = q.get('location')
-  const pools = await getLocations(svc)
+  const pools = await familyPools(svc, parent.id)
   const location = rawLoc ? locationParam(rawLoc, activeLocations(pools)) : null
 
   // Round trips are what this route costs, so everything that does not depend

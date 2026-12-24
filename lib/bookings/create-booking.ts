@@ -15,7 +15,7 @@ import { activePartnershipId, openInvitesAtLimit, OPEN_INVITES_ERROR } from '@/l
 import { sessionsHeldByInvites } from '@/lib/bookings/invite-holds'
 import { renewalHoldsInWay } from '@/lib/bookings/desk-checks'
 import { studentsBusyAt } from '@/lib/bookings/student-clash'
-import { getLocations, sessionLocationLine } from '@/lib/locations'
+import { familyPools, sessionLocationLine } from '@/lib/locations'
 import { lessonCalendar } from '@/lib/lesson-calendar'
 import { bandRange } from '@/lib/zone-colors'
 
@@ -89,7 +89,7 @@ export async function createBooking(auth: ParentCtx, body: any): Promise<NextRes
   // the check let a brand-new coach take any time at all (found 2026-10-15).
   // Only blocks at pools open to families count (familyZones, found
   // 2026-10-15, F168): a time at a hidden pool is the desk's to book.
-  const effZones = familyZones(await getEffectiveZones(svc, coach_id, session_date), await getLocations(svc))
+  const effZones = familyZones(await getEffectiveZones(svc, coach_id, session_date), await familyPools(svc, parent.id))
   let groupBand: { min: number; max: number } | null = null
   if (effZones.legacy) {
     if (!(await legacyHoursFit(svc, coach_id, session_date, h * 60 + m, endTotal)))

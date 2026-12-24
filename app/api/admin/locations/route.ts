@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { revalidateTag } from 'next/cache'
 import { requireAdmin } from '@/lib/api-auth'
 import { readJson, badRequest } from '@/lib/http'
-import { getLocations, hasCheckInColumns } from '@/lib/locations'
+import { getLocations, hasCheckInColumns, isInvitePool, isTeamOnlyPool } from '@/lib/locations'
 import { getTodayLA } from '@/lib/date'
 
 export const runtime = 'nodejs'
@@ -105,8 +105,10 @@ export async function POST(req: NextRequest) {
   if ('is_active' in body) {
     if (typeof body.is_active !== 'boolean') return badRequest()
     // With no pool open the booking page would have nowhere to book at all.
-    // Closing the last one is never what the desk means.
-    if (!body.is_active && loc.is_active && all.filter(l => l.is_active).length <= 1)
+    // Closing the last one is never what the desk means. A pool most families
+    // cannot book at (invite-only, or Swim Team practices) does not count.
+    const bookable = (l: { id: string }) => !isInvitePool(l.id) && !isTeamOnlyPool(l.id)
+    if (!body.is_active && loc.is_active && bookable(loc) && !all.some(l => l.is_active && l.id !== loc.id && bookable(l)))
       return NextResponse.json({ error: 'At least one location must stay open to families', code: 'lastOpen' }, { status: 400 })
     // Hiding a pool that still has booked lessons (found 2026-10-15, F66): the
     // lessons stay there, but nothing new can be booked there and the desk

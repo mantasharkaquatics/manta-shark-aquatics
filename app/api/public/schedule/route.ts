@@ -9,7 +9,7 @@ import { teamSeatsHeldAll } from '@/lib/waitlist'
 import { renewalHolds, heldSeats, allRows } from '@/lib/fixed-classes'
 import { inviteHeldSessions } from '@/lib/bookings/invite-holds'
 import { privateSlotOpen } from '@/lib/bookings/private-slot'
-import { activeLocations, getLocations, locationParam, showLocations, zoneAtLocation, DEFAULT_LOCATION_ID, isPublicPool, isTeamOnlyPool } from '@/lib/locations'
+import { activeLocations, getLocations, locationParam, showLocations, zoneAtLocation, DEFAULT_LOCATION_ID, isPublicPool, isTeamOnlyPool, withoutInvitePools } from '@/lib/locations'
 
 // The week ahead, for the public programme pages (owner, 2026-09-28): each of
 // /programs/private, /programs/group and /programs/team shows the open times of
@@ -57,7 +57,8 @@ export async function GET(req: NextRequest) {
   const svc = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
   // No sign-in here, so the id is checked against the OPEN pools only: a
   // hidden pool's times are not shown to the public by naming it.
-  const allLocs = await getLocations(svc)
+  // An invite-only pool is hidden from the public even while it is open.
+  const allLocs = withoutInvitePools(await getLocations(svc))
   const openLocs = activeLocations(allLocs)
   const named = kind === 'team' ? [] : openLocs.filter(l => isPublicPool(l.id) && !isTeamOnlyPool(l.id))
   const together = named.length === 0 && showLocations(allLocs)

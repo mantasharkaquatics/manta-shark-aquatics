@@ -1,7 +1,7 @@
 import { isBlocked } from '@/lib/availability'
 import { autoHandBackIfIdle } from '@/lib/chat-handback'
-import { getEffectiveZones, type EffectiveZones, type ZoneRow } from '@/lib/zones'
-import { getLocations, activeLocations, showLocations, zoneAtLocation, DEFAULT_LOCATION_ID, type Location } from '@/lib/locations'
+import { familyZones, getEffectiveZones, type EffectiveZones, type ZoneRow } from '@/lib/zones'
+import { familyPools, activeLocations, showLocations, zoneAtLocation, DEFAULT_LOCATION_ID, type Location } from '@/lib/locations'
 import { NextRequest, NextResponse } from 'next/server'
 import { alertDeskChat } from '@/lib/chat-desk-alert'
 import { createServerClient } from '@supabase/ssr'
@@ -116,7 +116,7 @@ function minutesUntilSession(sessionDate: string, startTime: string): number {
 // The pools for one request (lib/locations.ts), read once. multi = more than
 // one pool open to families; while it is false no tool result and no lesson
 // carries a pool, so the assistant behaves exactly as it did with one pool.
-type Pools = { multi: boolean; active: Location[]; name: (id: string | null | undefined) => string }
+type Pools = { multi: boolean; all: Location[]; active: Location[]; name: (id: string | null | undefined) => string }
 
 const hm = (x: string) => { const [h, m] = String(x).slice(0, 5).split(':').map(Number); return h * 60 + m }
 
@@ -147,7 +147,7 @@ async function getTrialSlots(svc: any, date: string, coachId: string | undefined
   const effMap = new Map<string, any>()
   // Only the asked pool's blocks; a legacy coach comes back with none for any
   // pool but Brea, so their coach_availability hours are not offered there.
-  await Promise.all(coaches.map(async (c: any) => { effMap.set(c.id, await getEffectiveZones(svc, c.id, date, location)) }))
+  await Promise.all(coaches.map(async (c: any) => { effMap.set(c.id, familyZones(await getEffectiveZones(svc, c.id, date, location), pools.all)) }))
 
   // holds: other families' fixed-class renewal holds (lib/fixed-classes).
   // book_trial_pending refuses a time inside one (lib/assessment-slot), so
@@ -520,9 +520,12 @@ export async function POST(req: NextRequest) {
 
   // The pools (POOLS in the prompt). Empty before the locations migration,
   // which reads as the one pool, Brea.
-  const allLocs = await getLocations(svc)
+  // As this family may book them: an invite-only pool the school never
+  // scheduled them at reads as hidden (familyPools).
+  const allLocs = await familyPools(svc, parent!.id)
   const pools: Pools = {
     multi: showLocations(allLocs),
+    all: allLocs,
     active: activeLocations(allLocs),
     name: id => allLocs.find(l => l.id === (id || DEFAULT_LOCATION_ID))?.name || String(id || DEFAULT_LOCATION_ID),
   }
@@ -1271,7 +1274,7 @@ export async function POST(req: NextRequest) {
       knowledge,
       pools: pools.active,
       usualPoolsJson,
-      closuresLine: await closuresForAi(svc),
+      closuresLine: await closuresForAi(svc, parent.id),
     })
     // Prompt caching: static part (rules + POLICIES + knowledge) carries cache_control,
     // cached together with the tools prefix; dynamic part (time/parent/snapshot) is not cached.

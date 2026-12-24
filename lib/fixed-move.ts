@@ -23,6 +23,7 @@ import {
   type FixedClass, type Lesson,
 } from '@/lib/fixed-classes'
 import { zoneTypeForSlug, groupBandsFor } from '@/lib/zones'
+import { familyCanBookAt, familyPools } from '@/lib/locations'
 import { isSessionFull, lessonLostBody } from '@/lib/bookings/session-full'
 import { settleUnrestored, addSettled, dropEmptySessions, NOTHING_SETTLED, type Settled } from '@/lib/bookings/unrestored'
 
@@ -110,10 +111,11 @@ export async function planMove(svc: Svc, ctx: MoveCtx, target: MoveTarget): Prom
     ignoreSeats.set(r.class_session_id, (ignoreSeats.get(r.class_session_id) || 0) + 1)
     ignoreIds.add(r.id)
   }
-  const [w, busy, holds] = await Promise.all([
+  const [w, busy, holds, pools] = await Promise.all([
     loadWindow(svc, ctx.coachIds, target.startDate, last),
     studentBusy(svc, ctx.studentIds, target.startDate, last, ignoreIds),
     renewalHolds(svc, target.startDate, last, ctx.fc.parent_id, today),
+    familyPools(svc, ctx.fc.parent_id),
   ])
   // The target has to be one the options list could offer (moveOptions): a
   // coach on the zone model, with a weekly zone of this course's type (and,
@@ -125,7 +127,7 @@ export async function planMove(svc: Svc, ctx: MoveCtx, target: MoveTarget): Prom
   const zoneType = zoneTypeForSlug(ctx.ct.slug)
   const wd = weekdayOf(target.startDate)
   const onGrid = w.zoned.has(target.coachId) && (w.zones.get(target.coachId) || []).some(r =>
-    r.kind === 'weekly' && r.weekday === wd && r.zone_type === zoneType
+    r.kind === 'weekly' && r.weekday === wd && r.zone_type === zoneType && familyCanBookAt(r.location_id, pools)
     && !(zoneType === 'group' && r.group_level_min != null && r.group_level_max != null
       && (ctx.level < r.group_level_min || ctx.level > r.group_level_max))
     && startMin >= toMin(r.start_time) && (startMin - toMin(r.start_time)) % SLOT_STEP_MINUTES === 0
@@ -134,7 +136,7 @@ export async function planMove(svc: Svc, ctx: MoveCtx, target: MoveTarget): Prom
 
   const ok = (coachId: string, date: string) => evalSlot(w, {
     coachId, date, startMin, minutes: ctx.fc.minutes, ct: ctx.ct, level: ctx.level, seats: ctx.seats,
-    holds, ignoreSeats, busy, today, nowMin,
+    holds, ignoreSeats, busy, today, nowMin, pools,
   }).status === 'ok'
 
   const targets: { date: string; coachId: string; kind: MoveItem['kind'] }[] = []
@@ -176,10 +178,11 @@ export async function moveOptions(svc: Svc, ctx: MoveCtx): Promise<{ options: Mo
     ignoreSeats.set(r.class_session_id, (ignoreSeats.get(r.class_session_id) || 0) + 1)
     ignoreIds.add(r.id)
   }
-  const [w, busy, holds] = await Promise.all([
+  const [w, busy, holds, pools] = await Promise.all([
     loadWindow(svc, ctx.coachIds, base, end),
     studentBusy(svc, ctx.studentIds, base, end, ignoreIds),
     renewalHolds(svc, base, end, ctx.fc.parent_id, today),
+    familyPools(svc, ctx.fc.parent_id),
   ])
   const zoneType = zoneTypeForSlug(ctx.ct.slug)
   const minutes = ctx.fc.minutes
@@ -191,7 +194,7 @@ export async function moveOptions(svc: Svc, ctx: MoveCtx): Promise<{ options: Mo
       const startDate = firstOnOrAfter(base, wd)
       // The times come from the coach's weekly template for that weekday;
       // each week is then judged on its own (time off, date overrides, holds).
-      const rows = (w.zones.get(coachId) || []).filter(r => r.kind === 'weekly' && r.weekday === wd && r.zone_type === zoneType)
+      const rows = (w.zones.get(coachId) || []).filter(r => r.kind === 'weekly' && r.weekday === wd && r.zone_type === zoneType && familyCanBookAt(r.location_id, pools))
       const times = new Set<number>()
       for (const r of rows) {
         if (zoneType === 'group' && r.group_level_min != null && r.group_level_max != null
@@ -203,7 +206,7 @@ export async function moveOptions(svc: Svc, ctx: MoveCtx): Promise<{ options: Mo
         let okWeeks = 0
         for (let k = 0; k < K; k++) {
           const date = addDaysStr(startDate, 7 * k)
-          if (evalSlot(w, { coachId, date, startMin: m, minutes, ct: ctx.ct, level: ctx.level, seats: ctx.seats, holds, ignoreSeats, busy, today, nowMin }).status === 'ok') okWeeks++
+          if (evalSlot(w, { coachId, date, startMin: m, minutes, ct: ctx.ct, level: ctx.level, seats: ctx.seats, holds, ignoreSeats, busy, today, nowMin, pools }).status === 'ok') okWeeks++
         }
         if (okWeeks > 0) out.push({ weekday: wd, time: minToTime(m), coachId, startDate, okWeeks, weeks: K })
       }

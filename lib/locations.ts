@@ -66,6 +66,44 @@ export async function getLocations(svc: SupabaseClient): Promise<Location[]> {
   return data as Location[]
 }
 
+/** The list as someone the school has not scheduled at an invite-only pool has
+ *  it: those pools read as hidden. Visitors, the public preview, and the
+ *  starting point of familyPools. */
+export const withoutInvitePools = (all: Location[]): Location[] =>
+  all.map(l => (isInvitePool(l.id) && l.is_active ? { ...l, is_active: false } : l))
+
+/** Cancelled lessons that still say "the school put this family here": moved,
+ *  or cancelled by the family or for a coach's day off. One the school itself
+ *  cancelled does not count, so undoing a booking made for the wrong family
+ *  closes the pool to them again. */
+const STILL_ARRANGED = ['rescheduled', 'cancelled_by_parent', 'coach_time_off']
+
+/**
+ * Every pool, as ONE FAMILY may book it. An open invite-only pool
+ * (INVITE_POOLS) stays open only for a family with a lesson there, now or
+ * before. Nobody else can book there, so the first one is always the desk's;
+ * a seat another family's 1-on-2 invitation gave them (is_guest) does not
+ * count. Every parent booking route and the AI read the pools through this,
+ * never getLocations. A failed read keeps the pool closed.
+ */
+export async function familyPools(svc: SupabaseClient, parentId: string | null | undefined): Promise<Location[]> {
+  const all = await getLocations(svc)
+  const closed = withoutInvitePools(all)
+  const ids = all.filter(l => l.is_active && isInvitePool(l.id)).map(l => l.id)
+  if (ids.length === 0 || !parentId) return closed
+  const arranged = await Promise.all(ids.map(async id => {
+    const { data, error } = await svc.from('bookings')
+      .select('id, class_sessions!bookings_class_session_id_fkey!inner(location_id)')
+      .eq('parent_id', parentId).eq('class_sessions.location_id', id)
+      .not('is_guest', 'is', true)
+      .or(`status.in.(confirmed,rescheduled),and(status.eq.cancelled,cancellation_reason.in.(${STILL_ARRANGED.join(',')}))`)
+      .limit(1)
+    if (error) console.error('familyPools: lessons not read:', error.message)
+    return !error && (data || []).length > 0 ? id : null
+  }))
+  return all.map((l, i) => (arranged.includes(l.id) ? l : closed[i]))
+}
+
 /** Whether the check-in columns exist yet (docs/migration-locations-checkin.sql). */
 export const hasCheckInColumns = (all: Location[]) => all.some(l => 'checkin_radius_m' in l)
 
@@ -90,6 +128,12 @@ export const PUBLIC_POOLS: Record<string, { city: string; runs: 'lessons' | 'tea
 export const isPublicPool = (id: string | null | undefined) => !!id && Object.hasOwn(PUBLIC_POOLS, id)
 /** Swim Team practices only: nothing to book there. */
 export const isTeamOnlyPool = (id: string | null | undefined) => isPublicPool(id) && PUBLIC_POOLS[id as string].runs === 'team'
+/** Private pools only the families the school has already scheduled there may
+ *  see and book (owner, 2026-12-23: the backyard pool in Monrovia). "Open to
+ *  families" on Admin > Locations then means open to those families; everyone
+ *  else reads it as hidden (familyPools). */
+export const INVITE_POOLS: readonly string[] = ['monrovia']
+export const isInvitePool = (id: string | null | undefined) => !!id && INVITE_POOLS.includes(id)
 /** The town a public page says for a pool. */
 export const poolCity = (l: Pick<Location, 'id' | 'name'>) => (isPublicPool(l.id) ? PUBLIC_POOLS[l.id].city : l.name.trim())
 

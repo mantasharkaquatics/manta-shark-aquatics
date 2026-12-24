@@ -9,7 +9,7 @@ import { getTodayLA } from '@/lib/date'
 import { readJson, badRequest } from '@/lib/http'
 import { translate, isLocale } from '@/lib/i18n/all'
 import { takeSlots, releaseSlot, ipHash as rateIpHash } from '@/lib/ip-rate-limit'
-import { getLocations, activeLocations } from '@/lib/locations'
+import { getLocations, activeLocations, withoutInvitePools } from '@/lib/locations'
 import { recordAnthropic } from '@/lib/ai-usage'
 
 // The chat for visitors who have not signed up (owner, 2026-09-28): every page
@@ -179,8 +179,8 @@ export async function POST(req: NextRequest) {
       mode: 'guest', parentName: '', knowledge: await buildKnowledgeBlock(svc),
       dateLine: `Current date (local, Southern California): ${getTodayLA()}.`,
       // The prompt names a visitor only the public pools (poolLines).
-      pools: activeLocations(await getLocations(svc)),
-      closuresLine: await closuresForAi(svc),
+      pools: activeLocations(withoutInvitePools(await getLocations(svc))),
+      closuresLine: await closuresForAi(svc, null),
     })
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',

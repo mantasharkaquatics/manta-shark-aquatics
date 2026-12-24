@@ -112,16 +112,17 @@ async function fulfilled(svc: SupabaseClient, e: WaitEntry): Promise<boolean> {
 }
 
 /** Whether the coach teaches this course at that time at all: inside their
- *  hours for it (or legacy weekly hours) and not on time off. */
-export async function slotTeachable(svc: SupabaseClient, coachId: string, courseTypeId: string, date: string, startHm: string, minutes: number): Promise<boolean> {
+ *  hours for it (or legacy weekly hours), at a pool this family may book
+ *  (lib/locations familyPools), and not on time off. */
+export async function slotTeachable(svc: SupabaseClient, coachId: string, courseTypeId: string, date: string, startHm: string, minutes: number, parentId: string): Promise<boolean> {
   const start = toMin(startHm), end = start + minutes
   const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-  const [{ getCoachBlocks, isBlocked }, { getEffectiveZones, zoneTypeForSlug, legacyHoursFit }, { data: ct }] = await Promise.all([
-    import('./availability'), import('./zones'),
+  const [{ getCoachBlocks, isBlocked }, { familyZones, getEffectiveZones, zoneTypeForSlug, legacyHoursFit }, { familyPools }, { data: ct }] = await Promise.all([
+    import('./availability'), import('./zones'), import('./locations'),
     svc.from('course_types').select('slug').eq('id', courseTypeId).maybeSingle(),
   ])
   if (isBlocked(await getCoachBlocks(svc as any, [coachId], date), coachId, hhmm(start), hhmm(end))) return false
-  const zones = await getEffectiveZones(svc as any, coachId, date)
+  const zones = familyZones(await getEffectiveZones(svc as any, coachId, date), await familyPools(svc, parentId))
   if (zones.legacy) return legacyHoursFit(svc as any, coachId, date, start, end)
   const zt = zoneTypeForSlug(ct?.slug || '1on1')
   return zones.rows.some((z: any) => z.zone_type === zt && toMin(z.start_time) <= start && end <= toMin(z.end_time))
@@ -147,7 +148,7 @@ export async function placeOpen(svc: SupabaseClient, e: WaitEntry, offers: WaitE
   if (!e.slot_date || !e.slot_start || !e.coach_id) return false
   if (minutesUntil(e.slot_date, e.slot_start) < LEAD_MIN) return false
   const start = toMin(e.slot_start), end = start + (e.minutes || 30)
-  if (!(await slotTeachable(svc, e.coach_id, e.course_type_id || '', e.slot_date, e.slot_start, e.minutes || 30))) return false
+  if (!(await slotTeachable(svc, e.coach_id, e.course_type_id || '', e.slot_date, e.slot_start, e.minutes || 30, e.parent_id))) return false
   const [{ data: sess }, { renewalHolds, heldSeats }] = await Promise.all([
     svc.from('class_sessions').select('id, start_time, end_time, enrolled_count').eq('coach_id', e.coach_id).eq('session_date', e.slot_date).in('status', ['open', 'full']).gt('enrolled_count', 0),
     import('./fixed-classes'),

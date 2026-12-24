@@ -28,7 +28,7 @@ import Stripe from 'stripe'
 import { allRows, allRowsIn } from '@/lib/db-paging'
 import { formatTime12h, getTodayLA, getNowMinutesLA } from '@/lib/date'
 import { getEffectiveZones } from '@/lib/zones'
-import { DEFAULT_LOCATION_ID, getLocations, lessonLocationLine, showLocations } from '@/lib/locations'
+import { DEFAULT_LOCATION_ID, familyPools, getLocations, isInvitePool, isPublicPool, lessonLocationLine, showLocations } from '@/lib/locations'
 import { refundBookingPoints } from '@/lib/bookings/refund'
 import { giveBackVouchers } from '@/lib/vouchers'
 import { closeTrialCheckout } from '@/lib/trial-booking'
@@ -134,14 +134,25 @@ export async function activeClosures(svc: SupabaseClient, opts: { forBanner?: bo
   return (data as ClosureRow[]).filter(c => closureEndKey(c) > now && (!opts.forBanner || !c.banner_off_at))
 }
 
-/** One line per active closure for the AI's dynamic context, or ''. */
 const withDay = (d: string) => `${new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })} ${d}`
 
-export async function closuresForAi(svc: SupabaseClient): Promise<string> {
-  const list = await activeClosures(svc)
+/** Closures this family may be told of. One at an invite-only pool
+ *  (lib/locations INVITE_POOLS) is for the families who may book there; with
+ *  no family -- a visitor, the banner everyone shares -- it is left out. The
+ *  families with a lesson in it get their cancellation email and text anyway. */
+async function closuresSeenBy(svc: SupabaseClient, list: ClosureRow[], parentId: string | null): Promise<ClosureRow[]> {
+  if (!list.some(c => isInvitePool(c.location_id))) return list
+  const pools = parentId ? await familyPools(svc, parentId) : []
+  return list.filter(c => !isInvitePool(c.location_id) || pools.some(p => p.id === c.location_id && p.is_active))
+}
+
+/** One line per active closure for the AI's dynamic context, or ''.
+ *  parentId null = a website visitor, who is told no private pool's name. */
+export async function closuresForAi(svc: SupabaseClient, parentId: string | null): Promise<string> {
+  const list = await closuresSeenBy(svc, await activeClosures(svc), parentId)
   if (!list.length) return ''
   const pools = await getLocations(svc).catch(() => [])
-  const name = (id: string) => pools.find(p => p.id === id)?.name || id
+  const name = (id: string) => (!parentId && !isPublicPool(id) ? 'The pool' : pools.find(p => p.id === id)?.name || id)
   return [
     'POOL CLOSURES (the school closed the pool; every lesson in that time is cancelled and the points are back in the family\'s account; nothing can be booked in it). If a parent asks about a lesson or a visit then, tell them not to come:',
     // With the weekday spelled out: tested live 2026-10-23, the AI turned
@@ -514,9 +525,10 @@ export async function reopenClosure(svc: SupabaseClient, id: string): Promise<bo
   return !e2
 }
 
-/** The banner's view of active closures: only what it shows. */
-export async function bannerClosures(svc: SupabaseClient) {
-  const list = await activeClosures(svc, { forBanner: true })
+/** The banner's view of active closures: only what it shows. With parentId
+ *  (the app's own notices) also those at an invite-only pool of theirs. */
+export async function bannerClosures(svc: SupabaseClient, parentId: string | null = null) {
+  const list = await closuresSeenBy(svc, await activeClosures(svc, { forBanner: true }), parentId)
   if (!list.length) return []
   const pools = await getLocations(svc).catch(() => [])
   const many = showLocations(pools)

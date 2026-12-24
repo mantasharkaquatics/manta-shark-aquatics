@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import AlertModal from '@/components/AlertModal'
 import { useT } from '@/lib/i18n/provider'
-import { hasCheckInColumns, type Location } from '@/lib/locations'
+import { hasCheckInColumns, isInvitePool, type Location } from '@/lib/locations'
 import { locationColor } from '@/lib/location-colors'
 
 type Draft = { name: string; address: string; map_url: string; phone: string; directions: string; lat: string; lng: string; radius: string }
@@ -164,7 +164,7 @@ export default function AdminLocationsPage() {
                 <p className="text-white font-semibold">{l.name} <span className="text-gray-500 text-xs font-normal">· {l.id}</span></p>
                 <div className="flex items-center gap-2">
                   <span className={`text-sm ${l.is_active ? 'text-green-400' : 'text-gray-400'}`}>
-                    {l.is_active ? t('admin.locations.open') : t('admin.locations.hidden')}
+                    {l.is_active ? t(isInvitePool(l.id) ? 'admin.locations.openInvite' : 'admin.locations.open') : t('admin.locations.hidden')}
                   </span>
                   <button role="switch" aria-checked={l.is_active} aria-label={t('admin.locations.toggle', { name: l.name })}
                     disabled={busy === l.id}
@@ -174,6 +174,7 @@ export default function AdminLocationsPage() {
                   </button>
                 </div>
               </div>
+              {isInvitePool(l.id) && <p className="text-amber-300 text-xs mb-3">{t('admin.locations.inviteHint')}</p>}
               <div className="grid gap-3 sm:grid-cols-2">
                 {field('name', t('admin.locations.name'))}
                 {field('address', t('admin.locations.address'), t('admin.locations.addressPlaceholder'))}

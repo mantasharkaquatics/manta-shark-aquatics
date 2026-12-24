@@ -263,6 +263,15 @@ has the type and helpers.
 - **Hidden = families cannot book there.** Parent booking routes offer and
   accept only blocks at open pools (`familyCanBookAt`, `familyZones` in
   `lib/zones.ts`); staff routes are not limited.
+- **Monrovia is invite-only** (`INVITE_POOLS` in lib/locations.ts; owner,
+  2026-12-23: "only families I have scheduled there"). Open on Admin >
+  Locations means open to families with a lesson there, now or before; the
+  desk books the first one. A lesson the school cancelled, or a seat from
+  another family's 1-on-2 invitation, does not count. Everyone else reads it
+  as hidden. **Parent booking routes, the waitlist, 換時段, the assessment
+  check and the AI read the pools with `familyPools(svc, parentId)`, never
+  `getLocations`**; anything public uses `withoutInvitePools`. A closure there
+  is on no shared banner, only in those families' notices.
 - **A private pool's address is for families with a booking** (owner, 2026-10-22). Address,
   map link, phone, arrival notes and the check-in point are not readable with
   the publishable key (docs/migration-safety-info.sql); the public site reads

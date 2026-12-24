@@ -11,7 +11,7 @@ import { applyPoints, InsufficientPoints, splitGranted, WalletInArrears, walletS
 import { alertRollbackFailed } from '@/lib/bookings/rollback-alert'
 import { sessionsHeldByInvites } from '@/lib/bookings/invite-holds'
 import { groupBandsFor, isLegacyCoach } from '@/lib/zones'
-import { activeLocations, getLocations, locationParam, sessionLocationLine, sessionLocationLines } from '@/lib/locations'
+import { activeLocations, familyPools, locationParam, sessionLocationLine, sessionLocationLines } from '@/lib/locations'
 import { lessonCalendar } from '@/lib/lesson-calendar'
 import { isSessionFull, sessionFullBody, fullSessionId, SESSION_FULL_CODE } from '@/lib/bookings/session-full'
 
@@ -76,7 +76,7 @@ type Cand = WeekCand
  */
 async function buildCandidates(svc: any, coachId: string, ct: any, studentIds: string[], level: number, startTime: string, startDate: string, minutes: number, seats: number, weeks: number = DEFAULT_WEEKS, parentId?: string, locationId: string | null = null): Promise<Cand[]> {
   const lastDate = addDays(startDate, 7 * (weeks - 1))
-  const [holds, pools] = await Promise.all([renewalHolds(svc, startDate, lastDate, parentId ?? null), getLocations(svc)])
+  const [holds, pools] = await Promise.all([renewalHolds(svc, startDate, lastDate, parentId ?? null), familyPools(svc, parentId)])
   return weeklyCandidates(svc, { coachId, ct, studentIds, level, startTime, startDate, minutes, seats, weeks, holds, locationId, pools })
 }
 
@@ -228,7 +228,7 @@ export async function POST(req: NextRequest) {
     // The pool the family is booking at: a week the coach teaches this slot
     // at the other pool is not part of this class.
     const location = typeof body.location === 'string' && body.location
-      ? locationParam(body.location, activeLocations(await getLocations(svc))) : null
+      ? locationParam(body.location, activeLocations(await familyPools(svc, parent.id))) : null
     const candidates: (Cand & { coach_id?: string })[] =
       await buildCandidates(svc, coach_id, ct, studentIds, level, start_time, start_date, minutes, seats, weeks, parent.id, location)
     for (const c of candidates) c.coach_id = coach_id
@@ -243,7 +243,7 @@ export async function POST(req: NextRequest) {
       const ids = (others || []).map((r: any) => r.id as string)
       if (ids.length > 0) {
         const lastDate = gaps[gaps.length - 1]
-        const [holds, pools] = await Promise.all([renewalHolds(svc, gaps[0], lastDate, parent.id), getLocations(svc)])
+        const [holds, pools] = await Promise.all([renewalHolds(svc, gaps[0], lastDate, parent.id), familyPools(svc, parent.id)])
         alts = await weeklyAlternatives(svc, { coachIds: ids, dates: gaps, ct, studentIds, level, startTime: start_time, minutes, seats, holds, locationId: location, pools })
       }
     }

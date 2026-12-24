@@ -355,6 +355,8 @@
   "admin.locations.stateShown": "目前有 {n} 個場館開放給家長，家長預約時會選場館，每堂課也都會顯示場館。",
   "admin.locations.empty": "還沒有場館。請先執行 docs/migration-locations.sql。",
   "admin.locations.open": "開放給家長",
+  "admin.locations.openInvite": "只開放給安排過的家庭",
+  "admin.locations.inviteHint": "私人場館：只有學校幫忙排過這裡的課的家庭，才看得到、也能自己預約。要加一個家庭，請先在後台幫他們排第一堂課。其他家庭和公開網站都看不到。",
   "admin.locations.hidden": "家長看不到",
   "admin.locations.toggle": "家長可預約 {name}",
   "admin.locations.hideAsk.title": "{name} 從今天起還有 {n} 堂已預約的課",

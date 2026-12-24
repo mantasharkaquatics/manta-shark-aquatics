@@ -6,7 +6,7 @@ import { familyZones, getEffectiveZones } from '@/lib/zones'
 import { getTodayLA, SLOT_STEP_MINUTES } from '@/lib/date'
 import { bandKey, GROUP_BANDS } from '@/lib/zone-colors'
 import { renewalHolds, heldSeats, allRows, type Hold } from '@/lib/fixed-classes'
-import { activeLocations, familyCanBookAt, getLocations, locationParam, zoneAtLocation, DEFAULT_LOCATION_ID, type Location } from '@/lib/locations'
+import { activeLocations, familyCanBookAt, familyPools, getLocations, locationParam, zoneAtLocation, DEFAULT_LOCATION_ID, type Location } from '@/lib/locations'
 
 // Parent 1on4 class-based booking (cross-coach).
 // GET ?student_id&date=YYYY-MM-DD          → that day's matching-band classes across all coaches
@@ -150,7 +150,7 @@ export async function GET(req: NextRequest) {
   // offer, in every shape this route answers. Staff still see the classes.
   if (!staff && !courseOpen('1on4')) return NextResponse.json({ band: myBand, dates: [], classes: [], days: [] })
   const rawLoc = q.get('location')
-  const pools = await getLocations(s)
+  const pools = staff ? await getLocations(s) : await familyPools(s, parent!.id)
   const location = rawLoc ? locationParam(rawLoc, activeLocations(pools)) : null
 
   const [{ data: ct }, { data: coaches }] = await Promise.all([
