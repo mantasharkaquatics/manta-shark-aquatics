@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
 import { requireAdmin } from '@/lib/api-auth'
 import { sendEmail } from '@/lib/email'
-import { formatTime12h } from '@/lib/date'
+import { formatTime12h, getTodayLA } from '@/lib/date'
 import { getEffectiveZones, zoneTypeForSlug, groupBandsFor } from '@/lib/zones'
 import { priceLesson } from '@/lib/points'
 import { applyPoints, InsufficientPoints, WalletInArrears, walletSummary } from '@/lib/points-wallet'
@@ -10,6 +10,7 @@ import { alertRollbackFailed } from '@/lib/bookings/rollback-alert'
 import { activePartnershipId } from '@/lib/partnerships'
 import { sessionsHeldByInvites } from '@/lib/bookings/invite-holds'
 import { coachBlocksOn, overlapsAny, studentLessonsOn, renewalHoldsInWay, renewalHoldRefusal, type HoldHit } from '@/lib/bookings/desk-checks'
+import { overLimitDates, OVER_LIMIT_CODE, OVER_LIMIT_ERROR } from '@/lib/coach-hours'
 import { allRows } from '@/lib/db-paging'
 import { sessionLocationLines } from '@/lib/locations'
 import { lessonCalendar } from '@/lib/lesson-calendar'
@@ -29,7 +30,7 @@ import { dropEmptySessions } from '@/lib/bookings/unrestored'
 // renewal_hold: free, but kept for a fixed-class family's renewal (`hold` says
 // whose, and until when). The desk may book it only by confirming again
 // (override_holds; owner, 2026-10-08).
-type Candidate = { date: string; status: 'ok' | 'past' | 'coach_time_off' | 'conflict' | 'full' | 'student_busy' | 'skipped' | 'renewal_hold'; hold?: HoldHit }
+type Candidate = { date: string; status: 'ok' | 'past' | 'coach_time_off' | 'conflict' | 'full' | 'student_busy' | 'skipped' | 'over_4h' | 'renewal_hold'; hold?: HoldHit }
 
 // Why a date was refused at commit, for the desk's error line.
 const WHY: Record<string, string> = {
@@ -37,6 +38,7 @@ const WHY: Record<string, string> = {
   conflict: 'the coach has another class then',
   full: 'the class is full',
   student_busy: 'the swimmer already has another lesson then',
+  over_4h: 'the coach would teach more than 4 hours in a row',
   renewal_hold: 'it is held for a fixed-class renewal',
   skipped: 'skipped',
   past: 'past',
@@ -113,6 +115,9 @@ async function evaluateDates(
     },
   })
 
+  // Never more than 4 hours in a row for the coach (lib/coach-hours).
+  const over = await overLimitDates(svc, { coachId, dates: allDates, s: spanStart, e: spanEnd, today: getTodayLA() })
+
   const skipSet = new Set(skipDates)
   const candidates: Candidate[] = []
   let okCount = 0
@@ -156,6 +161,7 @@ async function evaluateDates(
     }
     // The swimmer's own lessons, any coach, any course.
     if (status === 'ok' && overlapsAny(lessons.get(date), spanStart, spanEnd)) status = 'student_busy'
+    if (status === 'ok' && over.has(date)) status = 'over_4h'
 
     const hold = status === 'ok' ? holdHits.get(date) : undefined
     if (hold) status = 'renewal_hold'
@@ -350,6 +356,7 @@ export async function POST(req: NextRequest) {
       const st = statusByDate.get(d)
       if (st !== 'ok' && !(st === 'renewal_hold' && overrideHolds)) {
         if (st === 'renewal_hold') continue
+        if (st === 'over_4h') return NextResponse.json({ error: OVER_LIMIT_ERROR, code: OVER_LIMIT_CODE, date: d }, { status: 409 })
         return NextResponse.json({ error: `Date ${d} is no longer available: ${(st && WHY[st]) || 'out of range'}.` }, { status: 409 })
       }
     }

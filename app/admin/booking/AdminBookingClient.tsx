@@ -745,7 +745,7 @@ export default function AdminBookingClient({ coaches, students, courseTypes, ini
       .catch(() => ({ res: null as Response | null, data: {} as any, declined: false }))
     setDragMoving(false)
     if (declined) { setDragMoveError(t('admin.booking.hold.notBooked')); return }
-    if (!res || !res.ok) { setDragMoveError(data.error || t('admin.booking.err.rescheduleFailed')); return }
+    if (!res || !res.ok) { setDragMoveError(bookingErrText(t, data, 'admin.booking.err.rescheduleFailed')); return }
     setDragMove(null)
     loadSessions()
   }
@@ -1331,6 +1331,7 @@ export default function AdminBookingClient({ coaches, students, courseTypes, ini
                                 : c.status === 'conflict' ? t('admin.booking.recur.status.conflict')
                                 : c.status === 'full' ? t('admin.booking.recur.status.full')
                                 : c.status === 'student_busy' ? t('admin.booking.recur.status.studentBusy')
+                                : c.status === 'over_4h' ? t('admin.booking.recur.status.over4h')
                                 : c.status === 'renewal_hold' ? t('admin.booking.recur.status.renewalHold', {
                                     family: c.hold?.family || t('admin.booking.hold.aFamily'),
                                     until: c.hold?.until ? new Date(c.hold.until + 'T12:00:00').toLocaleDateString(dateTag(locale, 'en-US'), { month: 'numeric', day: 'numeric' }) : '' })
@@ -2062,7 +2063,7 @@ function DetailModal({ session, loc, coaches, students, onClose, supabase, onRef
       .catch(() => ({ res: null as Response | null, data: {} as any, declined: false }))
     setRescheduling(false)
     if (declined) { setRescheduleError(t('admin.booking.hold.notBooked')); return }
-    if (!res || !res.ok) { setRescheduleError(data.error || t('admin.booking.err.rescheduleFailed')); return }
+    if (!res || !res.ok) { setRescheduleError(bookingErrText(t, data, 'admin.booking.err.rescheduleFailed')); return }
     onRefresh(); onClose()
   }
   const ct = getSessionCourseType(session)

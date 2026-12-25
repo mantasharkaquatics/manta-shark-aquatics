@@ -5,6 +5,7 @@ import { readJson, badRequest } from '@/lib/http'
 import { getTodayLA, getNowMinutesLA } from '@/lib/date'
 import { inviteHeldSessions } from '@/lib/bookings/invite-holds'
 import { coachBlocksOn, overlapsAny, studentLessonsOn, renewalHoldsInWay, renewalHoldRefusal } from '@/lib/bookings/desk-checks'
+import { overLimitDates, OVER_LIMIT_CODE, OVER_LIMIT_ERROR } from '@/lib/coach-hours'
 import { sessionLocationLine } from '@/lib/locations'
 import { lessonCalendar } from '@/lib/lesson-calendar'
 import { getEffectiveZones, zoneTypeForSlug } from '@/lib/zones'
@@ -170,6 +171,9 @@ export async function POST(req: NextRequest) {
       const names = (who || []).map(w => w.full_name).join(', ') || 'A swimmer'
       return NextResponse.json({ error: `${names} already has another lesson at that time` }, { status: 409 })
     }
+    // Never more than 4 hours in a row for the coach (lib/coach-hours).
+    if ((await overLimitDates(svc, { coachId: coach_id, dates: [date], s: spanStart, e: spanEnd, today: getTodayLA(), ignoreSessionIds: moveSessionIds })).size > 0)
+      return NextResponse.json({ error: OVER_LIMIT_ERROR, code: OVER_LIMIT_CODE }, { status: 409 })
     // A slot held for a fixed-class family's renewal: moved onto only after
     // the desk confirms (override_holds; owner, 2026-10-08). The families on
     // this lesson never count against their own hold.

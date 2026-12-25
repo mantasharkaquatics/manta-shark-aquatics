@@ -4,9 +4,10 @@ import Stripe from 'stripe'
 import { requireAdmin, requireParent, serviceClient } from '@/lib/api-auth'
 import { familyCustomer, checkoutCustomer } from '@/lib/stripe-customer'
 import { TRIAL_PRICE_CENTS, TRIAL_HOLD_MINUTES } from '@/lib/plans'
-import { formatTime12h } from '@/lib/date'
+import { formatTime12h, getTodayLA } from '@/lib/date'
 import { SWIMMER_INACTIVE_ERROR } from '@/lib/booking-time'
 import { assessmentSlotError } from '@/lib/assessment-slot'
+import { overLimitDates, OVER_LIMIT_CODE, OVER_LIMIT_ERROR } from '@/lib/coach-hours'
 import { releaseTrialHold, syncTrialBooking } from '@/lib/trial-booking'
 import { renewalHoldsInWay, renewalHoldRefusal } from '@/lib/bookings/desk-checks'
 import { sessionsHeldByInvites } from '@/lib/bookings/invite-holds'
@@ -100,7 +101,14 @@ export async function POST(req: NextRequest) {
     if (isParentFlow) {
       const why = await assessmentSlotError(svc, { coachId, date, time, studentId, minutes: 30 })
       if (why) return NextResponse.json({ error: why }, { status: 400 })
-    } else if (override_holds !== true) {
+    } else {
+      // Never more than 4 hours in a row for the coach (lib/coach-hours).
+      const [hh, mm] = String(time).split(':').map(Number)
+      const s0 = hh * 60 + mm
+      if ((await overLimitDates(svc, { coachId, dates: [date], s: s0, e: s0 + 30, today: getTodayLA() })).size > 0)
+        return NextResponse.json({ error: OVER_LIMIT_ERROR, code: OVER_LIMIT_CODE }, { status: 409 })
+    }
+    if (!isParentFlow && override_holds !== true) {
       // Except a fixed-class family's renewal hold: the desk is asked, and
       // goes ahead only on a second confirmation (owner, 2026-10-08).
       const [hh, mm] = String(time).split(':').map(Number)

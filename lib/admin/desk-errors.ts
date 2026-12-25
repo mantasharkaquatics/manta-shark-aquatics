@@ -65,9 +65,12 @@ export const CANCEL_ERROR_KEYS: Record<string, string> = {
  *  F81). Nothing was booked or charged when this comes back. */
 export const BOOKING_ERROR_KEYS: Record<string, string> = {
   session_full: 'admin.booking.err.sessionFull',
+  // The coach's 4-hour limit (lib/coach-hours); move-session sends it too.
+  coach_over_4h: 'admin.booking.err.over4h',
 }
 
 /** The same codes when the route also names the date (bulk-create). */
 export const BOOKING_ERROR_DATED_KEYS: Record<string, string> = {
   session_full: 'admin.booking.err.sessionFullOn',
+  coach_over_4h: 'admin.booking.err.over4hOn',
 }

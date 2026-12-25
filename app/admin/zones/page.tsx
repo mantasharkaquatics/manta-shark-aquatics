@@ -3,7 +3,7 @@
 import { useState, useEffect, Fragment } from 'react'
 import { ZONE_COLORS, BAND_COLORS, TEAM_TIER_COLORS, bandColorOf, bandRange, bandSlotOf } from '@/lib/zone-colors'
 import { MAX_LEVEL } from '@/lib/levels'
-import { SLOT_STEP_MINUTES } from '@/lib/date'
+import { SLOT_STEP_MINUTES, formatTime12h } from '@/lib/date'
 import { daySlots, zoneStarts } from '@/lib/slots'
 import { useT, useLocale } from '@/lib/i18n/provider'
 import { tDb, dateTag } from '@/lib/i18n'
@@ -243,6 +243,13 @@ export default function ZonesEditorPage() {
     return null
   }
 
+  /** The coach's 4-hour limit (lib/coach-hours): which day, from when to when. */
+  function overLimitText(d: { code?: string; weekday?: number; date?: string | null; from?: string; to?: string } | null): string | null {
+    if (d?.code !== 'coach_over_4h' || d.weekday == null) return null
+    const day = (d.date ? `${d.date} ` : '') + dayName(d.weekday)
+    return t(d.date ? 'admin.zones.err.over4hBooked' : 'admin.zones.err.over4h', { day, from: formatTime12h(d.from || ''), to: formatTime12h(d.to || '') })
+  }
+
   async function saveWeekly(zones: ZoneRow[]) {
     setSaving(true); setMsg(null)
     const res = await fetch('/api/admin/zones', {
@@ -251,7 +258,7 @@ export default function ZonesEditorPage() {
     }).catch(() => null)
     const data = res ? await res.json().catch(() => ({})) : {}
     setSaving(false)
-    if (!res?.ok) { setMsg({ ok: false, text: data.error || t('admin.zones.err.saveFailed') }); return }
+    if (!res?.ok) { setMsg({ ok: false, text: overLimitText(data) || data.error || t('admin.zones.err.saveFailed') }); return }
     setWeeklyRows(zones)
     // Date overrides keep a coach on zones too, as the resolver counts them
     // (found 2026-10-15: an empty weekly save showed the legacy banner). Any
@@ -288,7 +295,7 @@ export default function ZonesEditorPage() {
     })
     const data = await res.json()
     setSaving(false)
-    if (!res.ok) { setMsg({ ok: false, text: data.error || t('admin.zones.err.saveFailed') }); return }
+    if (!res.ok) { setMsg({ ok: false, text: overLimitText(data) || data.error || t('admin.zones.err.saveFailed') }); return }
     setMoved(false); setDirty(false); setHasOverride(true)
     setOvDates(prev => { const rest = prev.filter(o => o.date !== ovDate); return [...rest, { date: ovDate, closed: data.mode === 'closed' }].sort((a, b) => a.date.localeCompare(b.date)) })
     const w = data.warnings || []
@@ -309,8 +316,9 @@ export default function ZonesEditorPage() {
       body: JSON.stringify({ coach_id: coachId, date: ovDate, clear: true }),
     })
     setSaving(false)
-    if (!res.ok) { setMsg({ ok: false, text: t('admin.zones.err.clearFailed') }); return }
-    const pw: string[] = (await res.json().catch(() => ({})))?.pool_warnings || []
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) { setMsg({ ok: false, text: overLimitText(data) || t('admin.zones.err.clearFailed') }); return }
+    const pw: string[] = data?.pool_warnings || []
     setHasOverride(false); setReload(x => x + 1)
     setOvDates(prev => prev.filter(o => o.date !== ovDate))
     setMsg({ ok: true, warn: pw.length > 0, text: t('admin.zones.msg.overrideCleared', { date: ovDate }) + (pw.length ? t('admin.zones.msg.warnPool', { n: pw.length, list: pw.join('; ') }) : '') })

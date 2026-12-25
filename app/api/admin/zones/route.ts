@@ -5,6 +5,7 @@ import { zoneTypeForSlug } from '@/lib/zones'
 import { getTodayLA } from '@/lib/date'
 import { readJson, badRequest } from '@/lib/http'
 import { MAX_LEVEL } from '@/lib/levels'
+import { bookedByDate, minutesToHm, openHoursOverLimit, zoneSpans, OVER_LIMIT_CODE, OVER_LIMIT_ERROR } from '@/lib/coach-hours'
 import { bandRange } from '@/lib/zone-colors'
 import { getLocations, DEFAULT_LOCATION_ID, type Location } from '@/lib/locations'
 
@@ -110,6 +111,45 @@ async function bookingWarnings(
   return { outside, band, pool }
 }
 
+/** The answer when these hours would have the coach teach more than 4 hours in
+ *  a row (lib/coach-hours), or null. Asked before anything is deleted: a
+ *  refused save leaves the coach's hours as they were. */
+async function hoursRefusal(
+  svc: any, coachId: string, days: { weekday: number; rows: any[] }[], onlyDate: string | null,
+): Promise<NextResponse | null> {
+  const refuse = (x: { s: number; e: number }, weekday: number, date: string | null) => NextResponse.json({
+    error: OVER_LIMIT_ERROR, code: OVER_LIMIT_CODE, weekday, date, from: minutesToHm(x.s), to: minutesToHm(x.e),
+  }, { status: 409 })
+  for (const d of days) {
+    const x = openHoursOverLimit(zoneSpans(d.rows))
+    if (x) return refuse(x, d.weekday, null)
+  }
+  // Lessons already booked, with the hours around them.
+  let booked: Awaited<ReturnType<typeof bookedByDate>>
+  let own = new Set<string>()
+  try {
+    booked = await bookedByDate(svc, coachId, onlyDate || getTodayLA(), onlyDate)
+    if (!onlyDate) {
+      const { data, error } = await svc.from('coach_availability_zones').select('override_date')
+        .eq('coach_id', coachId).eq('kind', 'date').gte('override_date', getTodayLA())
+      if (error) throw new Error(error.message)
+      own = new Set((data || []).map((r: any) => r.override_date))
+    }
+  } catch (e) {
+    console.error('zones: 4-hour check failed:', e instanceof Error ? e.message : e)
+    return NextResponse.json({ error: "Could not read the coach's lessons, so nothing was saved. Please try again." }, { status: 503 })
+  }
+  for (const [date, spans] of [...booked].sort((a, b) => a[0].localeCompare(b[0]))) {
+    // A date with its own hours does not follow the weekly template.
+    if (own.has(date)) continue
+    const weekday = new Date(date + 'T12:00:00Z').getUTCDay()
+    const day = days.find(d => d.weekday === weekday)
+    const x = day && openHoursOverLimit(zoneSpans(day.rows), spans)
+    if (x) return refuse(x, weekday, date)
+  }
+  return null
+}
+
 function validateZones(zones: any[], needWeekday: boolean): string | null {
   for (const z of zones) {
     if (!VALID_TYPES.includes(z.zone_type)) return 'Invalid zone_type'
@@ -197,6 +237,8 @@ export async function PUT(req: NextRequest) {
   const locations = await getLocations(svc)
   const locErr = checkLocations(zones, locations)
   if (locErr) return NextResponse.json({ error: locErr }, { status: 400 })
+  const refused = await hoursRefusal(svc, coach_id, [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, rows: zones.filter((z: any) => z.weekday === weekday) })), null)
+  if (refused) return refused
 
   /* An empty template means the coach is closed for booking (owner,
      2026-10-16, F60), on every date without a date override; lessons already
@@ -252,6 +294,34 @@ export async function POST(req: NextRequest) {
   if (!coach_id || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date))
     return NextResponse.json({ error: 'coach_id and date required' }, { status: 400 })
 
+  // Everything is checked before the date's present hours are deleted.
+  const dow = new Date(date + 'T00:00:00').getDay()
+  let locations: Location[] = []
+  let weekly: DayRow[] = []
+  if (clear) {
+    const [w, l] = await Promise.all([
+      svc.from('coach_availability_zones')
+        .select('zone_type, start_time, end_time, group_level_min, group_level_max, location_id')
+        .eq('coach_id', coach_id).eq('kind', 'weekly').eq('weekday', dow),
+      getLocations(svc),
+    ])
+    if (w.error) return NextResponse.json({ error: w.error.message }, { status: 500 })
+    weekly = (w.data || []) as DayRow[]
+    locations = l
+    const refused = await hoursRefusal(svc, coach_id, [{ weekday: dow, rows: weekly }], date)
+    if (refused) return refused
+  } else if (!closed) {
+    if (!Array.isArray(zones) || zones.length === 0)
+      return NextResponse.json({ error: 'zones[] required (or closed/clear flag)' }, { status: 400 })
+    const err = validateZones(zones, false)
+    if (err) return NextResponse.json({ error: err }, { status: 400 })
+    locations = await getLocations(svc)
+    const locErr = checkLocations(zones, locations)
+    if (locErr) return NextResponse.json({ error: locErr }, { status: 400 })
+    const refused = await hoursRefusal(svc, coach_id, [{ weekday: dow, rows: zones }], date)
+    if (refused) return refused
+  }
+
   const { error: delErr } = await svc
     .from('coach_availability_zones').delete()
     .eq('coach_id', coach_id).eq('kind', 'date').eq('override_date', date)
@@ -260,14 +330,7 @@ export async function POST(req: NextRequest) {
   if (clear) {
     // The day goes back to the weekly template, which may put the coach at the
     // other pool than the override did (F6): say which booked lessons that leaves.
-    const dow = new Date(date + 'T00:00:00').getDay()
-    const [{ data: weekly }, locations] = await Promise.all([
-      svc.from('coach_availability_zones')
-        .select('zone_type, start_time, end_time, group_level_min, group_level_max, location_id')
-        .eq('coach_id', coach_id).eq('kind', 'weekly').eq('weekday', dow),
-      getLocations(svc),
-    ])
-    const { pool: pool_warnings } = await bookingWarnings(svc, coach_id, (d) => d === date ? { rows: (weekly || []) as DayRow[] } : { skip: true, rows: [] }, locations)
+    const { pool: pool_warnings } = await bookingWarnings(svc, coach_id, (d) => d === date ? { rows: weekly } : { skip: true, rows: [] }, locations)
     refreshPublicPools()
     return NextResponse.json({ ok: true, mode: 'cleared', pool_warnings })
   }
@@ -282,14 +345,6 @@ export async function POST(req: NextRequest) {
     refreshPublicPools()
     return NextResponse.json({ ok: true, mode: 'closed', warnings })
   }
-
-  if (!Array.isArray(zones) || zones.length === 0)
-    return NextResponse.json({ error: 'zones[] required (or closed/clear flag)' }, { status: 400 })
-  const err = validateZones(zones, false)
-  if (err) return NextResponse.json({ error: err }, { status: 400 })
-  const locations = await getLocations(svc)
-  const locErr = checkLocations(zones, locations)
-  if (locErr) return NextResponse.json({ error: locErr }, { status: 400 })
 
   const { error: insErr } = await svc.from('coach_availability_zones').insert(
     zones.map((z: any) => ({

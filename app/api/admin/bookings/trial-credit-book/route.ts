@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/api-auth'
 import { sendEmail } from '@/lib/email'
-import { formatTime12h } from '@/lib/date'
+import { formatTime12h, getTodayLA } from '@/lib/date'
 import { SCHOOL_CANCEL_REASONS } from '@/lib/trial-booking'
 import { assessmentPaymentReversed, reopenReversedAssessment } from '@/lib/assessments'
 import { coachBlocksOn, overlapsAny, studentLessonsOn, renewalHoldsInWay, renewalHoldRefusal } from '@/lib/bookings/desk-checks'
+import { overLimitDates, OVER_LIMIT_CODE, OVER_LIMIT_ERROR } from '@/lib/coach-hours'
 import { sessionLocationLine } from '@/lib/locations'
 import { lessonCalendarForSessions } from '@/lib/lesson-calendar'
 import { isSessionFull, sessionFullDeskBody } from '@/lib/bookings/session-full'
@@ -72,10 +73,13 @@ export async function POST(req: NextRequest) {
     // move-session and the parent's assessment path all refuse it.
     let blocks: Awaited<ReturnType<typeof coachBlocksOn>>
     let lessons: Awaited<ReturnType<typeof studentLessonsOn>>
+    let over: Set<string>
     try {
-      [blocks, lessons] = await Promise.all([
+      [blocks, lessons, over] = await Promise.all([
         coachBlocksOn(svc, coachId, [date]),
         studentLessonsOn(svc, [studentId], [date]),
+        // Never more than 4 hours in a row for the coach (lib/coach-hours).
+        overLimitDates(svc, { coachId, dates: [date], s: s0, e: endMins, today: getTodayLA() }),
       ])
     } catch (e: any) {
       console.error('trial-credit-book: desk checks failed:', e?.message || e)
@@ -85,6 +89,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'The coach is not available at this time. Please pick another time.' }, { status: 409 })
     if (overlapsAny(lessons.get(date), s0, endMins))
       return NextResponse.json({ error: 'This swimmer already has a lesson at this time. Please pick another time.' }, { status: 409 })
+
+    if (over.size > 0)
+      return NextResponse.json({ error: OVER_LIMIT_ERROR, code: OVER_LIMIT_CODE }, { status: 409 })
 
     const { data: existingSession } = await svc
       .from('class_sessions')

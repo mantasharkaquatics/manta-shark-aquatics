@@ -270,6 +270,14 @@ has the type and helpers.
   break. Hours saved on older times work until saved again, and the editor
   says so. The desk's calendar uses the chosen pool's rows (`cellStart` for a
   coach at another pool); the desk may still book any time.
+- **No coach teaches more than 4 hours in a row** (owner, 2026-12-25;
+  lib/coach-hours.ts). A gap under 15 minutes joins a stretch, all pools and
+  team practices count, exactly 4 hours is allowed, travel between pools is
+  not counted. Saving hours (/api/admin/zones) is refused before anything is
+  deleted, booked lessons included; the desk's booking, move and assessment
+  routes refuse with `coach_over_4h` and have no override. Families are not
+  checked: they book only inside saved hours, which are. A new desk route
+  that puts a lesson on a coach must call `overLimitDates`.
 - **"I'm here" is per pool**: a lesson at a pool without coordinates keeps the
   QR even when another pool has them (/api/checkin/self).
 - **Hidden = families cannot book there.** Parent booking routes offer and
