@@ -35,8 +35,8 @@ export function zoneTypeForSlug(slug: string): 'private' | 'group' | 'team' | nu
 /** Whether a coach still runs on the legacy coach_availability hours: no zone
  *  rows at all AND at least one ACTIVE coach_availability row. Those hours
  *  start on the hour or half hour and are offered every 35 minutes from
- *  there, so they never sit on the zone grid; the grid check (lib/date.ts
- *  isGridStart) applies to zoned coaches only (found 2026-10-15, when it
+ *  there, so they never sit on the zone grid; the grid check (lib/slots.ts
+ *  onZoneGrid) applies to zoned coaches only (found 2026-10-15, when it
  *  refused every time of a not-yet-zoned coach).
  *
  *  The active-hours half is what lets a weekly template saved EMPTY mean

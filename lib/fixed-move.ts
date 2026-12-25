@@ -15,7 +15,8 @@
 
 import { randomUUID } from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getTodayLA, getNowMinutesLA, minutesUntil, SLOT_STEP_MINUTES, isGridStart, GRID_ERROR } from '@/lib/date'
+import { getTodayLA, getNowMinutesLA, minutesUntil } from '@/lib/date'
+import { onZoneGrid, zoneStarts } from '@/lib/slots'
 import { addDaysStr, issueVoucher, voucherExpiry } from '@/lib/vouchers'
 import {
   FC_COLUMNS, MOVE_EXTRA_WEEKS, classState, evalSlot, halvesOf, isUpcoming, lessonsOf, loadWindow, minToTime,
@@ -90,11 +91,6 @@ export async function planMove(svc: Svc, ctx: MoveCtx, target: MoveTarget): Prom
   const today = getTodayLA(), nowMin = getNowMinutesLA()
   const N = ctx.movable.length
   if (N === 0) return { error: 'NOTHING_TO_MOVE', status: 400 }
-  // On the 35-minute grid (lib/date.ts, found 2026-10-15). The options list
-  // only ever offers grid times, but preview and commit took any HH:MM, and an
-  // off-grid class blocks two slots every week. commitMove runs only after
-  // this plan, and checks again itself.
-  if (!isGridStart(target.startTime)) return { error: GRID_ERROR, status: 400 }
   const startMin = toMin(target.startTime)
   if (weekdayOf(target.startDate) === ctx.fc.weekday && startMin === toMin(ctx.fc.start_time) && target.coachId === ctx.fc.coach_id)
     return { error: 'SAME_SLOT', status: 400 }
@@ -130,7 +126,7 @@ export async function planMove(svc: Svc, ctx: MoveCtx, target: MoveTarget): Prom
     r.kind === 'weekly' && r.weekday === wd && r.zone_type === zoneType && familyCanBookAt(r.location_id, pools)
     && !(zoneType === 'group' && r.group_level_min != null && r.group_level_max != null
       && (ctx.level < r.group_level_min || ctx.level > r.group_level_max))
-    && startMin >= toMin(r.start_time) && (startMin - toMin(r.start_time)) % SLOT_STEP_MINUTES === 0
+    && onZoneGrid(r, startMin)
     && startMin + ctx.fc.minutes <= toMin(r.end_time))
   if (!onGrid) return { error: 'Invalid slot', status: 400 }
 
@@ -199,7 +195,7 @@ export async function moveOptions(svc: Svc, ctx: MoveCtx): Promise<{ options: Mo
       for (const r of rows) {
         if (zoneType === 'group' && r.group_level_min != null && r.group_level_max != null
             && (ctx.level < r.group_level_min || ctx.level > r.group_level_max)) continue
-        for (let m = toMin(r.start_time); m + minutes <= toMin(r.end_time); m += SLOT_STEP_MINUTES) times.add(m)
+        for (const m of zoneStarts(r, minutes)) times.add(m)
       }
       for (const m of times) {
         if (wd === ctx.fc.weekday && m === curMin && coachId === ctx.fc.coach_id) continue
@@ -234,7 +230,6 @@ async function lastDateOf(svc: Svc, fcId: string): Promise<string | null> {
  *  were left on their old slot. */
 export async function commitMove(svc: Svc, ctx: MoveCtx, target: MoveTarget, plan: MovePlan):
   Promise<{ ok: true; moved: number; vouchers: number; notMoved: string[] } | { error: string; status: number; code?: string; points?: number }> {
-  if (!isGridStart(target.startTime)) return { error: GRID_ERROR, status: 400 }
   const byDate = new Map(ctx.movable.map(l => [l.date, l]))
   const moving = plan.items.filter(i => i.to)
   const toVoucher = plan.items.filter(i => !i.to)

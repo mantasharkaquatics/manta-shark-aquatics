@@ -258,6 +258,18 @@ has the type and helpers.
   private: named only to signed-in families, addressed only to those booked.
   One open public pool is enough to show it. `runs: 'team'` = practices only:
   no choice on the booking page. The closure banner still names any pool.
+- **Each pool has its own lesson times** (owner, 2026-12-25; lib/slots.ts):
+  one every 35 minutes from the pool's first lesson -- the 5 minutes are for
+  entering progress -- with one 15-minute break in the afternoon that no
+  lesson runs across, a 60-minute one included (it takes two slots in a row).
+  Heritage Oak 4:00 4:35 | 5:20 5:55 6:30 7:05; everywhere else from 9:10,
+  afternoons 3:00 3:35 | 4:20 4:55 5:30 6:05. `POOL_DAY` is the one place to
+  change them. Families are offered, and every booking route accepts, starts
+  counted from the coach's ZONE (`zoneStarts`, `onZoneGrid`), never a shared
+  list; the Zones editor paints on the pool's times and ends a zone at the
+  break. Hours saved on older times work until saved again, and the editor
+  says so. The desk's calendar uses the chosen pool's rows (`cellStart` for a
+  coach at another pool); the desk may still book any time.
 - **"I'm here" is per pool**: a lesson at a pool without coordinates keeps the
   QR even when another pool has them (/api/checkin/self).
 - **Hidden = families cannot book there.** Parent booking routes offer and

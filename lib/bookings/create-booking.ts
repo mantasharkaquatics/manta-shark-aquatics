@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import type { requireParent } from '@/lib/api-auth'
 import { getCoachBlocks, isBlocked } from '@/lib/availability'
-import { getTodayLA, getNowMinutesLA, formatTime12h, minutesUntil, isGridStart, GRID_ERROR } from '@/lib/date'
+import { getTodayLA, getNowMinutesLA, formatTime12h, minutesUntil, GRID_ERROR } from '@/lib/date'
+import { onZoneGrid } from '@/lib/slots'
 import { LEAD_TIME_MINUTES, singleMaxDate, SINGLE_TOO_FAR_ERROR, FIXED_NO_RESCHEDULE_ERROR, SWIMMER_INACTIVE_ERROR } from '@/lib/booking-time'
 import { priceLesson, courseOpen, COURSE_CLOSED_ERROR } from '@/lib/points'
 import { applyPoints, InsufficientPoints, splitGranted, WalletInArrears } from '@/lib/points-wallet'
@@ -95,12 +96,6 @@ export async function createBooking(auth: ParentCtx, body: any): Promise<NextRes
     if (!(await legacyHoursFit(svc, coach_id, session_date, h * 60 + m, endTotal)))
       return NextResponse.json({ error: 'This time is not available for this course type. Please pick another time.' }, { status: 409 })
   } else {
-    // On the 35-minute grid (lib/date.ts isGridStart, found 2026-10-15): the
-    // zone check below tests containment only, so 15:20 passed and blocked
-    // both the 15:00 and 15:35 slots. Zoned coaches only: a legacy coach's
-    // hours are offered every 35 minutes from his own start time.
-    if (!isGridStart(start_time))
-      return NextResponse.json({ error: GRID_ERROR }, { status: 400 })
     const zt = zoneTypeForSlug(course.slug)
     const toMinZ = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
     const slotStartMin = toMinZ(start_time)
@@ -108,6 +103,11 @@ export async function createBooking(auth: ParentCtx, body: any): Promise<NextRes
     const matched = effZones.rows.find(z => z.zone_type === zt && toMinZ(z.start_time) <= slotStartMin && slotEndMin <= toMinZ(z.end_time))
     if (!matched)
       return NextResponse.json({ error: 'This time is not available for this course type. Please pick another time.' }, { status: 409 })
+    // On one of the coach's lesson starts (lib/slots, found 2026-10-15):
+    // fitting inside the zone is not enough, 15:20 blocked both the 15:00
+    // and the 15:35 slot.
+    if (!onZoneGrid(matched, slotStartMin))
+      return NextResponse.json({ error: GRID_ERROR }, { status: 400 })
     if (zt === 'group' && matched.group_level_min != null && matched.group_level_max != null)
       groupBand = { min: matched.group_level_min, max: matched.group_level_max }
   }

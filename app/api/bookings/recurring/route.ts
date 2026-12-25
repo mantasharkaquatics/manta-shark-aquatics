@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireParent } from '@/lib/api-auth'
 import { randomUUID } from 'crypto'
 import { renewalHolds, weeklyCandidates, weeklyAlternatives, lessonsOf, termLastDates, classState, halvesOf, FC_COLUMNS, type Cand as WeekCand, type FixedClass } from '@/lib/fixed-classes'
-import { getTodayLA, formatTime12h, isGridStart, GRID_ERROR } from '@/lib/date'
+import { getTodayLA, formatTime12h } from '@/lib/date'
 import { FIXED_CLASS_MIN_LESSONS, singleMaxDate, SINGLE_TOO_FAR_ERROR, SWIMMER_INACTIVE_ERROR } from '@/lib/booking-time'
 import { assignVoucherKeys, attachVoucher, claimVoucher, matchingVouchers, releaseVoucher, usableVoucher, VOUCHER_GONE_ERROR, VOUCHER_TOO_EARLY_ERROR, type Voucher } from '@/lib/vouchers'
 import { sendEmail } from '@/lib/email'
@@ -10,7 +10,7 @@ import { priceLesson, courseOpen, COURSE_CLOSED_ERROR } from '@/lib/points'
 import { applyPoints, InsufficientPoints, splitGranted, WalletInArrears, walletSummary } from '@/lib/points-wallet'
 import { alertRollbackFailed } from '@/lib/bookings/rollback-alert'
 import { sessionsHeldByInvites } from '@/lib/bookings/invite-holds'
-import { groupBandsFor, isLegacyCoach } from '@/lib/zones'
+import { groupBandsFor } from '@/lib/zones'
 import { activeLocations, familyPools, locationParam, sessionLocationLine, sessionLocationLines } from '@/lib/locations'
 import { lessonCalendar } from '@/lib/lesson-calendar'
 import { isSessionFull, sessionFullBody, fullSessionId, SESSION_FULL_CODE } from '@/lib/bookings/session-full'
@@ -150,17 +150,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Missing or invalid fields' }, { status: 400 })
   if (action === 'preview' && !start_time)
     return NextResponse.json({ error: 'Missing or invalid fields' }, { status: 400 })
-  // The grid offers only slot starts (lib/date.ts isGridStart); commit
-  // checks every slot it is sent the same way.
-  // Zoned coaches only: a legacy coach's hours run every 35 minutes from his
-  // own start time, never on the zone grid (found 2026-10-15).
-  const legacyCoach = new Map<string, boolean>()
-  const isLegacy = async (id: string) => {
-    if (!legacyCoach.has(id)) legacyCoach.set(id, await isLegacyCoach(svc, id))
-    return legacyCoach.get(id)!
-  }
-  if (start_time != null && !isGridStart(start_time) && !(await isLegacy(coach_id)))
-    return NextResponse.json({ error: GRID_ERROR }, { status: 400 })
+  // Whether a time is one of the coach's lesson starts is judged week by week
+  // with the rest of the slot (lib/fixed-classes evalSlot): it depends on the
+  // zone that covers that date.
 
   // Which course this batch is for. Defaults to the group class, so callers
   // written before this endpoint learned about the others keep working.
@@ -304,11 +296,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Invalid slots' }, { status: 400 })
       if (typeof time !== 'string' || !TIME_RE.test(time))
         return NextResponse.json({ error: 'Invalid slots' }, { status: 400 })
-      // On the 35-minute grid (lib/date.ts, found 2026-10-15): an off-grid
-      // fixed class took two slots away from other families every week of the
-      // term. An hour is its first half's start, so this is the same test.
-      if (!isGridStart(time) && !(await isLegacy(coach)))
-        return NextResponse.json({ error: GRID_ERROR }, { status: 400 })
       const fixed = typeof r?.fixed === 'string' && r.fixed ? r.fixed.slice(0, 80) : undefined
       // Only a fixed class books past the single-lesson window.
       if (!fixed && !voucher && date > singleMax)

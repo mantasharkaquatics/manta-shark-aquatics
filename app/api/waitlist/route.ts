@@ -5,7 +5,7 @@ import { courseOpen } from '@/lib/points'
 import { familyWaitlist, placeOpen, slotTeachable, type WaitEntry } from '@/lib/waitlist'
 import { tierFor } from '@/lib/team-tiers'
 import { singleMaxDate } from '@/lib/booking-time'
-import { getTodayLA, isGridStart } from '@/lib/date'
+import { getTodayLA } from '@/lib/date'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
   } else {
     const date = String(b.date || ''), time = String(b.time || '').slice(0, 5)
     const minutes = Number(b.minutes) === 60 ? 60 : 30
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time) || !isGridStart(time)) return bad('bad_request', 'Invalid time')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return bad('bad_request', 'Invalid time')
     if (date < today || date > singleMaxDate(today)) return bad('past', 'That date cannot be waited for')
     const [{ data: coach }, { data: ct }] = await Promise.all([
       svc.from('coaches').select('id, is_active').eq('id', String(b.coach_id || '')).maybeSingle(),

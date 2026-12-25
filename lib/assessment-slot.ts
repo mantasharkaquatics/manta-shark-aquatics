@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getCoachBlocks, isBlocked } from '@/lib/availability'
-import { getTodayLA, getNowMinutesLA, minutesUntil, isGridStart, GRID_ERROR } from '@/lib/date'
+import { getTodayLA, getNowMinutesLA, minutesUntil, GRID_ERROR } from '@/lib/date'
+import { onZoneGrid } from '@/lib/slots'
 import { LEAD_TIME_MINUTES } from '@/lib/booking-time'
 import { familyPools } from '@/lib/locations'
 import { familyZones, getEffectiveZones, legacyHoursFit } from '@/lib/zones'
@@ -48,14 +49,12 @@ export async function assessmentSlotError(svc: SupabaseClient, o: {
   // take a hidden pool's hours, unlike every other parent booking route.
   const { data: stu } = await svc.from('students').select('parent_id').eq('id', o.studentId).maybeSingle()
   const eff = familyZones(await getEffectiveZones(svc, o.coachId, o.date), await familyPools(svc, stu?.parent_id))
-  // On the 35-minute grid (lib/date.ts, found 2026-10-15): an assessment at
-  // 15:20 took both the 15:00 and the 15:35 slot. Zoned coaches only -- a
-  // legacy coach's hours run every 35 minutes from his own start time.
-  if (!eff.legacy && !isGridStart(o.time)) return GRID_ERROR
-  const fits = eff.legacy
-    ? await legacyHoursFit(svc, o.coachId, o.date, s, e)
-    : eff.rows.some((z: any) => z.zone_type === 'private' && toMin(z.start_time) <= s && e <= toMin(z.end_time))
-  if (!fits) return 'This time is not available for this course type. Please pick another time.'
+  const zone = eff.rows.find((z: any) => z.zone_type === 'private' && toMin(z.start_time) <= s && e <= toMin(z.end_time))
+  if (eff.legacy ? !(await legacyHoursFit(svc, o.coachId, o.date, s, e)) : !zone)
+    return 'This time is not available for this course type. Please pick another time.'
+  // On one of the coach's lesson starts (lib/slots, found 2026-10-15): an
+  // assessment at 15:20 took both the 15:00 and the 15:35 slot.
+  if (zone && !onZoneGrid(zone, s)) return GRID_ERROR
 
   const overlaps = (x: any) => { const a = toMin(x.start_time); const b = x.end_time ? toMin(x.end_time) : a + 30; return s < b && e > a }
   // A session a 1-on-2 invitation is waiting on still reads enrolled_count 0,

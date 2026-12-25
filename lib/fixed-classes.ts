@@ -19,6 +19,7 @@ import { isBlocked, type CoachBlock } from '@/lib/availability'
 import { zoneTypeForSlug } from '@/lib/zones'
 import { familyCanBookAt, zoneAtLocation, DEFAULT_LOCATION_ID, type Location } from '@/lib/locations'
 import { getTodayLA, getNowMinutesLA, minutesUntil } from '@/lib/date'
+import { onZoneGrid } from '@/lib/slots'
 import { LEAD_TIME_MINUTES } from '@/lib/booking-time'
 import { inviteHeldSessions } from '@/lib/bookings/invite-holds'
 import { addDaysStr } from '@/lib/vouchers'
@@ -456,7 +457,7 @@ export function evalSlot(w: CalWindow, q: SlotQuery): { status: CandStatus; spot
     if (picked.some(r => r.zone_type === 'closed')) return { status: 'no_class', spots: 0 }
     const z = picked.find(r => r.zone_type === zoneType && zoneAtLocation(r, q.locationId)
       && (!q.pools || familyCanBookAt(r.location_id, q.pools))
-      && toMin(r.start_time) <= q.startMin && endMin <= toMin(r.end_time))
+      && onZoneGrid(r, q.startMin) && endMin <= toMin(r.end_time))
     if (!z) return { status: 'no_class', spots: 0 }
     // The level band belongs to group zones; a private zone has none.
     if (zoneType === 'group' && z.group_level_min != null && z.group_level_max != null

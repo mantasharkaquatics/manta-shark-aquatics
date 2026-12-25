@@ -137,38 +137,9 @@ export function addDaysYMD(dateStr: string, n: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-// Venue slot cadence: 30-min lesson + 5-min turnover.
-// Slots are generated from each zone's start_time, so cutting zones at the
-// long-break boundaries is what produces the published 20-slot day.
+// A 30-minute lesson and 5 minutes for the coach to enter progress. When
+// lessons start is lib/slots.ts: each pool has its own times.
 export const SLOT_STEP_MINUTES = 35
-
-// The teaching day: 30-min lessons on a 35-min cadence. Segment boundaries are
-// where the cadence breaks — here only once, the 10-min break after slot 12.
-export const DAY_SEGMENTS: [string, string][] = [
-  ['09:10', '16:05'],
-  ['16:15', '20:50'],
-]
 export const LESSON_MINUTES = 30
-export function daySlots(): { start: string; end: string }[] {
-  const toM = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
-  const toT = (m: number) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
-  const out: { start: string; end: string }[] = []
-  for (const [a, b] of DAY_SEGMENTS) {
-    for (let m = toM(a); m + LESSON_MINUTES <= toM(b); m += SLOT_STEP_MINUTES) out.push({ start: toT(m), end: toT(m + LESSON_MINUTES) })
-  }
-  return out
-}
-
-// Whether a lesson may START at this time ("HH:MM" or "HH:MM:SS"): one of the
-// daySlots() starts. Every booking route checks it (found 2026-10-15): they
-// tested only that the lesson fitted inside a zone, so a hand-made request
-// for 15:20 sat across the 15:00 and 15:35 slots and took both away from
-// other families -- every week of a term, through a fixed class or a move.
-// A 60-minute lesson is checked on its first half only; the second half
-// starts off the grid on purpose (as /api/bookings/hour always did).
-// The refusal is GRID_ERROR, which lib/i18n/errors.ts already translates.
-const GRID_STARTS = new Set(daySlots().map(s => s.start))
-export function isGridStart(t: string): boolean {
-  return GRID_STARTS.has(String(t).slice(0, 5))
-}
+// A start between two slots, refused by every booking route (lib/slots onZoneGrid).
 export const GRID_ERROR = 'That start time is not on the schedule. Please pick another time.'

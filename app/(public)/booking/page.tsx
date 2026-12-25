@@ -1592,7 +1592,7 @@ export default function BookingPage() {
   function coachesOnForHour(ds: string): string[] {
     const day = openings?.days[ds]
     if (!day) return []
-    const next = (t: string) => { const [h, m] = t.split(':').map(Number); const x = h * 60 + m + 35; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}` }
+    const next = (t: string) => { const [h, m] = t.split(':').map(Number); const x = h * 60 + m + SLOT_STEP_MINUTES; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}` }
     const ids = new Set<string>()
     for (const [t, list] of Object.entries(day)) {
       if (!bookableNow(ds, t)) continue

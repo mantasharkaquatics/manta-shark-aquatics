@@ -2,6 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Hold } from './fixed-classes'
 import { getTodayLA, getNowMinutesLA, formatTime12h } from './date'
+import { onZoneGrid } from './slots'
 import { TEAM_SQUAD_CAP } from './team-tiers'
 import { sendEmail } from './email'
 import { sendSms, SMS_COMPLIANCE_SUFFIX } from './sms'
@@ -125,7 +126,7 @@ export async function slotTeachable(svc: SupabaseClient, coachId: string, course
   const zones = familyZones(await getEffectiveZones(svc as any, coachId, date), await familyPools(svc, parentId))
   if (zones.legacy) return legacyHoursFit(svc as any, coachId, date, start, end)
   const zt = zoneTypeForSlug(ct?.slug || '1on1')
-  return zones.rows.some((z: any) => z.zone_type === zt && toMin(z.start_time) <= start && end <= toMin(z.end_time))
+  return zones.rows.some((z: any) => z.zone_type === zt && onZoneGrid(z, start) && end <= toMin(z.end_time))
 }
 
 /** Whether a place is free now for the first in line of this target. */

@@ -2,11 +2,13 @@
 
 import { zoneFill, bandRange } from '@/lib/zone-colors'
 
-import { formatTime12h, daySlots, getTodayLA } from '@/lib/date'
+import { formatTime12h, getTodayLA, LESSON_MINUTES } from '@/lib/date'
+import { calendarSlots, zoneStarts } from '@/lib/slots'
+import { DEFAULT_LOCATION_ID } from '@/lib/locations'
 import StudentNotesPanel from '@/components/StudentNotesPanel'
 import { CANCEL_ERROR_KEYS, BOOKING_ERROR_KEYS, BOOKING_ERROR_DATED_KEYS } from '@/lib/admin/desk-errors'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { allRows } from '@/lib/db-paging'
 import { TRIAL_PRICE_CENTS, TRIAL_HOLD_MINUTES } from '@/lib/plans'
@@ -224,40 +226,60 @@ function getMonthDates(anchor: Date): Date[] {
   return dates
 }
 
-// The grid rows ARE the real schedule: one row per bookable slot from
-// lib/date (35-minute rhythm = 30-minute lesson + 5-minute turnover, plus the
-// single 10-minute break between the two day segments). Never regenerate this
-// locally again — the parent booking page and this calendar must agree.
-const DAY_SLOTS = daySlots()
-const TIME_SLOTS = DAY_SLOTS.map(s => s.start)
-// A row owns everything from its own start until the next row starts, break
-// included, so nothing can fall into a gap between rows.
-const ROW_END: Record<string, string> = Object.fromEntries(
-  TIME_SLOTS.map((t, i) => [t, TIME_SLOTS[i + 1] ?? DAY_SLOTS[DAY_SLOTS.length - 1].end])
-)
-// Turnover strips drawn between lesson rows, same visual language as the Zones
-// editor: 7px for the 5-minute changeover, 14px and labelled for the single
-// 10-minute break after 16:05. Index i is the strip BELOW row i.
-const STRIP_PX: number[] = DAY_SLOTS.map((sl, i) => {
-  if (i + 1 >= DAY_SLOTS.length) return 0
-  const gap = timeToMinutes(DAY_SLOTS[i + 1].start) - timeToMinutes(sl.end)
-  return gap <= 0 ? 0 : gap >= 10 ? 14 : 7
-})
-const STRIP_MIN: number[] = DAY_SLOTS.map((sl, i) =>
-  i + 1 >= DAY_SLOTS.length ? 0 : timeToMinutes(DAY_SLOTS[i + 1].start) - timeToMinutes(sl.end)
-)
+// The rows of the day view: a pool's own lesson starts (lib/slots, each pool
+// its own since 2026-12-25), the pool chosen in the switch, else the first
+// pool's. With "All", a coach at another pool has lessons that start a few
+// minutes into a row: cellStart gives the cell that coach's real time.
+type Grid = {
+  slots: { start: string; end: string }[]
+  times: string[]
+  /** A row owns everything from its own start until the next row starts, so
+   *  nothing can fall into the gap between rows. */
+  rowEnd: Record<string, string>
+}
+function makeGrid(locationId?: string): Grid {
+  const slots = calendarSlots(locationId)
+  const times = slots.map(s => s.start)
+  return { slots, times, rowEnd: Object.fromEntries(times.map((t, i) => [t, times[i + 1] ?? slots[slots.length - 1].end])) }
+}
+// Turnover strips drawn between lesson rows, same as the Zones editor: thin
+// for the 5 minutes after a lesson, thicker and labelled for the pool's break.
+const gapAfter = (grid: Grid, i: number) =>
+  i + 1 < grid.slots.length ? timeToMinutes(grid.slots[i + 1].start) - timeToMinutes(grid.slots[i].end) : 0
+const stripAfter = (grid: Grid, i: number) => { const g = gapAfter(grid, i); return g <= 0 ? 0 : g >= 10 ? 14 : 7 }
+/** The options of a time list, with the value it holds even when that time is not in the list. */
+const withTimes = (list: string[], ...more: string[]) => [...new Set([...list, ...more.filter(Boolean)])].sort()
+
+/** Every lesson start to offer for a coach on one day: the coach's hours
+ *  there, and the rest of the day at the same pool's rhythm. */
+function startsForCoach(zones: any[] | null | undefined): string[] {
+  const own = (zones || []).filter((z: any) => z.zone_type === 'private' || z.zone_type === 'group')
+  const pools = [...new Set((own.length ? own : [{ location_id: DEFAULT_LOCATION_ID }]).map((z: any) => z.location_id || DEFAULT_LOCATION_ID))]
+  return withTimes(own.flatMap((z: any) => zoneStarts(z).map(minutesToTime)), ...pools.flatMap(p => calendarSlots(p).map(s => s.start)))
+}
+/** When a lesson booked in this row would start for this coach. */
+function cellStart(zones: any[] | null | undefined, grid: Grid, row: string): string {
+  const own = (zones || []).filter((z: any) => z.zone_type === 'private' || z.zone_type === 'group')
+  const from = timeToMinutes(row), to = timeToMinutes(grid.rowEnd[row])
+  const inRow = (list: number[]) => list.find(m => m >= from && m < to)
+  const open = inRow(own.flatMap((z: any) => zoneStarts(z)).sort((a, b) => a - b))
+  if (open != null) return minutesToTime(open)
+  const pools = new Set(own.map((z: any) => z.location_id || DEFAULT_LOCATION_ID))
+  const m = pools.size === 1 ? inRow(calendarSlots([...pools][0] as string).map(s => timeToMinutes(s.start))) : undefined
+  return m != null ? minutesToTime(m) : row
+}
 const GRID_ROW_PX = 80
 // Pixel height from the top of row `ri` down to the clock time `endMin`.
 // A 60-minute lesson ends five minutes BEFORE its second row's bottom — those
 // minutes are the start of the coach's 10-minute break and must stay unpainted,
 // otherwise the calendar claims the coach is busy longer than they are.
-function spanHeightPx(ri: number, endMin: number): number {
+function spanHeightPx(grid: Grid, ri: number, endMin: number): number {
   let px = 0
-  for (let i = ri; i < DAY_SLOTS.length; i++) {
-    const rs = timeToMinutes(DAY_SLOTS[i].start)
-    const re = timeToMinutes(DAY_SLOTS[i].end)
+  for (let i = ri; i < grid.slots.length; i++) {
+    const rs = timeToMinutes(grid.slots[i].start)
+    const re = timeToMinutes(grid.slots[i].end)
     if (endMin <= rs) break
-    if (endMin >= re) { px += GRID_ROW_PX + (STRIP_PX[i] || 0); continue }
+    if (endMin >= re) { px += GRID_ROW_PX + stripAfter(grid, i); continue }
     px += ((endMin - rs) / (re - rs)) * GRID_ROW_PX
     break
   }
@@ -461,6 +483,7 @@ export default function AdminBookingClient({ coaches, students, courseTypes, ini
   const [view, setView] = useState<'month' | 'day'>('month')
   // All / each pool. Shown once a second pool exists, even before it opens.
   const loc = useLocationFilterState('booking')
+  const grid = useMemo(() => makeGrid(loc.filter === 'all' ? undefined : loc.filter), [loc.filter])
   const [anchor, setAnchor] = useState(() => {
     const d = new Date()
     return new Date(d.getFullYear(), d.getMonth(), d.getDate())
@@ -548,8 +571,8 @@ export default function AdminBookingClient({ coaches, students, courseTypes, ini
   function startEditBlock() {
     if (!viewingBlock) return
     setEditAllDay(viewingBlock.start_time == null)
-    setEditStart(viewingBlock.start_time ? String(viewingBlock.start_time).slice(0, 5) : TIME_SLOTS[0])
-    setEditEnd(viewingBlock.end_time ? String(viewingBlock.end_time).slice(0, 5) : TIME_SLOTS[1])
+    setEditStart(viewingBlock.start_time ? String(viewingBlock.start_time).slice(0, 5) : grid.times[0])
+    setEditEnd(viewingBlock.end_time ? String(viewingBlock.end_time).slice(0, 5) : grid.times[1])
     setEditReason(viewingBlock.reason || '')
     setUnblockErr('')
     setEditingBlock(true)
@@ -1005,7 +1028,7 @@ export default function AdminBookingClient({ coaches, students, courseTypes, ini
     // Interval match, not equality: the second half of a 60-minute lesson
     // starts off-grid (e.g. 11:25) by design and would otherwise be invisible.
     const rowStart = timeToMinutes(time)
-    const rowEnd = timeToMinutes(ROW_END[time] || time)
+    const rowEnd = timeToMinutes(grid.rowEnd[time] || time)
     const matches = sessions.filter(s => {
       if (s.session_date !== date || s.coach_id !== coachId) return false
       const st = timeToMinutes(String(s.start_time).slice(0, 5))
@@ -1015,9 +1038,25 @@ export default function AdminBookingClient({ coaches, students, courseTypes, ini
     return matches.sort((a, b) => b.enrolled_count - a.enrolled_count)[0]
   }
 
+  // A row that holds the longer break can hold two starts: 3:35 and a lesson
+  // booked for 4:15 on the older times. The second must not vanish behind the
+  // first. An hour's own second half is not another lesson.
+  function getOtherSessions(date: string, time: string, coachId: string): Session[] {
+    const shown = getSessionAt(date, time, coachId)
+    if (!shown || shown.enrolled_count <= 0) return []
+    const from = timeToMinutes(time), to = timeToMinutes(grid.rowEnd[time] || time)
+    const groupOf = (s: Session) => (s.bookings?.[0] as any)?.lesson_group_id || s.id
+    return sessions.filter(s => {
+      const st = timeToMinutes(String(s.start_time).slice(0, 5))
+      return s.session_date === date && s.coach_id === coachId && st >= from && st < to
+        && s.enrolled_count > 0 && s.id !== shown.id && groupOf(s) !== groupOf(shown)
+    })
+  }
+
   // A 60-minute lesson keeps running through the rows BELOW the one it starts
   // in, because its second half begins off-grid. Those rows are NOT free: they
   // must not offer "+ Book", and a click there belongs to the covering lesson.
+  // `time` is the cell's own start (cellStart), not always the row's.
   function getSessionCovering(date: string, time: string, coachId: string): Session | null {
     const rowStart = timeToMinutes(time)
     const covering = sessions.filter(s => {
@@ -1104,12 +1143,14 @@ export default function AdminBookingClient({ coaches, students, courseTypes, ini
             />
           ) : (
             <DayView
+              grid={grid}
               onBookingDrop={(payload, date, time, coachId) => { setDragMove({ ...payload, to_date: date, to_time: time, to_coach_id: coachId }); setDragMoveError('') }}
               crossAccountSessionIds={crossAccountSessionIds}
               blocks={blocks}
               date={anchor}
               coaches={coaches}
               getSessionAt={getSessionAt}
+              getOtherSessions={getOtherSessions}
               getSessionCovering={getSessionCovering}
               loc={loc}
               isCoachAvailable={isCoachAvailable}
@@ -1403,7 +1444,7 @@ export default function AdminBookingClient({ coaches, students, courseTypes, ini
                         if (blockEnd <= v) setBlockEnd(minutesToTime(timeToMinutes(v) + SLOT_MINUTES))
                       }}
                       className="w-full bg-[#0d1529] border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#c9a84c]">
-                      {TIME_SLOTS.map(tm => (
+                      {withTimes(grid.times, blockStart).map(tm => (
                         <option key={tm} value={tm}>{formatTime(tm)}</option>
                       ))}
                     </select>
@@ -1412,7 +1453,7 @@ export default function AdminBookingClient({ coaches, students, courseTypes, ini
                     <label className="block text-sm text-white/60 mb-2">{t('admin.booking.block.end')}</label>
                     <select value={blockEnd} onChange={e => setBlockEnd(e.target.value)}
                       className="w-full bg-[#0d1529] border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#c9a84c]">
-                      {[...TIME_SLOTS.slice(1), minutesToTime(WORK_END * 60)].filter(tm => tm > blockStart).map(tm => (
+                      {withTimes(grid.times, minutesToTime(WORK_END * 60), blockEnd).filter(tm => tm > blockStart).map(tm => (
                         <option key={tm} value={tm}>{formatTime(tm)}</option>
                       ))}
                     </select>
@@ -1475,11 +1516,11 @@ export default function AdminBookingClient({ coaches, students, courseTypes, ini
                     <div className="grid grid-cols-2 gap-3">
                       <select value={editStart} onChange={e => { const v = e.target.value; setEditStart(v); if (editEnd <= v) setEditEnd(minutesToTime(timeToMinutes(v) + SLOT_MINUTES)) }}
                         className="w-full bg-[#0d1529] border border-white/10 rounded-lg px-3 py-2 text-white text-sm">
-                        {TIME_SLOTS.map(tm => <option key={tm} value={tm}>{formatTime(tm)}</option>)}
+                        {withTimes(grid.times, editStart).map(tm => <option key={tm} value={tm}>{formatTime(tm)}</option>)}
                       </select>
                       <select value={editEnd} onChange={e => setEditEnd(e.target.value)}
                         className="w-full bg-[#0d1529] border border-white/10 rounded-lg px-3 py-2 text-white text-sm">
-                        {[...TIME_SLOTS.slice(1), minutesToTime(WORK_END * 60)].filter(tm => tm > editStart).map(tm => <option key={tm} value={tm}>{formatTime(tm)}</option>)}
+                        {withTimes(grid.times, minutesToTime(WORK_END * 60), editEnd).filter(tm => tm > editStart).map(tm => <option key={tm} value={tm}>{formatTime(tm)}</option>)}
                       </select>
                     </div>
                   )}
@@ -1597,7 +1638,7 @@ function getNowMinutesInLA(): number {
   return parseInt(parts[0]) * 60 + parseInt(parts[1])
 }
 
-function NowLine({ ds }: { ds: string }) {
+function NowLine({ ds, grid }: { ds: string; grid: Grid }) {
   const [nowMin, setNowMin] = useState(getNowMinutesInLA)
   const lineRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -1619,12 +1660,12 @@ function NowLine({ ds }: { ds: string }) {
   const ROW_PX = 80     // min-h-20
   // Rows are no longer evenly spaced in clock time, so find the row holding
   // "now" and interpolate within it instead of dividing by a fixed step.
-  const rowIdx = TIME_SLOTS.findIndex(t => nowMin < timeToMinutes(ROW_END[t]))
+  const rowIdx = grid.times.findIndex(t => nowMin < timeToMinutes(grid.rowEnd[t]))
   if (rowIdx === -1) return null
-  const rStart = timeToMinutes(TIME_SLOTS[rowIdx])
-  const rEnd = timeToMinutes(ROW_END[TIME_SLOTS[rowIdx]])
+  const rStart = timeToMinutes(grid.times[rowIdx])
+  const rEnd = timeToMinutes(grid.rowEnd[grid.times[rowIdx]])
   const frac = nowMin <= rStart ? 0 : Math.min(1, (nowMin - rStart) / Math.max(1, rEnd - rStart))
-  const stripsAbove = STRIP_PX.slice(0, rowIdx).reduce((a, b) => a + b, 0)
+  const stripsAbove = grid.times.slice(0, rowIdx).reduce((a, _, i) => a + stripAfter(grid, i), 0)
   const top = HEADER_PX + (rowIdx + frac) * ROW_PX + stripsAbove
   const label = formatTime(minutesToTime(nowMin))
   return (
@@ -1637,13 +1678,15 @@ function NowLine({ ds }: { ds: string }) {
   )
 }
 
-function DayView({ date, coaches, getSessionAt, getSessionCovering, loc, isCoachAvailable, onSlotClick, onSessionClick, onBookingDrop, crossAccountSessionIds, blocks, onBlockClick }: {
+function DayView({ grid, date, coaches, getSessionAt, getOtherSessions, getSessionCovering, loc, isCoachAvailable, onSlotClick, onSessionClick, onBookingDrop, crossAccountSessionIds, blocks, onBlockClick }: {
+  grid: Grid
   loc: LocationFilterState
   date: Date
   blocks: Block[]
   onBlockClick: (blk: Block) => void
   coaches: Coach[]
   getSessionAt: (date: string, time: string, coachId: string) => Session | null
+  getOtherSessions: (date: string, time: string, coachId: string) => Session[]
   getSessionCovering: (date: string, time: string, coachId: string) => Session | null
   isCoachAvailable: (id: string, date: Date, time: string) => boolean
   onSlotClick: (date: string, time: string, coachId: string, lockSlug?: string) => void
@@ -1680,7 +1723,7 @@ function DayView({ date, coaches, getSessionAt, getSessionCovering, loc, isCoach
     id && tierNames[id] ? tDb(locale, 'team_tiers', id, tierNames[id]) : t('admin.booking.team')
   return (
     <div className="relative">
-      <NowLine ds={ds} />
+      <NowLine ds={ds} grid={grid} />
       {/* minmax rather than plain 1fr: with three coaches these columns are 93px
           on a phone, but they divide the width evenly however many coaches exist,
           so hiring a fourth and fifth would silently squeeze them to 56px. The
@@ -1699,44 +1742,49 @@ function DayView({ date, coaches, getSessionAt, getSessionCovering, loc, isCoach
         </div>
       </div>
       <div className="grid" style={{ gridTemplateColumns: `80px repeat(${coaches.length}, minmax(90px, 1fr))` }}>
-        {TIME_SLOTS.map((time, ri) => (
+        {grid.times.map((time, ri) => (
           <div key={time} className="contents">
             <div className="h-14 flex items-start justify-end pr-3 pt-1.5 text-xs text-white/25 border-t border-white/5">
               {formatTime(time)}
             </div>
             {coaches.map(coach => {
+              // This coach's lesson time in this row, and the minutes it owns.
+              const start = cellStart(zoneMap[coach.id], grid, time)
+              const startMin = timeToMinutes(start)
+              const lessonEndMin = startMin + LESSON_MINUTES
+              const cellEndMin = timeToMinutes(grid.rowEnd[time]) + startMin - timeToMinutes(time)
               const session = getSessionAt(ds, time, coach.id)
-              const covered = session ? null : getSessionCovering(ds, time, coach.id)
-              const available = isCoachAvailable(coach.id, date, time)
+              const covered = session ? null : getSessionCovering(ds, start, coach.id)
+              const available = isCoachAvailable(coach.id, date, start)
               const blk = blocks.find(b =>
                 b.date === ds && b.coach_id === coach.id && (
                   b.start_time == null ||
-                  (timeToMinutes(time) < timeToMinutes(String(b.end_time).slice(0, 5)) &&
-                   timeToMinutes(ROW_END[time] || time) > timeToMinutes(String(b.start_time).slice(0, 5)))
+                  (startMin < timeToMinutes(String(b.end_time).slice(0, 5)) &&
+                   cellEndMin > timeToMinutes(String(b.start_time).slice(0, 5)))
                 ))
-              const blkLabelHere = blk && (blk.start_time == null ? time === TIME_SLOTS[0] : String(blk.start_time).slice(0, 5) === time)
+              const blkLabelHere = blk && (blk.start_time == null ? ri === 0 : (m => m >= startMin && m < cellEndMin)(timeToMinutes(String(blk.start_time).slice(0, 5))))
               // An hour lesson's two halves both start inside THIS row, so there
               // is no second card to hide — the one card just grows downward.
               const gStart = session ? (session.bookings?.[0] as any)?.group_start_time : null
               const gEnd = session ? (session.bookings?.[0] as any)?.group_end_time : null
               const hourSpanPx = (session && gStart && gEnd && String(gStart).slice(0, 5) === String(session.start_time).slice(0, 5))
-                ? spanHeightPx(ri, timeToMinutes(String(gEnd).slice(0, 5)))
+                ? spanHeightPx(grid, ri, timeToMinutes(String(gEnd).slice(0, 5)) - (timeToMinutes(String(gStart).slice(0, 5)) - timeToMinutes(time)))
                 : undefined
               // A 90-minute team practice does not align to the 35-minute grid, so it
               // is one block drawn from its real start to its real end — never a set
               // of separately clickable rows.
               const slotS = timeToMinutes(time)
-              const slotE = timeToMinutes(DAY_SLOTS[ri].end)
-              const rowEndMin = timeToMinutes(ROW_END[time] || time)
+              const slotE = timeToMinutes(grid.slots[ri].end)
+              const rowEndMin = timeToMinutes(grid.rowEnd[time])
               const teamIv = (zoneMap[coach.id] || []).find((tz: any) => tz.zone_type === 'team'
                 && slotS < timeToMinutes(String(tz.end_time).slice(0, 5))
                 && rowEndMin > timeToMinutes(String(tz.start_time).slice(0, 5)))
               const teamStartMin = teamIv ? timeToMinutes(String(teamIv.start_time).slice(0, 5)) : 0
               const teamStartsHere = !!teamIv && teamStartMin >= slotS && teamStartMin < rowEndMin
               const teamTop = teamStartsHere ? Math.min(GRID_ROW_PX, Math.max(0, ((teamStartMin - slotS) / Math.max(1, slotE - slotS)) * GRID_ROW_PX)) : 0
-              const teamH = teamStartsHere && teamIv ? spanHeightPx(ri, timeToMinutes(String(teamIv.end_time).slice(0, 5))) - teamTop : 0
+              const teamH = teamStartsHere && teamIv ? spanHeightPx(grid, ri, timeToMinutes(String(teamIv.end_time).slice(0, 5))) - teamTop : 0
               const teamColor = teamIv ? (zoneFill(teamIv, tierOrder) || '#e05a4a') : '#e05a4a'
-              const hold = holds.find(h => h.coachId === coach.id && h.startMin < slotE && h.endMin > slotS)
+              const hold = holds.find(h => h.coachId === coach.id && h.startMin < lessonEndMin && h.endMin > startMin)
               const holdUntil = hold ? new Date(hold.until + 'T12:00:00').toLocaleDateString(dateTag(locale, 'en-US'), { month: 'short', day: 'numeric' }) : ''
               const holdLabel = !hold ? ''
                 : hold.family ? t('admin.booking.hold.cell', { family: hold.family, until: holdUntil })
@@ -1746,13 +1794,12 @@ function DayView({ date, coaches, getSessionAt, getSessionCovering, loc, isCoach
                   {(() => {
                     const zr = zoneMap[coach.id]
                     if (!zr) return null
-                    const m = timeToMinutes(time)
                     // Team practices are drawn below as ONE real-minute block; tinting
                     // their rows here would bring back the whole-row look.
                     // Interval overlap, not "row start inside zone": a zone that ends
                     // partway through a row must not colour the rest of it, or it
                     // visually collides with whatever really owns those minutes.
-                    const cs = timeToMinutes(DAY_SLOTS[ri].start), ce = timeToMinutes(DAY_SLOTS[ri].end)
+                    const cs = startMin, ce = lessonEndMin
                     const z = zr.find((z: any) => z.zone_type !== 'team'
                       && timeToMinutes(String(z.start_time).slice(0, 5)) < ce
                       && timeToMinutes(String(z.end_time).slice(0, 5)) > cs)
@@ -1790,20 +1837,20 @@ function DayView({ date, coaches, getSessionAt, getSessionCovering, loc, isCoach
                       {loc.nameOf(session.location_id)}
                     </button>
                   ) : session && session.enrolled_count > 0 ? (
-                    <SessionChip session={session} loc={loc} onClick={() => onSessionClick(session)} isCrossAccount={crossAccountSessionIds.has(session.id)} shiftDown={!!(blk && blkLabelHere)} spanPx={hourSpanPx} />
+                    <SessionChip session={session} loc={loc} onClick={() => onSessionClick(session)} isCrossAccount={crossAccountSessionIds.has(session.id)} shiftDown={!!(blk && blkLabelHere)} spanPx={hourSpanPx} showTime={String(session.start_time).slice(0, 5) !== time} />
                   ) : covered ? (
                     <button onClick={() => onSessionClick(covered)}
                       title={t('admin.booking.hourPart')}
                       className="absolute inset-0 cursor-pointer" />
                   ) : teamIv ? null : available ? (
-                    <button onClick={() => onSlotClick(ds, time, coach.id, (zoneMap[coach.id] || []).find((zz: any) => zz.zone_type === 'group' && timeToMinutes(String(zz.start_time).slice(0, 5)) <= timeToMinutes(time) && timeToMinutes(time) < timeToMinutes(String(zz.end_time).slice(0, 5))) ? '1on4' : undefined)}
+                    <button onClick={() => onSlotClick(ds, start, coach.id, (zoneMap[coach.id] || []).find((zz: any) => zz.zone_type === 'group' && timeToMinutes(String(zz.start_time).slice(0, 5)) <= startMin && startMin < timeToMinutes(String(zz.end_time).slice(0, 5))) ? '1on4' : undefined)}
                       onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOverKey(`${coach.id}-${time}`) }}
                       onDragLeave={() => setOverKey(k => (k === `${coach.id}-${time}` ? null : k))}
                       onDrop={e => {
                         e.preventDefault(); setOverKey(null)
                         try {
                           const payload = JSON.parse(e.dataTransfer.getData('text/plain'))
-                          if (payload && payload.session_id) onBookingDrop(payload, ds, time, coach.id)
+                          if (payload && payload.session_id) onBookingDrop(payload, ds, start, coach.id)
                         } catch {}
                       }}
                       title={hold ? holdLabel : undefined}
@@ -1816,13 +1863,20 @@ function DayView({ date, coaches, getSessionAt, getSessionCovering, loc, isCoach
                         </span>
                       ) : (
                       <span className="hidden group-hover:flex items-center gap-1 text-xs text-[#c9a84c]">
-                        <span className="text-base leading-none">+</span> {t('admin.booking.book')}
+                        <span className="text-base leading-none">+</span> {t('admin.booking.book')}{start !== time && ` ${formatTime(start)}`}
                       </span>
                       )}
                     </button>
                   ) : (
                     <div className="absolute inset-0 bg-white/[0.015]" />
                   )}
+                  {getOtherSessions(ds, time, coach.id).map(s => (
+                    <button key={s.id} onClick={() => onSessionClick(s)}
+                      className="absolute left-0.5 right-0.5 bottom-0.5 z-[3] rounded px-1.5 py-0.5 text-left text-[11px] font-bold text-white border border-white/40"
+                      style={{ backgroundColor: COURSE_COLORS[getSessionCourseType(s).slug] || '#6b7280' }}>
+                      {formatTime(String(s.start_time).slice(0, 5))} · {tDb(locale, 'course_types', s.course_type_id, getSessionCourseType(s).name)}
+                    </button>
+                  ))}
                   {blk && (
                     <>
                       <div className="absolute inset-0 pointer-events-none z-[1]"
@@ -1843,15 +1897,15 @@ function DayView({ date, coaches, getSessionAt, getSessionCovering, loc, isCoach
                 </div>
               )
             })}
-            {STRIP_PX[ri] > 0 && (
+            {stripAfter(grid, ri) > 0 && (
               <>
                 <div className="flex items-center justify-end pr-3 text-[9px] font-semibold text-white/30 leading-none"
-                  style={{ height: STRIP_PX[ri] }}>
-                  {STRIP_MIN[ri] >= 10 ? t('admin.booking.breakMin', { n: STRIP_MIN[ri] }) : ''}
+                  style={{ height: stripAfter(grid, ri) }}>
+                  {gapAfter(grid, ri) >= 10 ? t('admin.booking.breakMin', { n: gapAfter(grid, ri) }) : ''}
                 </div>
                 {coaches.map(c => (
                   <div key={`strip-${c.id}-${time}`} className="border-l border-white/5"
-                    style={{ height: STRIP_PX[ri], backgroundColor: 'rgba(255,255,255,0.045)' }} />
+                    style={{ height: stripAfter(grid, ri), backgroundColor: 'rgba(255,255,255,0.045)' }} />
                 ))}
               </>
             )}
@@ -1865,7 +1919,7 @@ function DayView({ date, coaches, getSessionAt, getSessionCovering, loc, isCoach
 // ══════════════════════════════════════════════════════════════════════
 // Session Chip
 // ══════════════════════════════════════════════════════════════════════
-function SessionChip({ session, loc, onClick, isCrossAccount, shiftDown, spanPx }: { session: Session; loc: LocationFilterState; onClick: () => void; isCrossAccount?: boolean; shiftDown?: boolean; spanPx?: number }) {
+function SessionChip({ session, loc, onClick, isCrossAccount, shiftDown, spanPx, showTime }: { showTime?: boolean; session: Session; loc: LocationFilterState; onClick: () => void; isCrossAccount?: boolean; shiftDown?: boolean; spanPx?: number }) {
   const t = useT()
   const locale = useLocale()
   if (session.enrolled_count === 0) return null
@@ -1899,7 +1953,7 @@ function SessionChip({ session, loc, onClick, isCrossAccount, shiftDown, spanPx 
         }}
         className={`absolute left-0.5 right-0.5 z-[2] ${spanPx ? '' : 'bottom-0.5'} ${shiftDown ? 'top-8' : 'top-0.5'} rounded flex flex-col items-start justify-start p-1.5 overflow-hidden ${isFull ? 'opacity-50' : ''} ${dragOk ? 'cursor-grab active:cursor-grabbing' : ''}`}
         style={{ backgroundColor: hasTrial ? '#c9a84c' : colorClass, height: spanPx ? spanPx - 4 : undefined }}>
-        <span className="text-sm font-bold leading-tight truncate w-full text-left" style={{ color: hasTrial ? '#1a2744' : '#ffffff' }}>{hasTrial ? t('common.assessment') : ctName}</span>
+        <span className="text-sm font-bold leading-tight truncate w-full text-left" style={{ color: hasTrial ? '#1a2744' : '#ffffff' }}>{showTime && `${formatTime(String(session.start_time).slice(0, 5))} · `}{hasTrial ? t('common.assessment') : ctName}</span>
         {session.bookings && session.bookings.filter(b => b.status !== 'cancelled' && b.status !== 'pending_partner').map(b => {
           const st = Array.isArray(b.students) ? b.students[0] : b.students
           const pa = Array.isArray(b.parents) ? b.parents[0] : b.parents
@@ -1942,6 +1996,18 @@ function DetailModal({ session, loc, coaches, students, onClose, supabase, onRef
   const [newCoachId, setNewCoachId] = useState('')
   const [newDate, setNewDate] = useState('')
   const [newTime, setNewTime] = useState('')
+  // The times to move to are the chosen coach's own that day: each pool has
+  // its own lesson starts (lib/slots).
+  const [newZones, setNewZones] = useState<Record<string, any[] | null>>({})
+  useEffect(() => {
+    if (!showReschedule || !newDate) return
+    let alive = true
+    fetch(`/api/admin/zones/effective?date=${newDate}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (alive) setNewZones(d?.zones || {}) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [showReschedule, newDate])
   const [rescheduling, setRescheduling] = useState(false)
   const [rescheduleError, setRescheduleError] = useState('')
   const [addQuery, setAddQuery] = useState('')
@@ -2239,7 +2305,7 @@ function DetailModal({ session, loc, coaches, students, onClose, supabase, onRef
                 className="w-full bg-[#111d38] text-white text-sm rounded-lg px-3 py-2 border border-white/10" style={{ colorScheme: 'dark' }} />
               <select value={newTime} onChange={e => setNewTime(e.target.value)}
                 className="w-full bg-[#111d38] text-white text-sm rounded-lg px-3 py-2 border border-white/10">
-                {TIME_SLOTS.map(tm => <option key={tm} value={tm}>{formatTime(tm)}</option>)}
+                {withTimes(startsForCoach(newZones[newCoachId]), newTime).map(tm => <option key={tm} value={tm}>{formatTime(tm)}</option>)}
               </select>
               {rescheduleError && <p className="text-xs text-red-300">{rescheduleError}</p>}
               <p className="text-xs text-white/40">{t('admin.booking.resched.note')}</p>

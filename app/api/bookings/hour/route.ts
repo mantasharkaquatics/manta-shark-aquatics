@@ -8,7 +8,8 @@ import { getCoachBlocks, isBlocked } from '@/lib/availability'
 import { sessionsHeldByInvites } from '@/lib/bookings/invite-holds'
 import { familyZones, getEffectiveZones } from '@/lib/zones'
 import { activeLocations, familyPools, locationParam } from '@/lib/locations'
-import { getTodayLA, getNowMinutesLA, formatTime12h, minutesUntil, daySlots, isGridStart, LESSON_MINUTES } from '@/lib/date'
+import { getTodayLA, getNowMinutesLA, formatTime12h, minutesUntil, LESSON_MINUTES, GRID_ERROR } from '@/lib/date'
+import { daySlots, zoneStarts } from '@/lib/slots'
 import { LEAD_TIME_MINUTES, isWithin24Hours, singleMaxDate, SINGLE_TOO_FAR_ERROR, FIXED_NO_RESCHEDULE_ERROR, SWIMMER_INACTIVE_ERROR } from '@/lib/booking-time'
 import { priceLesson } from '@/lib/points'
 import { applyPoints, InsufficientPoints, splitGranted, WalletInArrears, walletSummary } from '@/lib/points-wallet'
@@ -81,6 +82,15 @@ function coachFree(day: any, coachId: string, startMin: number, endMin: number) 
   if (isBlocked(day.blocks, coachId, toT(startMin), toT(endMin))) return false
   if (heldSeats(day.holds, coachId, day.date, startMin, endMin, day.courseTypeId) > 0) return false
   return !(day.busy.get(coachId) || []).some((iv: Iv) => startMin < iv.e && endMin > iv.s)
+}
+
+/** The hour starts on one of this coach's lesson starts (lib/slots). A legacy
+ *  coach has no zones to count from: the default pool's times. */
+const LEGACY_STARTS = daySlots().map(s => toMin(s.start))
+function startsOf(day: any, coachId: string): number[] {
+  const eff = day.zones.get(coachId)
+  if (!eff) return []
+  return eff.legacy ? LEGACY_STARTS : eff.rows.filter((z: any) => z.zone_type === 'private').flatMap((z: any) => zoneStarts(z, HOUR_MINUTES))
 }
 
 export async function POST(req: NextRequest) {
@@ -248,26 +258,27 @@ export async function POST(req: NextRequest) {
   const studentBusy = (a: number, b: number) => mine.some(iv => a < iv.e && b > iv.s)
 
   if (action === 'options') {
-    const slots = daySlots()
+    const startsBy = new Map<string, Set<number>>(day.coaches.map((c: any) => [c.id, new Set(startsOf(day, c.id))]))
+    const starts = [...new Set([...startsBy.values()].flatMap(x => [...x]))].sort((a, b) => a - b)
     const out: any[] = []
-    for (const sl of slots) {
-      const s1 = toMin(sl.start)
+    for (const s1 of starts) {
+      const start = toT(s1)
       const mid = s1 + LESSON_MINUTES
       const e2 = s1 + HOUR_MINUTES
-      if (minutesUntil(session_date, sl.start, today, nowMin) < LEAD_TIME_MINUTES) continue
+      if (minutesUntil(session_date, start, today, nowMin) < LEAD_TIME_MINUTES) continue
       if (studentBusy(s1, e2)) continue
       // Relay removed 2026-07-29 (owner decision): a 60-minute lesson is taught by
       // ONE coach from start to finish. An hour nobody can cover alone is simply
       // not offered — we no longer stitch two coaches together to fill it.
       const both = day.coaches
-        .filter((c: any) => coachFree(day, c.id, s1, mid) && coachFree(day, c.id, mid, e2))
+        .filter((c: any) => startsBy.get(c.id)!.has(s1) && coachFree(day, c.id, s1, mid) && coachFree(day, c.id, mid, e2))
         .map((c: any) => c.id)
       if (both.length === 0) continue
       const combos = both.map((id: string) => ({ coach1_id: id, coach2_id: id, relay: false }))
       out.push({
-        start_time: sl.start, mid_time: toT(mid), end_time: toT(e2),
-        label: `${formatTime12h(sl.start)} – ${formatTime12h(toT(e2))}`,
-        is_current: session_date === currentDate && sl.start === currentStart,
+        start_time: start, mid_time: toT(mid), end_time: toT(e2),
+        label: `${formatTime12h(start)} – ${formatTime12h(toT(e2))}`,
+        is_current: session_date === currentDate && start === currentStart,
         options: combos.map((c: any) => ({ ...c, coach1_name: nameOf(c.coach1_id), coach2_name: nameOf(c.coach2_id) })),
       })
     }
@@ -303,8 +314,6 @@ export async function POST(req: NextRequest) {
     const s1 = toMin(start_time)
     const mid = s1 + LESSON_MINUTES
     const e2 = s1 + HOUR_MINUTES
-    if (!isGridStart(start_time))
-      return NextResponse.json({ error: 'That start time is not on the schedule.' }, { status: 400 })
     if (minutesUntil(session_date, start_time, today, nowMin) < LEAD_TIME_MINUTES)
       return NextResponse.json({ error: 'Bookings must be made at least 30 minutes before the lesson starts.' }, { status: 400 })
     if (studentBusy(s1, e2))
@@ -321,6 +330,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'The first half is no longer available. Please pick another time.' }, { status: 409 })
     if (!coachFree(day, coach2_id, mid, e2))
       return NextResponse.json({ error: 'The second half is no longer available. Please pick another time.' }, { status: 409 })
+    if (!startsOf(day, coach1_id).includes(s1))
+      return NextResponse.json({ error: GRID_ERROR }, { status: 400 })
 
     // The price. Worked out here, from the hour's start time, and never sent by
     // the client. A cross-account 1-on-2 charges nobody yet -- each family pays
@@ -527,8 +538,6 @@ export async function POST(req: NextRequest) {
     const s1 = toMin(start_time)
     const mid = s1 + LESSON_MINUTES
     const e2 = s1 + HOUR_MINUTES
-    if (!isGridStart(start_time))
-      return NextResponse.json({ error: 'That start time is not on the schedule.' }, { status: 400 })
     if (minutesUntil(session_date, start_time, today, nowMin) < LEAD_TIME_MINUTES)
       return NextResponse.json({ error: 'Bookings must be made at least 30 minutes before the lesson starts.' }, { status: 400 })
 
@@ -570,6 +579,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'The first half is no longer available. Please pick another time.' }, { status: 409 })
     if (!coachFree(day, coach2_id, mid, e2))
       return NextResponse.json({ error: 'The second half is no longer available. Please pick another time.' }, { status: 409 })
+    if (!startsOf(day, coach1_id).includes(s1))
+      return NextResponse.json({ error: GRID_ERROR }, { status: 400 })
 
     // Move in place: the bookings keep their ids, their points and their group
     // link. A reschedule is the same lesson at a new time, so it is not
