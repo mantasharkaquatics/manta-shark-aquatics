@@ -7,7 +7,7 @@ export default function PrivacyPolicyPage() {
     <LegalPage
       title="Privacy Policy"
       subtitle="What information we collect and how we use it."
-      meta="Last updated: November 5, 2026"
+      meta="Last updated: December 25, 2026"
     >
         <p>
           Manta Shark Aquatics (&quot;we&quot;, &quot;us&quot;, &quot;our&quot;) values your privacy. This Privacy Policy explains how we
@@ -89,7 +89,8 @@ export default function PrivacyPolicyPage() {
             Code&quot;, you consent to receive text messages from Manta Shark Aquatics: a one-time
             verification passcode, a reminder the day before each lesson you book, a message if we have
             to cancel a lesson that starts within the next 48 hours, a message when a place opens on a
-            waitlist you joined, and occasional notices about your account (for example, when the phone
+            waitlist you joined, occasional school notices that affect your lessons (for example, a
+            pool closure or a schedule change), and occasional notices about your account (for example, when the phone
             number on your account changes). We do not
             send marketing or promotional text messages.
           </li>

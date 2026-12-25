@@ -7,6 +7,9 @@ import { SCHOOL_MAILING_ADDRESS, SITE_URL } from '@/lib/site-config'
 import { unsubscribeToken, unsubscribePageUrl, unsubscribeHeaders } from '@/lib/unsubscribe'
 import { createHmac, timingSafeEqual } from 'crypto'
 import { getTodayLA } from '@/lib/date'
+import { sendSms } from '@/lib/sms'
+import { LEGAL_VERSIONS } from '@/lib/legal'
+import { smsHourOk, smsText } from '@/lib/announcement-sms'
 
 /* Announcements the desk writes on Admin > 公告 (owner, 2026-10-28) for the
    app's 學校公告 list. docs/migration-app-inbox.sql. Written in the desk's own
@@ -40,8 +43,8 @@ import { getTodayLA } from '@/lib/date'
    (in the list and in the email) for the ones that matter. The desk can
    remind only the families who have not seen it, by push and email, by
    hand or once by itself remind_after_hours after posting
-   (remindDueAnnouncements, run by the 15-minute cleanup cron). No text
-   message: the SMS terms do not cover announcements.
+   (remindDueAnnouncements, run by the 15-minute cleanup cron). Reminders
+   are push and email only.
 
    Scheduled, edited (owner, 2026-12-21; docs/migration-announcement-
    schedule.sql): an announcement can wait (pending) for send_at; families
@@ -49,7 +52,18 @@ import { getTodayLA } from '@/lib/date'
    (sendDueAnnouncements), with the push / email chosen then (want_push /
    want_email), and its created_at becomes the moment it went. The words can
    be changed after posting (edited_at); what was pushed or emailed stays as
-   it was sent. A test copy can be emailed to the desk's own address. */
+   it was sent. A test copy can be emailed to the desk's own address.
+
+   Text messages (owner, 2026-12-25; docs/migration-announcement-sms.sql):
+   a school notice (never an offer) can also be texted to the main phone of
+   families whose SMS terms list school notices, 8 AM to 9 PM only --
+   lib/announcement-sms.ts has the rules and the words. A test text goes to
+   the school's own ADMIN_ALERT_PHONE.
+
+   What each family can get is on AnnFamily: `push` (none = no app, off =
+   the app but notifications not allowed, on = school notices, news = offers
+   too: someone in the family turned on 學校公告與活動), `subscribed` (the
+   newsletter, for offer emails) and `sms`. */
 
 export type AnnouncementKind = 'notice' | 'promo'
 export type Audience = 'all' | 'some'
@@ -86,12 +100,16 @@ export type DeskAnnouncement = Announcement & {
   send_at?: string | null
   want_push?: boolean
   want_email?: boolean
+  want_sms?: boolean
+  texted_at?: string | null
+  sms_count?: number | null
   edited_at?: string | null
 }
 
 const FAMILY_COLS = 'id, title, body, pinned, expires_at, created_at'
 const READ_COLS = FAMILY_COLS + ', audience, recipients, excluded, needs_ack'
 const DESK_COLS = FAMILY_COLS + ', pushed_at, push_count, audience, recipients, excluded, kind, emailed_at, email_count, needs_ack, remind_after_hours, auto_reminded_at, reminders, pending, send_at, want_push, want_email, edited_at'
+const SMS_COLS = ', want_sms, texted_at, sms_count'
 
 type Reach = { audience?: Audience | null; recipients?: string[] | null; excluded?: string[] | null }
 
@@ -124,8 +142,11 @@ export async function activeAnnouncements(svc: SupabaseClient, parentId: string)
 
 /** Every announcement not taken down, for the desk. */
 export async function allAnnouncements(svc: SupabaseClient): Promise<DeskAnnouncement[]> {
-  const { data, error } = await svc.from('announcements').select(DESK_COLS)
+  const read = (cols: string) => svc.from('announcements').select(cols)
     .is('deleted_at', null).order('created_at', { ascending: false }).limit(200)
+  let { data, error } = await read(DESK_COLS + SMS_COLS)
+  // Before docs/migration-announcement-sms.sql.
+  if (error) ({ data, error } = await read(DESK_COLS))
   if (error) throw new Error(error.message)
   return (data || []) as unknown as DeskAnnouncement[]
 }
@@ -140,25 +161,50 @@ export type AnnFamily = {
   swimmers: string[]
   blocked: boolean
   subscribed: boolean
+  /** A phone with the app that allows notifications (school notices). */
   hasApp: boolean
+  /** none: no app; off: the app, notifications not allowed; on: school
+   *  notices; news: offers too. */
+  push: PushReach
+  /** Can be texted a school notice: a phone and the SMS terms that list it. */
+  sms: boolean
+}
+
+export type PushReach = 'none' | 'off' | 'on' | 'news'
+
+type ParentRow = { id: string; first_name: string | null; last_name: string | null; email: string | null; phone?: string | null; sms_terms_version?: string | null; newsletter_subscribed: boolean | null; announcements_blocked: boolean | null; deletion_requested_at: string | null }
+const PARENT_COLS = 'id, first_name, last_name, email, phone, newsletter_subscribed, announcements_blocked, deletion_requested_at'
+
+/** Can this family be texted a school notice? */
+function smsOk(p: { phone?: string | null; sms_terms_version?: string | null }): boolean {
+  return !!p.phone?.trim() && !!p.sms_terms_version && p.sms_terms_version >= LEGAL_VERSIONS.sms
 }
 
 /** Every family account (not one asking to be deleted), by name. */
 export async function announcementFamilies(svc: SupabaseClient): Promise<AnnFamily[]> {
-  const [pars, kids, phones] = await Promise.all([
-    allRows(() => svc.from('parents').select('id, first_name, last_name, email, newsletter_subscribed, announcements_blocked, deletion_requested_at').order('id')),
+  const [first, kids, phones, news] = await Promise.all([
+    allRows(() => svc.from('parents').select(PARENT_COLS + ', sms_terms_version').order('id')),
     allRows(() => svc.from('students').select('id, full_name, parent_id').order('id')),
-    allRows(() => svc.from('push_devices').select('id, parent_id').eq('permission', true).order('id')),
+    allRows(() => svc.from('push_devices').select('id, parent_id, auth_user_id, permission').order('id')),
+    allRows(() => svc.from('push_settings').select('auth_user_id').eq('news', true).order('auth_user_id')),
   ])
+  // Before docs/migration-announcement-sms.sql: no one can be texted yet.
+  const pars = first.error ? await allRows(() => svc.from('parents').select(PARENT_COLS).order('id')) : first
   if (pars.error) throw new Error(pars.error.message || String(pars.error))
   const byParent = new Map<string, string[]>()
   for (const s of kids.data as { full_name: string | null; parent_id: string | null }[]) {
     if (!s.parent_id || !s.full_name) continue
     byParent.set(s.parent_id, [...(byParent.get(s.parent_id) || []), s.full_name])
   }
-  const app = new Set((phones.data as { parent_id: string }[]).map(r => r.parent_id))
-  type P = { id: string; first_name: string | null; last_name: string | null; email: string | null; newsletter_subscribed: boolean | null; announcements_blocked: boolean | null; deletion_requested_at: string | null }
-  return (pars.data as P[])
+  const newsOn = new Set(((news.error ? [] : news.data) as { auth_user_id: string }[]).map(r => r.auth_user_id))
+  const reachOfFamily = new Map<string, PushReach>()
+  const rank: Record<PushReach, number> = { none: 0, off: 1, on: 2, news: 3 }
+  for (const d of (phones.error ? [] : phones.data) as { parent_id: string; auth_user_id: string; permission: boolean }[]) {
+    const r: PushReach = !d.permission ? 'off' : newsOn.has(d.auth_user_id) ? 'news' : 'on'
+    const was = reachOfFamily.get(d.parent_id) || 'none'
+    if (rank[r] > rank[was]) reachOfFamily.set(d.parent_id, r)
+  }
+  return (pars.data as ParentRow[])
     .filter(p => !p.deletion_requested_at)
     .map(p => ({
       id: p.id,
@@ -167,7 +213,9 @@ export async function announcementFamilies(svc: SupabaseClient): Promise<AnnFami
       swimmers: byParent.get(p.id) || [],
       blocked: !!p.announcements_blocked,
       subscribed: !!p.newsletter_subscribed,
-      hasApp: app.has(p.id),
+      hasApp: ['on', 'news'].includes(reachOfFamily.get(p.id) || 'none'),
+      push: reachOfFamily.get(p.id) || 'none',
+      sms: smsOk(p),
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -273,6 +321,43 @@ export async function emailAnnouncement(svc: SupabaseClient, a: Pick<Announcemen
 
 // ---------------------------------------------------------------------------
 // Who saw it
+
+/** Text a school notice to the families that can be texted, one message per
+ *  phone number. Returns how many Twilio accepted. Paced lightly: Twilio's
+ *  messaging service queues what it cannot send at once. */
+export async function textAnnouncement(svc: SupabaseClient, a: Pick<Announcement, 'title' | 'body'>, families: AnnFamily[]): Promise<number> {
+  const ids = families.filter(f => f.sms && !f.blocked).map(f => f.id)
+  if (!ids.length) return 0
+  const { data } = await svc.from('parents').select('id, phone, sms_terms_version').in('id', ids)
+  const msg = smsText(a.title, a.body)
+  const seen = new Set<string>()
+  let sent = 0
+  for (const p of (data || []) as { id: string; phone: string | null; sms_terms_version: string | null }[]) {
+    if (!smsOk(p)) continue
+    const to = p.phone!.trim()
+    if (seen.has(to)) continue
+    seen.add(to)
+    const r = await sendSms(to, msg)
+    if (r.ok && r.sid) sent++
+    else if (!r.ok) console.warn('[announcements] text not sent', p.id, r.code ?? '')
+    await pause(120)
+  }
+  return sent
+}
+
+/** A test text to the school's own phone (ADMIN_ALERT_PHONE). */
+export async function textTest(a: Pick<Announcement, 'title' | 'body'>): Promise<{ ok: boolean; to: string | null }> {
+  const to = process.env.ADMIN_ALERT_PHONE?.trim() || null
+  if (!to) return { ok: false, to: null }
+  const r = await sendSms(to, '[TEST] ' + smsText(a.title, a.body))
+  return { ok: r.ok, to }
+}
+
+/** The school's test phone, shown as its last four digits. */
+export function testPhoneHint(): string | null {
+  const d = (process.env.ADMIN_ALERT_PHONE || '').replace(/\D/g, '')
+  return d.length >= 4 ? '•••' + d.slice(-4) : null
+}
 
 function linkSecret(): string | null {
   return process.env.UNSUBSCRIBE_SECRET || process.env.CRON_SECRET || null
@@ -403,13 +488,17 @@ export async function remindDueAnnouncements(svc: SupabaseClient): Promise<numbe
 /** Push and email an announcement that has just become visible, to the
  *  families it is for that are not blocked now. Push is done before this
  *  returns; the emails are handed back to run after the answer. */
-export async function dispatchAnnouncement(svc: SupabaseClient, id: string, opts: { push: boolean; email: boolean }): Promise<{ reach: number; pushed: number | null; emailing: boolean; sendEmails: () => Promise<void> } | null> {
+export async function dispatchAnnouncement(svc: SupabaseClient, id: string, opts: { push: boolean; email: boolean; sms?: boolean }): Promise<{ reach: number; pushed: number | null; emailing: boolean; texting: boolean; sendLater: () => Promise<void> } | null> {
   const { data } = await svc.from('announcements').select(DESK_COLS).eq('id', id).maybeSingle()
   if (!data) return null
   const a = data as unknown as DeskAnnouncement
   const families = await announcementFamilies(svc)
-  const reach = reachOf(a, families).filter(f => !f.blocked).map(f => f.id)
+  const live = reachOf(a, families).filter(f => !f.blocked)
+  const reach = live.map(f => f.id)
   const kind: AnnouncementKind = a.kind === 'promo' ? 'promo' : 'notice'
+  // Never an offer; never at night (a scheduled one released late, say).
+  const texting = !!opts.sms && kind === 'notice' && smsHourOk() && live.some(f => f.sms)
+  if (opts.sms && !texting) await svc.from('announcements').update({ texted_at: new Date().toISOString(), sms_count: 0 }).eq('id', id)
   let pushed: number | null = null
   if (opts.push && reach.length) {
     pushed = await pushAnnouncement(svc, a, reach, kind)
@@ -424,7 +513,16 @@ export async function dispatchAnnouncement(svc: SupabaseClient, id: string, opts
     })
     await svc.from('announcements').update({ emailed_at: new Date().toISOString(), email_count: n }).eq('id', id)
   }
-  return { reach: reach.length, pushed, emailing, sendEmails }
+  const sendTexts = async () => {
+    if (!texting) return
+    const n = await textAnnouncement(svc, a, live).catch(e => {
+      console.error('[announcements] text', e instanceof Error ? e.message : e)
+      return 0
+    })
+    await svc.from('announcements').update({ texted_at: new Date().toISOString(), sms_count: n }).eq('id', id)
+  }
+  const sendLater = async () => { await Promise.all([sendTexts(), sendEmails()]) }
+  return { reach: reach.length, pushed, emailing, texting, sendLater }
 }
 
 /** Make a waiting announcement visible now and send it. Claimed with
@@ -435,7 +533,8 @@ export async function releaseAnnouncement(svc: SupabaseClient, id: string) {
     .eq('id', id).eq('pending', true).is('deleted_at', null).select('id, want_push, want_email')
   const row = (claimed || [])[0] as { id: string; want_push: boolean; want_email: boolean } | undefined
   if (!row) return null
-  return dispatchAnnouncement(svc, id, { push: row.want_push, email: row.want_email })
+  const { data: t } = await svc.from('announcements').select('want_sms').eq('id', id).maybeSingle()
+  return dispatchAnnouncement(svc, id, { push: row.want_push, email: row.want_email, sms: !!(t as { want_sms?: boolean } | null)?.want_sms })
 }
 
 /** The cron's pass: scheduled announcements whose time has come. */
@@ -447,7 +546,7 @@ export async function sendDueAnnouncements(svc: SupabaseClient): Promise<number>
   for (const { id } of (data || []) as { id: string }[]) {
     const r = await releaseAnnouncement(svc, id).catch(e => { console.error('[announcements] scheduled send', e instanceof Error ? e.message : e); return null })
     if (!r) continue
-    await r.sendEmails()
+    await r.sendLater()
     n++
   }
   return n

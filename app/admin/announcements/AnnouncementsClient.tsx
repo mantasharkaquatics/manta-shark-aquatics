@@ -5,7 +5,8 @@ import AlertModal from '@/components/AlertModal'
 import { useT, useLocale } from '@/lib/i18n/provider'
 import { dateTag } from '@/lib/i18n'
 import Icon from '@/components/ui/Icon'
-import { Btn, Chip, ChoiceCards, Segmented, Step, SwitchRow, inputCls } from './ui'
+import { Btn, ChannelRow, Chip, ChoiceCards, Dialog, Segmented, Step, SwitchRow, Tag, inputCls } from './ui'
+import { smsHourOk, smsScheduleOk, smsSegments, smsText } from '@/lib/announcement-sms'
 
 /* Admin > 公告 (owner, 2026-10-28; who gets it 2026-12-20; lib/announcements.ts).
    What the desk writes here shows in the 訊息 > 通知 list of the families it is
@@ -30,7 +31,16 @@ import { Btn, Chip, ChoiceCards, Segmented, Step, SwitchRow, inputCls } from './
    be narrowed by level, coach, Swim Team, fixed class or a lesson in the
    next two weeks before ticking; 寄測試信給我 sends a [TEST] copy to the
    admin's own address; 修改 changes the words afterwards (and, while it
-   waits, the time and how it goes). */
+   waits, the time and how it goes).
+
+   2026-12-25 (owner: "push, email and SMS, clear buttons, nobody sends by
+   mistake"): step 3 is three channels, each a big ON / OFF card with how
+   many it reaches, or why it cannot be used (簡訊: school notices only,
+   8 AM - 9 PM; lib/announcement-sms.ts). Every family row says what it can
+   get (push, newsletter, text) and the list filters by it. 發佈 opens a
+   centred confirm listing each channel's count; with a text it must be
+   ticked again, and 確定 arms a second after it opens, so a double click
+   on 發佈 cannot send. */
 
 type Row = {
   id: string; title: string; body: string; pinned: boolean; expires_at: string | null
@@ -41,10 +51,12 @@ type Row = {
   reminders?: { at: string; auto: boolean; push: number | null; email: boolean; families: number }[]
   stats?: { reach: number; seen: number; acked: number } | null
   pending?: boolean; send_at?: string | null; want_push?: boolean; want_email?: boolean; edited_at?: string | null
+  want_sms?: boolean; texted_at?: string | null; sms_count?: number | null
 }
 type ReadRow = Family & { phone: string | null; seen_at: string | null; via: ('app' | 'web' | 'email')[]; acked_at: string | null }
 type Family = {
   id: string; name: string; email: string | null; swimmers: string[]; blocked: boolean; subscribed: boolean; hasApp: boolean
+  push?: 'none' | 'off' | 'on' | 'news'; sms?: boolean
   levels?: number[]; coaches?: string[]; team?: boolean; fixed?: boolean; soon?: boolean
 }
 type Coach = { id: string; name: string }
@@ -87,7 +99,11 @@ export default function AnnouncementsClient() {
   const [fTeam, setFTeam] = useState(false)
   const [fFixed, setFFixed] = useState(false)
   const [fSoon, setFSoon] = useState(false)
-  const [fApp, setFApp] = useState(false)
+  const [fReach, setFReach] = useState<'' | 'app' | 'news' | 'noapp' | 'mail' | 'sms'>('')
+  const [sms, setSms] = useState(false)
+  const [smsTick, setSmsTick] = useState(false)
+  const [armed, setArmed] = useState(false)
+  const [testPhone, setTestPhone] = useState<string | null>(null)
   const [later, setLater] = useState(false)
   const [sendAt, setSendAt] = useState('')
   const [testing, setTesting] = useState(false)
@@ -96,11 +112,20 @@ export default function AnnouncementsClient() {
   const [busy, setBusy] = useState(false)
   const [confirmPost, setConfirmPost] = useState(false)
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
+  const [sendAsk, setSendAsk] = useState<string | null>(null)
   const [blocking, setBlocking] = useState<string | null>(null)
   const [alertMsg, setAlertMsg] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [untilOn, setUntilOn] = useState(false)
-  const [now] = useState(() => Date.now())
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(id) }, [])
+  // The confirm's 確定 arms a second after it opens: a double click on 發佈
+  // lands on nothing.
+  useEffect(() => {
+    if (!confirmPost) return
+    const id = setTimeout(() => setArmed(true), 1000)
+    return () => { clearTimeout(id); setArmed(false) }
+  }, [confirmPost])
 
   const load = useCallback(async () => {
     const r = await fetch('/api/admin/announcements', { cache: 'no-store' }).catch(() => null)
@@ -115,6 +140,7 @@ export default function AnnouncementsClient() {
     const fs: Family[] = got.families || []
     setFamilies(fs)
     setCoaches(got.coaches || [])
+    setTestPhone(got.testPhone || null)
     if (reset === 'all') setTicked(new Set(fs.filter(f => !f.blocked).map(f => f.id)))
     else if (reset === 'some') setTicked(new Set())
   }, [t])
@@ -128,8 +154,11 @@ export default function AnnouncementsClient() {
   const reach = useMemo(() => (families || []).filter(f => !f.blocked && ticked.has(f.id)), [families, ticked])
   const blockedCount = (families || []).filter(f => f.blocked).length
   const leftOut = audience === 'all' ? (families || []).filter(f => !f.blocked && !ticked.has(f.id)).length : 0
-  const appCount = reach.filter(f => f.hasApp).length
+  const appCount = reach.filter(f => (kind === 'promo' ? f.push === 'news' : f.hasApp)).length
   const mailCount = reach.filter(f => f.email && (kind === 'notice' || f.subscribed)).length
+  const smsCount = reach.filter(f => f.sms).length
+  const smsMsg = smsText(title || '…', body)
+  const smsParts = smsSegments(smsMsg)
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -137,11 +166,12 @@ export default function AnnouncementsClient() {
       (!q || [f.name, f.email || '', ...f.swimmers].some(s => s.toLowerCase().includes(q)))
       && (!fLevel || (f.levels || []).includes(fLevel))
       && (!fCoach || (f.coaches || []).includes(fCoach))
-      && (!fTeam || f.team) && (!fFixed || f.fixed) && (!fSoon || f.soon) && (!fApp || f.hasApp))
-  }, [families, search, fLevel, fCoach, fTeam, fFixed, fSoon, fApp])
-  const filtering = !!(search.trim() || fLevel || fCoach || fTeam || fFixed || fSoon || fApp)
+      && (!fTeam || f.team) && (!fFixed || f.fixed) && (!fSoon || f.soon)
+      && (!fReach || (fReach === 'app' ? f.hasApp : fReach === 'news' ? f.push === 'news' : fReach === 'noapp' ? !f.hasApp : fReach === 'mail' ? f.subscribed : !!f.sms)))
+  }, [families, search, fLevel, fCoach, fTeam, fFixed, fSoon, fReach])
+  const filtering = !!(search.trim() || fLevel || fCoach || fTeam || fFixed || fSoon || fReach)
   const levelsThere = useMemo(() => [...new Set((families || []).flatMap(f => f.levels || []))].sort((x, y) => x - y), [families])
-  const clearFilters = () => { setSearch(''); setFLevel(0); setFCoach(''); setFTeam(false); setFFixed(false); setFSoon(false); setFApp(false) }
+  const clearFilters = () => { setSearch(''); setFLevel(0); setFCoach(''); setFTeam(false); setFFixed(false); setFSoon(false); setFReach('') }
 
   function pickAudience(a: 'all' | 'some') {
     if (a === audience) return
@@ -186,7 +216,7 @@ export default function AnnouncementsClient() {
     const r = await fetch('/api/admin/announcements', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        title, body, pinned, push, email, kind, audience, picked,
+        title, body, pinned, push, email, kind, audience, picked, sms: smsOn,
         needs_ack: needsAck, remind_after_hours: (push || email) && remindAfter ? remindAfter : null,
         send_at: later && sendAt ? new Date(sendAt).toISOString() : null,
         expires_at: untilOn && until ? new Date(until + 'T23:59:00').toISOString() : null,
@@ -195,30 +225,31 @@ export default function AnnouncementsClient() {
     setBusy(false); setConfirmPost(false)
     const d = r ? await r.json().catch(() => ({})) : {}
     if (!r || !r.ok) {
-      setAlertMsg(t(d.code === 'bad_expiry' ? 'admin.ann.err.expiry' : d.code === 'nobody' ? 'admin.ann.err.nobody' : d.code === 'bad_send_at' ? 'admin.ann.err.sendAt' : 'admin.ann.err.save'))
+      setAlertMsg(t(d.code === 'bad_expiry' ? 'admin.ann.err.expiry' : d.code === 'nobody' ? 'admin.ann.err.nobody' : d.code === 'bad_send_at' ? 'admin.ann.err.sendAt' : d.code === 'sms_quiet' ? 'admin.ann.err.smsQuiet' : d.code === 'sms_promo' ? 'admin.ann.err.smsPromo' : 'admin.ann.err.save'))
       return
     }
-    setTitle(''); setBody(''); setPinned(false); setUntil(''); setUntilOn(false); setNeedsAck(false); setRemindAfter(0); setLater(false); setSendAt(''); setTestNote(null)
+    setTitle(''); setBody(''); setPinned(false); setUntil(''); setUntilOn(false); setNeedsAck(false); setRemindAfter(0); setLater(false); setSendAt(''); setTestNote(null); setSms(false); setSmsTick(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
     if (d.scheduled) { setDone(t('admin.ann.scheduledDone', { n: d.reach, date: when(d.scheduled) })); load(); return }
     const parts = [t('admin.ann.postedTo', { n: d.reach })]
     if (d.pushed != null) parts.push(t('admin.ann.donePushed', { n: d.pushed }))
     if (d.emailing) parts.push(t('admin.ann.doneEmailing'))
+    if (d.texting) parts.push(t('admin.ann.doneTexting'))
     setDone(parts.join(' '))
     load()
-    if (d.emailing) setTimeout(load, 60000)
+    if (d.emailing || d.texting) setTimeout(load, 60000)
   }
 
   async function sendTest() {
     setTesting(true); setTestNote(null)
     const r = await fetch('/api/admin/announcements', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ test: true, title, body, kind, needs_ack: needsAck }),
+      body: JSON.stringify({ test: true, title, body, kind, needs_ack: needsAck, sms: smsOn }),
     }).catch(() => null)
     setTesting(false)
     const d = r ? await r.json().catch(() => ({})) : {}
     if (!r || !r.ok) { setAlertMsg(t(d.code === 'no_email' ? 'admin.ann.err.noEmail' : 'admin.ann.err.test')); return }
-    setTestNote(t('admin.ann.testSent', { to: d.to }))
+    setTestNote([t('admin.ann.testSent', { to: d.to }), d.phone ? t('admin.ann.testTexted', { to: d.phone }) : '', d.smsFailed ? t('admin.ann.testTextFailed') : ''].filter(Boolean).join(' '))
   }
 
   async function sendNow(id: string) {
@@ -226,10 +257,11 @@ export default function AnnouncementsClient() {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ send_now: id }),
     }).catch(() => null)
     const d = r ? await r.json().catch(() => ({})) : {}
-    if (!r || !r.ok) { setAlertMsg(t('admin.ann.err.save')); load(); return }
+    if (!r || !r.ok) { setAlertMsg(t(d.code === 'sms_quiet' ? 'admin.ann.err.smsQuietNow' : 'admin.ann.err.save')); load(); return }
     const parts = [t('admin.ann.postedTo', { n: d.reach })]
     if (d.pushed != null) parts.push(t('admin.ann.donePushed', { n: d.pushed }))
     if (d.emailing) parts.push(t('admin.ann.doneEmailing'))
+    if (d.texting) parts.push(t('admin.ann.doneTexting'))
     setDone(parts.join(' '))
     load()
   }
@@ -255,9 +287,14 @@ export default function AnnouncementsClient() {
 
   const minLater = localInput(new Date(now + 5 * 60000).toISOString())
   const timeOk = !later || (!!sendAt && sendAt > minLater)
+  // Why a text cannot go: an offer, the night, a scheduled time outside 8 AM - 8:30 PM.
+  const smsWhy = kind === 'promo' ? t('admin.ann.smsNoPromo')
+    : later ? (sendAt && timeOk && !smsScheduleOk(new Date(sendAt)) ? t('admin.ann.smsLateSchedule') : null)
+    : !smsHourOk(new Date(now)) ? t('admin.ann.smsNight') : null
+  const smsOn = sms && !smsWhy
   const missing = [!title.trim() && t('admin.ann.need.title'), families != null && reach.length === 0 && t('admin.ann.need.who'), !timeOk && t('admin.ann.need.time')].filter(Boolean) as string[]
   const canPost = missing.length === 0 && families != null
-  const channels = [t('admin.ann.sum.list'), push && t('admin.ann.sum.push', { n: appCount }), email && t('admin.ann.sum.email', { n: mailCount })].filter(Boolean).join(' · ')
+  const channels = [t('admin.ann.sum.list'), push && t('admin.ann.sum.push', { n: appCount }), email && t('admin.ann.sum.email', { n: mailCount }), smsOn && t('admin.ann.sum.sms', { n: smsCount })].filter(Boolean).join(' · ')
   const whenText = later ? (sendAt && timeOk ? t('admin.ann.sum.at', { date: when(new Date(sendAt).toISOString()) }) : t('admin.ann.sum.atUnset')) : t('admin.ann.sum.now')
 
   return (
@@ -290,7 +327,7 @@ export default function AnnouncementsClient() {
             <span className="block text-gray-200 text-sm font-medium mb-1.5">{t('admin.ann.body')}</span>
             <textarea className={inputCls} rows={5} value={body} maxLength={4000} placeholder={t('admin.ann.bodyPh')} onChange={e => setBody(e.target.value)} />
           </label>
-          <ChoiceCards label={t('admin.ann.kind')} value={kind} onChange={setKind} options={[
+          <ChoiceCards label={t('admin.ann.kind')} value={kind} onChange={v => { setKind(v); if (v === 'promo') setSms(false) }} options={[
             { value: 'notice', label: t('admin.ann.kindNotice'), desc: t('admin.ann.kindNoticeNote'), icon: 'school' },
             { value: 'promo', label: t('admin.ann.kindPromo'), desc: t('admin.ann.kindPromoNote'), icon: 'gift' },
           ]} />
@@ -337,7 +374,12 @@ export default function AnnouncementsClient() {
                   <Chip on={fTeam} onClick={() => setFTeam(!fTeam)}>{t('admin.ann.f.team')}</Chip>
                   <Chip on={fFixed} onClick={() => setFFixed(!fFixed)}>{t('admin.ann.f.fixed')}</Chip>
                   <Chip on={fSoon} onClick={() => setFSoon(!fSoon)}>{t('admin.ann.f.soon')}</Chip>
-                  <Chip on={fApp} onClick={() => setFApp(!fApp)}>{t('admin.ann.f.app')}</Chip>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[13px] text-gray-400 mr-1">{t('admin.ann.f.reach')}</span>
+                  {(['app', 'news', 'noapp', 'mail', 'sms'] as const).map(k => (
+                    <Chip key={k} on={fReach === k} onClick={() => setFReach(fReach === k ? '' : k)}>{t('admin.ann.f.r.' + k)}</Chip>
+                  ))}
                   {filtering && <Btn size="sm" variant="quiet" icon="close" onClick={clearFilters}>{t('admin.ann.f.clear')}</Btn>}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -361,8 +403,9 @@ export default function AnnouncementsClient() {
                             <span className="truncate">{f.name}</span>
                             {f.blocked && <span className="no-underline shrink-0 inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[12px] text-red-300"><Icon name="ban" size={13} />{t('admin.ann.blockedTag')}</span>}
                           </span>
-                          <span className="block text-[13px] text-gray-400 truncate">
-                            {[f.swimmers.join(', '), f.hasApp ? t('admin.ann.hasApp') : '', f.subscribed ? t('admin.ann.subscribed') : ''].filter(Boolean).join(' · ') || f.email}
+                          {f.swimmers.length > 0 && <span className="block text-[13px] text-gray-400 truncate">{f.swimmers.join(', ')}</span>}
+                          <span className="mt-1 flex flex-wrap gap-1.5">
+                            <ReachTags f={f} />
                           </span>
                         </span>
                       </label>
@@ -377,10 +420,26 @@ export default function AnnouncementsClient() {
           )}
         </Step>
 
-        {/* 3. How */}
+        {/* 3. How: three channels, each ON / OFF with its count or why not */}
         <Step n={3} title={t('admin.ann.how')} hint={t('admin.ann.howApp')}>
-          <SwitchRow icon="bell" checked={push} onChange={setPush} label={t('admin.ann.push')} desc={t('admin.ann.pushDesc')} meta={t('admin.ann.pushCount', { n: appCount })} />
-          <SwitchRow icon="mail" checked={email} onChange={setEmail} label={t('admin.ann.email')} desc={t('admin.ann.emailDesc')} meta={t('admin.ann.emailCount', { n: mailCount })} />
+          <ChannelRow icon="bell" checked={push} onChange={setPush} label={t('admin.ann.push')}
+            desc={t(kind === 'promo' ? 'admin.ann.pushDescPromo' : 'admin.ann.pushDesc')}
+            count={t('admin.ann.chanCount', { n: appCount })} />
+          <ChannelRow icon="mail" checked={email} onChange={setEmail} label={t('admin.ann.email')}
+            desc={t(kind === 'promo' ? 'admin.ann.emailDescPromo' : 'admin.ann.emailDesc')}
+            count={t('admin.ann.chanCount', { n: mailCount })} />
+          <ChannelRow icon="chat" checked={sms} onChange={v => { setSms(v); setSmsTick(false) }} label={t('admin.ann.sms')}
+            desc={t('admin.ann.smsDesc')} blockedWhy={smsWhy}
+            count={t('admin.ann.smsCount', { n: smsCount })}>
+            <div className="rounded-lg bg-[#0b1324] p-3">
+              <p className="text-[12px] text-gray-400 mb-1">{t('admin.ann.smsPreview')}</p>
+              <p className="text-[14px] text-gray-100 leading-6 break-words">{smsMsg}</p>
+              <p className="text-[12px] text-gray-400 mt-2">{t('admin.ann.smsParts', { n: smsParts, total: smsParts * smsCount })}</p>
+            </div>
+          </ChannelRow>
+          {smsCount === 0 && kind === 'notice' && families != null && <p className="text-[13px] text-gray-400 -mt-1">{t('admin.ann.smsNobody')}</p>}
+
+          <p className="pt-2 text-[13px] font-semibold uppercase tracking-wide text-gray-400">{t('admin.ann.extras')}</p>
           <SwitchRow icon="check" checked={needsAck} onChange={setNeedsAck} label={t('admin.ann.needsAck')} desc={t('admin.ann.needsAckNote')} />
           <div className={`rounded-xl border border-[#1e3a6e] bg-[#0d1529] p-4 ${!push && !email ? 'opacity-60' : ''}`}>
             <div className="flex items-start gap-3">
@@ -421,39 +480,59 @@ export default function AnnouncementsClient() {
 
       {/* The send bar: what will happen, what is missing, and the two actions. */}
       <div className="sticky bottom-0 z-10 -mx-5 md:-mx-8 mt-6 border-t border-[#2a4a80] bg-[#0d1529]/95 backdrop-blur px-5 md:px-8 py-4">
-        {confirmPost ? (
-          <div className="space-y-3">
-            <p className="text-white text-[15px] font-semibold">
-              {later && sendAt ? t('admin.ann.confirmLater', { n: reach.length, date: when(new Date(sendAt).toISOString()) }) : t('admin.ann.confirmLine', { n: reach.length })}
-            </p>
-            <p className="text-gray-300 text-sm">{channels}{needsAck ? ` · ${t('admin.ann.confirmAck')}` : ''}{(push || email) && remindAfter ? ` · ${t('admin.ann.confirmRemind', { n: remindAfter })}` : ''}</p>
-            <div className="flex flex-wrap gap-3">
-              <Btn onClick={() => setConfirmPost(false)} disabled={busy}>{t('admin.ann.back')}</Btn>
-              <Btn variant="primary" size="lg" icon={later ? 'clock' : 'send'} onClick={post} disabled={busy}>
-                {busy ? t('admin.ann.posting') : later ? t('admin.ann.confirmSchedule') : t('admin.ann.confirm')}
-              </Btn>
-            </div>
-          </div>
-        ) : (
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="min-w-0">
               <p className="text-white text-[15px] font-semibold">{families == null ? t('common.loading') : `${t('admin.ann.reach', { n: reach.length })} · ${whenText}`}</p>
               {missing.length > 0
                 ? <p className="text-[13px] text-amber-300 mt-0.5">{t('admin.ann.need', { list: missing.join('、') })}</p>
                 : <p className="text-[13px] text-gray-400 mt-0.5">{channels}</p>}
+              {sms && smsWhy && kind !== 'promo' && <p className="text-[13px] text-amber-300 mt-0.5">{t('admin.ann.dlg.notSent', { why: smsWhy })}</p>}
               {testNote && <p className="text-[13px] text-emerald-300 mt-0.5" role="status">{testNote}</p>}
             </div>
             <div className="flex flex-wrap gap-3 shrink-0">
               <Btn icon="mail" onClick={sendTest} disabled={!title.trim() || testing} title={!title.trim() ? t('admin.ann.need.title') : undefined}>
-                {testing ? t('admin.ann.testSending') : t('admin.ann.test')}
+                {testing ? t('admin.ann.testSending') : smsOn && testPhone ? t('admin.ann.testBoth') : t('admin.ann.test')}
               </Btn>
               <Btn variant="primary" size="lg" icon={later ? 'clock' : 'send'} onClick={() => setConfirmPost(true)} disabled={!canPost}>
                 {later ? t('admin.ann.schedule') : t('admin.ann.post')}
               </Btn>
             </div>
           </div>
-        )}
       </div>
+
+      {confirmPost && (
+        <Dialog title={later ? t('admin.ann.dlgTitleLater') : t('admin.ann.dlgTitle')} onClose={() => !busy && setConfirmPost(false)}
+          actions={<>
+            <Btn size="lg" onClick={() => setConfirmPost(false)} disabled={busy}>{t('admin.ann.back')}</Btn>
+            <Btn variant="primary" size="lg" icon={later ? 'clock' : 'send'} onClick={post} disabled={busy || !armed || (smsOn && !smsTick)}>
+              {busy ? t('admin.ann.posting') : later ? t('admin.ann.confirmSchedule') : t('admin.ann.confirm')}
+            </Btn>
+          </>}>
+          <div className="rounded-xl bg-[#0b1324] p-4">
+            <p className="text-[13px] text-gray-400">{t('admin.ann.title')}</p>
+            <p className="text-white text-base font-semibold break-words">{title}</p>
+            <p className="text-[13px] text-gray-300 mt-2">
+              {later && sendAt ? t('admin.ann.confirmLater', { n: reach.length, date: when(new Date(sendAt).toISOString()) }) : t('admin.ann.confirmLine', { n: reach.length })}
+            </p>
+          </div>
+          <ul className="space-y-2">
+            <DlgLine icon="megaphone" on label={t('admin.ann.dlg.list')} value={t('admin.ann.chanCount', { n: reach.length })} />
+            <DlgLine icon="bell" on={push} label={t('admin.ann.push')} value={push ? t('admin.ann.chanCount', { n: appCount }) : t('admin.ann.dlg.off')} />
+            <DlgLine icon="mail" on={email} label={t('admin.ann.email')} value={email ? t('admin.ann.chanCount', { n: mailCount }) : t('admin.ann.dlg.off')} />
+            <DlgLine icon="chat" on={smsOn} label={t('admin.ann.sms')} value={smsOn ? t('admin.ann.smsCountParts', { n: smsCount, total: smsParts * smsCount }) : sms && smsWhy ? t('admin.ann.dlg.notSent', { why: smsWhy }) : t('admin.ann.dlg.off')} />
+          </ul>
+          {(needsAck || ((push || email) && remindAfter > 0)) && (
+            <p className="text-[13px] text-gray-300">{[needsAck && t('admin.ann.confirmAck'), (push || email) && remindAfter > 0 && t('admin.ann.confirmRemind', { n: remindAfter })].filter(Boolean).join(' · ')}</p>
+          )}
+          {smsOn && (
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-amber-400/60 bg-amber-500/10 p-4">
+              <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0 accent-[#c9a84c]" checked={smsTick} onChange={e => setSmsTick(e.target.checked)} />
+              <span className="text-[15px] text-amber-100">{t('admin.ann.smsTick', { n: smsCount })}</span>
+            </label>
+          )}
+          <p className="text-[13px] text-gray-400">{t(later ? 'admin.ann.dlg.noteLater' : 'admin.ann.dlg.note')}</p>
+        </Dialog>
+      )}
 
       {/* What was posted */}
       <h2 className="mt-10 mb-4 text-white text-xl font-bold">{t('admin.ann.listTitle')}</h2>
@@ -472,11 +551,12 @@ export default function AnnouncementsClient() {
                 <h3 className="text-white text-lg font-semibold">{a.title}</h3>
                 <p className="text-gray-400 text-[13px] mt-1">
                   {a.pending ? t('admin.ann.writtenFor', { who: whoLine(a) }) : `${when(a.created_at)} · ${whoLine(a)}`}
-                  {a.pending ? ` · ${[a.want_push ? t('admin.ann.push') : '', a.want_email ? t('admin.ann.email') : ''].filter(Boolean).join(' + ') || t('admin.ann.howAppOnly')}` : ''}
+                  {a.pending ? ` · ${[a.want_push ? t('admin.ann.push') : '', a.want_email ? t('admin.ann.email') : '', a.want_sms ? t('admin.ann.sms') : ''].filter(Boolean).join(' + ') || t('admin.ann.howAppOnly')}` : ''}
                   {a.edited_at ? ` · ${t('admin.ann.editedAt', { date: when(a.edited_at) })}` : ''}
                   {a.expires_at ? ` · ${t(expired(a) ? 'admin.ann.ended' : 'admin.ann.endsOn', { date: when(a.expires_at) })}` : ''}
                   {a.pushed_at ? ` · ${t('admin.ann.pushedTo', { n: a.push_count ?? 0 })}` : ''}
                   {a.emailed_at ? ` · ${t('admin.ann.emailedTo', { n: a.email_count ?? 0 })}` : ''}
+                  {a.texted_at ? ` · ${t('admin.ann.textedTo', { n: a.sms_count ?? 0 })}` : ''}
                 </p>
                 {editing === a.id
                   ? <EditForm a={a} onDone={() => { setEditing(null); load() }} onAlert={setAlertMsg} />
@@ -499,7 +579,13 @@ export default function AnnouncementsClient() {
 
                 {editing !== a.id && (
                   <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#1e3a6e] pt-4">
-                    {confirmDel === a.id ? (
+                    {sendAsk === a.id ? (
+                      <>
+                        <span className="text-sm text-white mr-1">{t('admin.ann.sendNowAsk')}</span>
+                        <Btn size="sm" onClick={() => setSendAsk(null)}>{t('admin.ann.keep')}</Btn>
+                        <Btn size="sm" variant="primary" icon="send" onClick={() => { setSendAsk(null); sendNow(a.id) }}>{t('admin.ann.sendNowYes')}</Btn>
+                      </>
+                    ) : confirmDel === a.id ? (
                       <>
                         <span className="text-sm text-red-200 mr-1">{t(a.pending ? 'admin.ann.cancelAsk' : 'admin.ann.removeAsk')}</span>
                         <Btn size="sm" onClick={() => setConfirmDel(null)}>{t('admin.ann.keep')}</Btn>
@@ -507,7 +593,7 @@ export default function AnnouncementsClient() {
                       </>
                     ) : (
                       <>
-                        {a.pending && <Btn size="sm" variant="primary" icon="send" onClick={() => sendNow(a.id)}>{t('admin.ann.sendNow')}</Btn>}
+                        {a.pending && <Btn size="sm" variant="primary" icon="send" onClick={() => setSendAsk(a.id)}>{t('admin.ann.sendNow')}</Btn>}
                         {a.stats && <Btn size="sm" icon="eye" onClick={() => setOpenReads(v => (v === a.id ? null : a.id))}>{openReads === a.id ? t('admin.ann.hideReads') : t('admin.ann.showReads')}</Btn>}
                         <Btn size="sm" icon="pencil" onClick={() => setEditing(a.id)}>{t('admin.ann.edit')}</Btn>
                         <span className="flex-1" />
@@ -522,6 +608,33 @@ export default function AnnouncementsClient() {
           </div>
         )}
     </div>
+  )
+}
+
+/** What a family can get: push (and offers), newsletter, text. */
+function ReachTags({ f }: { f: Family }) {
+  const t = useT()
+  const p = f.push || (f.hasApp ? 'on' : 'none')
+  return (
+    <>
+      {p === 'news' ? <Tag tone="ok" icon="bell">{t('admin.ann.tag.news')}</Tag>
+        : p === 'on' ? <Tag tone="ok" icon="bell">{t('admin.ann.tag.push')}</Tag>
+        : p === 'off' ? <Tag tone="warn" icon="bell">{t('admin.ann.tag.pushOff')}</Tag>
+        : <Tag tone="dim">{t('admin.ann.tag.noApp')}</Tag>}
+      {f.subscribed ? <Tag tone="ok" icon="mail">{t('admin.ann.tag.mail')}</Tag> : <Tag tone="dim" icon="mail">{t('admin.ann.tag.noMail')}</Tag>}
+      {f.sms ? <Tag tone="ok" icon="chat">{t('admin.ann.tag.sms')}</Tag> : <Tag tone="dim" icon="chat">{t('admin.ann.tag.noSms')}</Tag>}
+    </>
+  )
+}
+
+/** One line of the confirm: a channel, on or off, and its count. */
+function DlgLine({ icon, on, label, value }: { icon: string; on: boolean; label: string; value: string }) {
+  return (
+    <li className={`flex items-center gap-3 rounded-xl border px-4 py-3 ${on ? 'border-[#c9a84c]/50 bg-[#c9a84c]/[.06]' : 'border-[#1e3a6e]'}`}>
+      <span className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${on ? 'bg-[#c9a84c] text-[#0d1529]' : 'bg-[#1a2a4d] text-gray-500'}`}><Icon name={icon} size={18} /></span>
+      <span className={`flex-1 text-[15px] font-semibold ${on ? 'text-white' : 'text-gray-500'}`}>{label}</span>
+      <span className={`text-[14px] text-right ${on ? 'text-[#e6c76a] font-semibold' : 'text-gray-500'}`}>{value}</span>
+    </li>
   )
 }
 
@@ -656,6 +769,8 @@ function EditForm({ a, onDone, onAlert }: { a: Row; onDone: () => void; onAlert:
   const [sendAt, setSendAt] = useState(a.send_at ? localInput(a.send_at) : '')
   const [push, setPush] = useState(!!a.want_push)
   const [email, setEmail] = useState(!!a.want_email)
+  const [sms, setSms] = useState(!!a.want_sms)
+  const smsAllowed = a.want_sms !== undefined && a.kind !== 'promo'
   const [busy, setBusy] = useState(false)
 
   async function save() {
@@ -665,12 +780,12 @@ function EditForm({ a, onDone, onAlert }: { a: Row; onDone: () => void; onAlert:
       body: JSON.stringify({
         id: a.id, title, body, pinned, needs_ack: needsAck,
         expires_at: untilOn && until ? new Date(until + 'T23:59:00').toISOString() : null,
-        ...(a.pending ? { send_at: sendAt ? new Date(sendAt).toISOString() : null, push, email } : {}),
+        ...(a.pending ? { send_at: sendAt ? new Date(sendAt).toISOString() : null, push, email, ...(smsAllowed ? { sms } : {}) } : {}),
       }),
     }).catch(() => null)
     setBusy(false)
     const d = r ? await r.json().catch(() => ({})) : {}
-    if (!r || !r.ok) { onAlert(t(d.code === 'bad_expiry' ? 'admin.ann.err.expiry' : d.code === 'bad_send_at' ? 'admin.ann.err.sendAt' : 'admin.ann.err.save')); return }
+    if (!r || !r.ok) { onAlert(t(d.code === 'bad_expiry' ? 'admin.ann.err.expiry' : d.code === 'bad_send_at' ? 'admin.ann.err.sendAt' : d.code === 'sms_quiet' ? 'admin.ann.err.smsQuiet' : 'admin.ann.err.save')); return }
     onDone()
   }
 
@@ -693,6 +808,7 @@ function EditForm({ a, onDone, onAlert }: { a: Row; onDone: () => void; onAlert:
           </label>
           <SwitchRow icon="bell" checked={push} onChange={setPush} label={t('admin.ann.push')} />
           <SwitchRow icon="mail" checked={email} onChange={setEmail} label={t('admin.ann.email')} />
+          {smsAllowed && <SwitchRow icon="chat" checked={sms} onChange={setSms} label={t('admin.ann.sms')} desc={t('admin.ann.smsEditNote')} />}
         </>
       )}
       <SwitchRow icon="check" checked={needsAck} onChange={setNeedsAck} label={t('admin.ann.needsAck')} />
