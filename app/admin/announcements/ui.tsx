@@ -1,6 +1,7 @@
 'use client'
 
-import type { ReactNode, ButtonHTMLAttributes } from 'react'
+import { createPortal } from 'react-dom'
+import { useEffect, useRef, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import Icon from '@/components/ui/Icon'
 
 /* The building blocks of Admin > 公告 (owner, 2026-12-21: "every button
@@ -137,5 +138,65 @@ export function Btn({ variant = 'secondary', icon, size = 'md', className = '', 
       {icon && <Icon name={icon} size={size === 'lg' ? 20 : 18} />}
       {children}
     </button>
+  )
+}
+
+/** One way of reaching families (push, email, text): what it does, how many
+ *  it reaches, its switch, and -- when it cannot be used -- why, in words. */
+export function ChannelRow({ checked, onChange, label, desc, count, icon, blockedWhy, children }: { checked: boolean; onChange: (v: boolean) => void; label: string; desc: string; count: string; icon: string; blockedWhy?: string | null; children?: ReactNode }) {
+  const off = !!blockedWhy
+  const on = checked && !off
+  return (
+    <div className={`rounded-xl border-2 transition-colors ${on ? 'border-[#c9a84c] bg-[#c9a84c]/[.07]' : 'border-[#1e3a6e] bg-[#0d1529]'}`}>
+      <button type="button" role="switch" aria-checked={on} disabled={off} onClick={() => onChange(!checked)}
+        className="flex w-full items-center gap-3 p-4 text-left min-h-[72px] disabled:cursor-not-allowed">
+        <span className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${on ? 'bg-[#c9a84c] text-[#0d1529]' : 'bg-[#1a2a4d] text-gray-300'} ${off ? 'opacity-50' : ''}`}>
+          <Icon name={icon} size={22} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`block text-base font-semibold ${off ? 'text-gray-400' : 'text-white'}`}>{label}</span>
+          <span className="block text-[13px] leading-5 text-gray-400 mt-0.5">{desc}</span>
+          {off
+            ? <span className="mt-1 flex items-center gap-1.5 text-[13px] font-medium text-amber-300"><Icon name="ban" size={14} />{blockedWhy}</span>
+            : <span className={`mt-1 block text-[13px] font-semibold ${on ? 'text-[#e6c76a]' : 'text-gray-300'}`}>{count}</span>}
+        </span>
+        <span className="flex shrink-0 flex-col items-center gap-1">
+          <span aria-hidden="true" className={`relative inline-flex h-8 w-14 rounded-full transition-colors ${on ? 'bg-[#c9a84c]' : 'bg-[#2a3a5c]'} ${off ? 'opacity-40' : ''}`}>
+            <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-7' : 'translate-x-1'}`} />
+          </span>
+          <span aria-hidden="true" className={`text-[11px] font-bold tracking-wide ${on ? 'text-[#e6c76a]' : 'text-gray-500'}`}>{on ? 'ON' : 'OFF'}</span>
+        </span>
+      </button>
+      {on && children && <div className="px-4 pb-4 -mt-1">{children}</div>}
+    </div>
+  )
+}
+
+/** A small label on a family's row. */
+export function Tag({ tone, icon, children }: { tone: 'ok' | 'gold' | 'warn' | 'dim'; icon?: string; children: ReactNode }) {
+  const c = { ok: 'bg-emerald-500/12 text-emerald-300', gold: 'bg-[#c9a84c]/15 text-[#e6c76a]', warn: 'bg-amber-500/12 text-amber-300', dim: 'bg-gray-500/15 text-gray-400' }[tone]
+  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium ${c}`}>{icon && <Icon name={icon} size={12} />}{children}</span>
+}
+
+/** A centred decision over the page: the way out on the left, the action on
+ *  the right. Esc and the dim area close it. */
+export function Dialog({ title, children, onClose, actions, labelledBy = 'ann-dlg-title' }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; labelledBy?: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null
+    box.current?.focus()
+    return () => back?.focus?.()
+  }, [])
+  // Drawn into <body>, so nothing on the page (the sticky send bar) sits over it.
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}
+      onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={labelledBy} className="outline-none w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#2a4a80] bg-[#111d38] p-5 md:p-6 shadow-2xl">
+        <h2 id={labelledBy} className="text-white text-xl font-bold">{title}</h2>
+        <div className="mt-4 space-y-4">{children}</div>
+        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">{actions}</div>
+      </div>
+    </div>,
+    document.body,
   )
 }

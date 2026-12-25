@@ -7,7 +7,7 @@ export default function SmsTermsPage() {
     <LegalPage
       title="SMS Terms & Conditions"
       subtitle="Message frequency, rates, and how to opt out."
-      meta="Last updated: November 5, 2026"
+      meta="Last updated: December 25, 2026"
     >
         <h2>Program Description</h2>
         <p>
@@ -20,6 +20,8 @@ export default function SmsTermsPage() {
           <li><strong>Lesson reminders.</strong> A reminder the day before each lesson you have booked, with the swimmer, lesson time and coach.</li>
           <li><strong>Lesson changes.</strong> A message when we have to cancel a lesson you booked that starts within the next 48 hours.</li>
           <li><strong>Waitlist notices.</strong> A message when a place opens on a waitlist you joined, saying how long it is held for you.</li>
+          {/* Added 2026-12-25 (owner: announcements by text; lib/announcement-sms.ts). Draft for the lawyer. */}
+          <li><strong>School notices.</strong> Occasional messages from the school that affect your lessons, such as a pool closure, a change to the schedule or a holiday break, sent between 8 AM and 9 PM Pacific time. Never offers or promotions.</li>
           <li><strong>Account notices.</strong> Occasional messages about your account, such as a confirmation when the phone number on your account is changed.</li>
         </ul>
         <p>We do not send marketing or promotional text messages.</p>
@@ -32,7 +34,7 @@ export default function SmsTermsPage() {
           one message for each lesson you have booked; a 60-minute lesson, or two of your children in
           the same lesson, gets one reminder, not two. A lesson-change message is sent only when we
           cancel a lesson of yours at short notice, and a waitlist notice only when a place you are
-          waiting for opens.
+          waiting for opens. School notices are occasional, usually no more than a few a month.
         </p>
 
         <h2>Fees</h2>

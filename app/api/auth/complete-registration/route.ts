@@ -200,6 +200,10 @@ export async function POST(req: NextRequest) {
   // Apart from the insert: before docs/migration-media-version.sql the
   // column is not there, and sign-up must not fail for it.
   if (media) await svc.from('parents').update({ media_release_version: LEGAL_VERSIONS.media }).eq('id', parent.id).then(() => {}, () => {})
+  // Which SMS terms they agreed to (owner, 2026-12-25: school notices by
+  // text need the version that lists them; lib/announcement-sms.ts). Apart
+  // from the insert for the same reason (docs/migration-announcement-sms.sql).
+  await svc.from('parents').update({ sms_terms_version: LEGAL_VERSIONS.sms }).eq('id', parent.id).then(() => {}, () => {})
 
   // The account exists from here on: a swimmer that fails to save is
   // reported, not fatal -- the page opens My Account with the add form.

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { requireAdmin } from '@/lib/api-auth'
-import { allAnnouncements, announcementFamilies, dispatchAnnouncement, emailTest, familyTags, reachOf, readsFor, releaseAnnouncement, remindUnread, resolveAudience, type Audience, type AnnouncementKind } from '@/lib/announcements'
+import { allAnnouncements, announcementFamilies, dispatchAnnouncement, emailTest, familyTags, reachOf, readsFor, releaseAnnouncement, remindUnread, resolveAudience, testPhoneHint, textTest, type Audience, type AnnouncementKind } from '@/lib/announcements'
+import { smsHourOk, smsScheduleOk } from '@/lib/announcement-sms'
 import { getAdminLocale } from '@/lib/i18n/admin-locale'
 
 export const runtime = 'nodejs'
@@ -21,8 +22,11 @@ export const maxDuration = 300
           seen it (or not pressed 收到) -> { families, pushed, emailing }
    POST { ..., send_at } -> kept waiting (pending) until then -> { scheduled }
    POST { send_now: <id> } -> a waiting one goes now
-   POST { test: true, title, body, kind, needs_ack } -> a [TEST] copy to the
-          desk's own email address
+   POST { test: true, title, body, kind, needs_ack, sms? } -> a [TEST] copy to
+          the desk's own email address, and with sms a [TEST] text to the
+          school's phone (ADMIN_ALERT_PHONE)
+   POST and PUT take sms: a school notice also texted (lib/announcement-
+          sms.ts): refused for an offer and outside the hours (sms_quiet).
    PUT  { id, title, body, pinned, expires_at, needs_ack, send_at?, push?,
           email? } -> the words changed (edited_at); a waiting one may also
           change its time and how it goes. Who it is for does not change.
@@ -44,6 +48,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         families: families.map(f => ({ ...f, ...(extra?.tags.get(f.id) || none) })),
         coaches: extra?.coaches || [],
+        testPhone: testPhoneHint(),
       })
     }
     const readsOf = req.nextUrl.searchParams.get('reads')
@@ -85,17 +90,23 @@ export async function POST(req: NextRequest) {
   if ('error' in words) return words.error
   const { title, body, expires } = words
   const kind: AnnouncementKind = b?.kind === 'promo' ? 'promo' : 'notice'
+  const sms = !!b?.sms
+  if (sms && kind === 'promo') return NextResponse.json({ error: 'Bad request', code: 'sms_promo' }, { status: 400 })
   if (b?.test) {
     const to = auth.user.email
     if (!to) return NextResponse.json({ error: 'Bad request', code: 'no_email' }, { status: 400 })
-    const ok = await emailTest(to, { title, body }, await getAdminLocale(), kind, !!b?.needs_ack)
-    return NextResponse.json({ ok, to }, { status: ok ? 200 : 500 })
+    const [ok, text] = await Promise.all([
+      emailTest(to, { title, body }, await getAdminLocale(), kind, !!b?.needs_ack),
+      sms ? textTest({ title, body }) : Promise.resolve(null),
+    ])
+    return NextResponse.json({ ok, to, phone: text ? (text.ok ? testPhoneHint() : null) : undefined, smsFailed: !!text && !text.ok }, { status: ok ? 200 : 500 })
   }
   const audience: Audience = b?.audience === 'some' ? 'some' : 'all'
   const picked: string[] = Array.isArray(b?.picked) ? b.picked.filter((x: unknown) => typeof x === 'string' && UUID.test(x)).slice(0, 5000) : []
   const remindAfter = Number.isInteger(b?.remind_after_hours) && b.remind_after_hours >= 1 && b.remind_after_hours <= 336 ? b.remind_after_hours as number : null
   const sendAt = readSendAt(b?.send_at)
   if (sendAt === false) return NextResponse.json({ error: 'Bad request', code: 'bad_send_at' }, { status: 400 })
+  if (sms && !(sendAt ? smsScheduleOk(new Date(sendAt)) : smsHourOk())) return NextResponse.json({ error: 'Bad request', code: 'sms_quiet' }, { status: 400 })
 
   let families
   try { families = await announcementFamilies(auth.svc) } catch (e) {
@@ -110,6 +121,8 @@ export async function POST(req: NextRequest) {
       title, body, pinned: !!b?.pinned, expires_at: expires, created_by: auth.user.id, audience, recipients, excluded, kind,
       needs_ack: !!b?.needs_ack, remind_after_hours: remindAfter,
       pending: !!sendAt, send_at: sendAt, want_push: !!b?.push, want_email: !!b?.email,
+      // Only when chosen: before docs/migration-announcement-sms.sql the column is not there.
+      ...(sms ? { want_sms: true } : {}),
     })
     .select('id').single()
   if (error || !row) {
@@ -118,10 +131,10 @@ export async function POST(req: NextRequest) {
   }
   if (sendAt) return NextResponse.json({ scheduled: sendAt, reach: reach.length })
 
-  const r = await dispatchAnnouncement(auth.svc, row.id, { push: !!b?.push, email: !!b?.email })
+  const r = await dispatchAnnouncement(auth.svc, row.id, { push: !!b?.push, email: !!b?.email, sms })
   if (!r) return NextResponse.json({ error: 'failed' }, { status: 500 })
-  if (r.emailing) after(r.sendEmails)
-  return NextResponse.json({ reach: r.reach, pushed: r.pushed, emailing: r.emailing })
+  if (r.emailing || r.texting) after(r.sendLater)
+  return NextResponse.json({ reach: r.reach, pushed: r.pushed, emailing: r.emailing, texting: r.texting })
 }
 
 /** Title, body and end date as typed, or the answer refusing them. */
@@ -151,10 +164,12 @@ type Svc = NonNullable<Awaited<ReturnType<typeof requireAdmin>>>['svc']
 
 async function sendNow(svc: Svc, id: string) {
   if (!UUID.test(id)) return NextResponse.json({ error: 'Bad request' }, { status: 400 })
+  const { data: w } = await svc.from('announcements').select('want_sms').eq('id', id).maybeSingle()
+  if ((w as { want_sms?: boolean } | null)?.want_sms && !smsHourOk()) return NextResponse.json({ error: 'Bad request', code: 'sms_quiet' }, { status: 400 })
   const r = await releaseAnnouncement(svc, id)
   if (!r) return NextResponse.json({ error: 'Not found', code: 'not_waiting' }, { status: 404 })
-  if (r.emailing) after(r.sendEmails)
-  return NextResponse.json({ reach: r.reach, pushed: r.pushed, emailing: r.emailing })
+  if (r.emailing || r.texting) after(r.sendLater)
+  return NextResponse.json({ reach: r.reach, pushed: r.pushed, emailing: r.emailing, texting: r.texting })
 }
 
 export async function PUT(req: NextRequest) {
@@ -165,7 +180,7 @@ export async function PUT(req: NextRequest) {
   if (!id) return NextResponse.json({ error: 'Bad request' }, { status: 400 })
   const words = readWords(b)
   if ('error' in words) return words.error
-  const { data: cur } = await auth.svc.from('announcements').select('id, pending').eq('id', id).is('deleted_at', null).maybeSingle()
+  const { data: cur } = await auth.svc.from('announcements').select('id, pending, kind').eq('id', id).is('deleted_at', null).maybeSingle()
   if (!cur) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const patch: Record<string, unknown> = {
     title: words.title, body: words.body, expires_at: words.expires, pinned: !!b?.pinned, needs_ack: !!b?.needs_ack,
@@ -174,6 +189,11 @@ export async function PUT(req: NextRequest) {
     const sendAt = readSendAt(b?.send_at)
     if (!sendAt) return NextResponse.json({ error: 'Bad request', code: 'bad_send_at' }, { status: 400 })
     Object.assign(patch, { send_at: sendAt, want_push: !!b?.push, want_email: !!b?.email })
+    if (typeof b?.sms === 'boolean') {
+      if (b.sms && (cur as { kind?: string }).kind === 'promo') return NextResponse.json({ error: 'Bad request', code: 'sms_promo' }, { status: 400 })
+      if (b.sms && !smsScheduleOk(new Date(sendAt))) return NextResponse.json({ error: 'Bad request', code: 'sms_quiet' }, { status: 400 })
+      patch.want_sms = b.sms
+    }
   } else {
     patch.edited_at = new Date().toISOString()
   }

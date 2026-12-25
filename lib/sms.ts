@@ -69,5 +69,4 @@ export async function sendSms(to: string, body: string): Promise<SmsResult> {
   }
 }
 
-export const SMS_COMPLIANCE_SUFFIX =
-  ' Msg & data rates may apply. Reply HELP for help, STOP to opt out.'
+export { SMS_COMPLIANCE_SUFFIX } from '@/lib/sms-compliance'
