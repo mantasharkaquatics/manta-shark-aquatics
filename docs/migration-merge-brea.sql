@@ -19,14 +19,16 @@ do $$ begin
   if not exists (select 1 from public.locations where id = 'heritage-oak') then
     raise exception 'heritage-oak is missing: run docs/migration-heritage-oak.sql first';
   end if;
+  if not exists (select 1 from public.locations where id = 'pasadena') then
+    raise exception 'pasadena is missing: run docs/migration-pasadena.sql first';
+  end if;
 end $$;
 
 -- The Swim Team's practices on file under brea are the Pasadena ones (Monday
--- and Wednesday 6:00-7:30). ONLY once the owner has said yes: take the two
--- dashes off the next three lines. Left as it is, they move to heritage-oak.
--- update public.coach_availability_zones set location_id = 'pasadena'
---  where location_id = 'brea' and zone_type = 'team'
---    and weekday in (1, 3) and start_time = '18:00' and end_time = '19:30';
+-- and Wednesday 6:00-7:30; owner, 2026-12-27).
+update public.coach_availability_zones set location_id = 'pasadena'
+ where location_id = 'brea' and zone_type = 'team'
+   and weekday in (1, 3) and start_time = '18:00' and end_time = '19:30';
 
 update public.coach_availability_zones set location_id = 'heritage-oak' where location_id = 'brea';
 update public.class_sessions           set location_id = 'heritage-oak' where location_id = 'brea';
