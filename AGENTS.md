@@ -264,7 +264,8 @@ has the type and helpers.
   progress -- with a 15-minute break after the fourth that no lesson runs across, a 60-minute
   one included (it takes two slots in a row). Weekdays 4:00 4:35 5:10 5:45 |
   6:30 7:05, nothing in the morning; Saturday and Sunday 9:00 9:35 10:10
-  10:45 | 11:30 12:05 and 2:00 2:35 3:10 3:45 | 4:30 5:05. The stretches at the top of that file are the one place to change
+  10:45 | 11:30 12:05 and 2:00 2:35 3:10 3:45 | 4:30 5:05
+  5:40. The stretches at the top of that file are the one place to change
   them. Swim Team practices are not on this table. Families are offered, and
   every booking route accepts, starts counted from the coach's ZONE
   (`zoneStarts`, `onZoneGrid`), never a shared list; the Zones editor paints on

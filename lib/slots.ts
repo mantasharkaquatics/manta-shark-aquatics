@@ -22,10 +22,10 @@ type Stretch = [from: string, to: string]
 /** Monday to Friday. Heritage Oak's pool is the school's from 3:45 to 7:45. */
 const WEEKDAY: Stretch[] = [['16:00', '18:15'], ['18:30', '19:35']]
 /** Saturday and Sunday: a morning, and an afternoon that starts and ends
- *  earlier. One more lesson at the end (5:40-6:10) is '17:35' -> '18:10'. */
+ *  earlier, with seven lessons (owner, 2026-12-27). */
 const WEEKEND: Stretch[] = [
   ['09:00', '11:15'], ['11:30', '12:35'],
-  ['14:00', '16:15'], ['16:30', '17:35'],
+  ['14:00', '16:15'], ['16:30', '18:10'],
 ]
 
 /** The desk's calendar has rows from here to here, whatever the table says. */
