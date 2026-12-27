@@ -22,9 +22,10 @@ const BANDS = [
 const BAND_GREENS = BAND_COLORS
 const TEAM_COLORS = TEAM_TIER_COLORS
 
-// One painted lesson slot: i = its row in SLOTS, loc = the pool it is at. The
-// lesson times are the same at every pool, but weekdays and the weekend have
-// their own (lib/slots, 2026-12-27), so the page shows one table for each.
+// One painted lesson slot: loc = the pool it is at, i = its row in that pool's
+// times (slotsOf). A pool may have its own times (lib/slots: Monrovia), so the
+// tables show the times of the pool being painted: one for weekdays, one for
+// the weekend.
 type Cell = { t: 'private' | 'group' | 'team'; tier?: string; band?: string; loc: string; i: number }
 /** Per weekday, the painted slots. */
 type Week = Cell[][]
@@ -35,9 +36,15 @@ const rowLoc = (z: { location_id?: string | null }) => z.location_id || DEFAULT_
 
 const toMin = (t: string) => { const [h, m] = String(t).slice(0, 5).split(':').map(Number); return h * 60 + m }
 const emptyWeek = (): Week => Array.from({ length: 7 }, () => [])
-const SLOTS = weekSlots().map(x => ({ ...x, s: toMin(x.start), e: toMin(x.end) }))
-const timesOf = (d: number) => SLOTS.filter(s => s.days.includes(d)).map(s => s.start).join()
-const spanOf = (c: Cell) => SLOTS[c.i]
+const slotsOf = (() => {
+  const make = (loc: string) => weekSlots(loc).map(x => ({ ...x, s: toMin(x.start), e: toMin(x.end) }))
+  const cache = new Map<string, ReturnType<typeof make>>()
+  return (loc: string) => {
+    if (!cache.has(loc)) cache.set(loc, make(loc))
+    return cache.get(loc)!
+  }
+})()
+const spanOf = (c: Cell) => slotsOf(c.loc)[c.i]
 /** The day's cells that share any minute with s..e. */
 const cellsIn = (day: Cell[], s: number, e: number) => day.filter(c => spanOf(c).s < e && spanOf(c).e > s)
 const kindOf = (c: Omit<Cell, 'i'>) => [c.t, c.tier, c.band, c.loc].join('|')
@@ -64,7 +71,7 @@ function readBlocks(rows: ZoneRow[], dayOf: (z: ZoneRow) => number): { week: Wee
     else spans.push({ d, cell, s, e })
   }
   const now = new Set<string>()
-  for (const x of spans) SLOTS.forEach((sl, i) => {
+  for (const x of spans) slotsOf(x.cell.loc).forEach((sl, i) => {
     if (!sl.days.includes(x.d) || sl.s < x.s || sl.e > x.e) return
     week[x.d].push({ ...x.cell, i })
     now.add(`${x.d}|${kindOf(x.cell)}|${sl.s}`)
@@ -115,13 +122,13 @@ export default function ZonesEditorPage() {
   const [emptyAsk, setEmptyAsk] = useState<ZoneRow[] | null>(null)
 
   const ovDow = ovDate ? new Date(ovDate + 'T00:00:00').getDay() : 0
-  // One table per set of days with the same lesson times, Monday first.
-  const tables: number[][] = []
-  for (const d of mode === 'date' && ovDate ? [ovDow] : [1, 2, 3, 4, 5, 6, 0]) {
-    const same = tables.find(ds => timesOf(ds[0]) === timesOf(d))
-    if (same) same.push(d)
-    else tables.push([d])
-  }
+  // Weekdays and the weekend have different lesson times: a table each.
+  const tables = mode === 'date' && ovDate ? [[ovDow]] : [[1, 2, 3, 4, 5], [6, 0]]
+  // Another pool's hours that no row on screen covers (Monrovia starts before
+  // Heritage Oak): said in words, or the coach looks free then.
+  const unseen = tables.flat().flatMap(d => grid[d]
+    .filter(c => c.loc !== brushLoc && !slotsOf(brushLoc).some(sl => sl.s < spanOf(c).e && sl.e > spanOf(c).s && tables.some(ds => ds.includes(d) && ds.some(x => sl.days.includes(x)))))
+    .map(c => ({ d, c })).sort((a, b) => spanOf(a.c).s - spanOf(b.c).s))
 
   useEffect(() => {
     fetch('/api/admin/zones').then(r => r.json()).then(d => setCoaches(d.coaches || []))
@@ -195,10 +202,10 @@ export default function ZonesEditorPage() {
   // produce overlapping zones and the API rejects the whole template
   const teamAt = (day: number, s: number, e: number) => teamIvs(day).find(iv => s < iv.e && e > iv.s)
 
-  // Painting takes the slot: whatever else is painted across it goes, another
-  // pool's included, since a coach is in one place.
+  // Painting takes the slot: whatever else is painted across it goes, a slot
+  // of another pool's times included, since a coach is in one place.
   function paint(day: number, idx: number) {
-    const sl = SLOTS[idx]
+    const sl = slotsOf(brushLoc)[idx]
     if (!sl.days.includes(day)) return
     if (teamAt(day, sl.s, sl.e)) { setMsg({ ok: false, text: t('admin.zones.err.insideTeam') }); return }
     if (brush === 'team') { setMsg({ ok: false, text: t('admin.zones.err.teamSeparate') }); return }
@@ -508,7 +515,8 @@ export default function ZonesEditorPage() {
             <button onClick={() => setBrush('erase')}
               style={{ padding: '8px 14px', borderRadius: 10, fontSize: 12, fontWeight: 700, cursor: 'pointer', border: brush === 'erase' ? '2px solid rgba(255,255,255,0.6)' : '1px solid rgba(255,255,255,0.15)', background: brush === 'erase' ? 'rgba(255,255,255,0.1)' : 'transparent', color: 'rgba(255,255,255,0.7)' }}>{t('admin.zones.eraser')}</button>
             {multiLoc && (
-              // The pool the brush paints, and at the same time the legend for the bar on each cell's left edge.
+              // The pool the brush paints and whose lesson times the tables show, and
+              // at the same time the legend for the bar on each cell's left edge.
               <div style={{ display: 'flex', gap: 4, alignItems: 'center', paddingLeft: 6, borderLeft: '1px solid rgba(255,255,255,0.12)' }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.45)', marginRight: 2 }}>{t('admin.zones.pool')}</span>
                 {locations.map(l => (
@@ -541,7 +549,7 @@ export default function ZonesEditorPage() {
           <div key={visDays[0]} style={{ marginBottom: 20, display: 'grid', gridTemplateColumns: `52px repeat(${visDays.length}, 1fr)`, gap: 2, userSelect: 'none', border: mode === 'date' ? `1px solid ${PURPLE}44` : 'none', borderRadius: 8, padding: mode === 'date' ? 6 : 0 }}>
             <div />
             {visDays.map(d => <div key={d} style={{ textAlign: 'center', fontSize: 11, fontWeight: 700, color: mode === 'date' ? PURPLE : 'rgba(255,255,255,0.5)', padding: '4px 0' }}>{mode === 'date' ? `${ovDate} · ${dayName(d)}` : dayName(d)}</div>)}
-            {SLOTS.map((sl, i) => ({ sl, i })).filter(r => r.sl.days.includes(visDays[0])).map(({ sl, i }, k, rows) => {
+            {slotsOf(brushLoc).map((sl, i) => ({ sl, i })).filter(r => visDays.some(d => r.sl.days.includes(d))).map(({ sl, i }, k, rows) => {
               const next = rows[k + 1]?.sl
               const gap = next ? next.s - sl.e : 0
               const gapH = gap >= 10 ? 14 : 7
@@ -549,7 +557,11 @@ export default function ZonesEditorPage() {
               <Fragment key={sl.start}>
                 <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', textAlign: 'right', paddingRight: 6, lineHeight: '20px' }}>{sl.start}</div>
                 {visDays.map(d => {
-                  const c = cellsIn(grid[d], sl.s, sl.e)[0]
+                  // This pool's own slot, else another pool's painted across it.
+                  const over = cellsIn(grid[d], sl.s, sl.e)
+                  const c = over.find(x => x.loc === brushLoc) || over[0]
+                  // No lesson here then on this day (Monrovia on Monday).
+                  const off = !sl.days.includes(d)
                   const cs = c ? spanOf(c) : sl
                   const th = teamAt(d, sl.s, sl.e)
                   if (th) {
@@ -571,10 +583,10 @@ export default function ZonesEditorPage() {
                     <div key={`c${d}-${i}`}
                       onMouseDown={() => { setPainting(true); paint(d, i) }}
                       onMouseEnter={() => { if (painting) paint(d, i) }}
-                      title={(c ? (c.t === 'team' ? tierName(c.tier) : c.t === 'group' && c.band ? t('admin.zones.tip.groupBand', { band: c.band }) : c.t === 'group' ? t('admin.zones.tip.group') : t('admin.zones.tip.private')) + (multiLoc ? ' · ' + locName(c.loc) : '') + ' · ' : '') + cs.start + '–' + cs.end}
+                      title={(c ? (c.t === 'team' ? tierName(c.tier) : c.t === 'group' && c.band ? t('admin.zones.tip.groupBand', { band: c.band }) : c.t === 'group' ? t('admin.zones.tip.group') : t('admin.zones.tip.private')) + (multiLoc ? ' · ' + locName(c.loc) : '') + ' · ' : '') + (off && !c ? t('admin.zones.noLessonThen') : cs.start + '–' + cs.end)}
                       // The pool shows as a 3px bar on the left edge, so the
                       // type/band colour stays the cell's main colour.
-                      style={{ height: 20, borderRadius: 3, cursor: 'crosshair', boxShadow: c && multiLoc ? `inset 3px 0 0 ${locCol(c.loc)}` : undefined, background: c ? (c.t === 'group' && c.band ? `${bandColorOf(...(c.band.split('-') as [string, string])) || BAND_GREENS['1-2']}cc` : c.t === 'team' ? `${tierColor(c.tier)}cc` : `${COLORS[c.t]}99`) : 'rgba(255,255,255,0.04)', overflow: 'hidden', textAlign: 'center', fontSize: 9, fontWeight: 700, lineHeight: '20px', color: '#fff', textShadow: '0 1px 2px rgba(0,0,0,0.7)', letterSpacing: 0.3 }}>{cellLabel(c)}</div>
+                      style={{ height: 20, borderRadius: 3, cursor: off ? 'not-allowed' : 'crosshair', boxShadow: c && multiLoc ? `inset 3px 0 0 ${locCol(c.loc)}` : undefined, background: c ? (c.t === 'group' && c.band ? `${bandColorOf(...(c.band.split('-') as [string, string])) || BAND_GREENS['1-2']}cc` : c.t === 'team' ? `${tierColor(c.tier)}cc` : `${COLORS[c.t]}99`) : off ? 'transparent' : 'rgba(255,255,255,0.04)', overflow: 'hidden', textAlign: 'center', fontSize: 9, fontWeight: 700, lineHeight: '20px', color: '#fff', textShadow: '0 1px 2px rgba(0,0,0,0.7)', letterSpacing: 0.3 }}>{cellLabel(c)}</div>
                   )
                 })}
                 {gap > 0 && <div style={{ fontSize: 8, color: 'rgba(255,255,255,0.25)', textAlign: 'right', paddingRight: 6, lineHeight: `${gapH}px` }}>{gap >= 10 ? t('admin.zones.gapMin', { n: gap }) : ''}</div>}
@@ -591,6 +603,12 @@ export default function ZonesEditorPage() {
             })}
           </div>
           ))}
+          {mode === 'date' && ovDate && !slotsOf(brushLoc).some(sl => sl.days.includes(ovDow)) && (
+            <p style={{ fontSize: 13, color: '#e8883a' }}>{t('admin.zones.noLessonDay', { pool: locName(brushLoc), day: dayName(ovDow) })}</p>
+          )}
+          {unseen.length > 0 && (
+            <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>{t('admin.zones.alsoAt', { list: unseen.map(({ d, c }) => `${locName(c.loc)} ${dayName(d)} ${spanOf(c).start}`).join(locale === 'en' ? ', ' : '、') })}</p>
+          )}
           <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 12 }}>{t('admin.zones.hint', { target: mode === 'weekly' ? t('admin.zones.hintWeekly') : t('admin.zones.hintDate') })}</p>
         </>
       )}

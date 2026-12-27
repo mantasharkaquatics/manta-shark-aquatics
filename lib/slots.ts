@@ -1,13 +1,13 @@
 import { LESSON_MINUTES, SLOT_STEP_MINUTES } from '@/lib/date'
+import { DEFAULT_LOCATION_ID } from '@/lib/locations'
 
-/* When lessons start: the same at every pool (owner, 2026-12-27; each pool
-   had its own times for two days before that). One lesson every 35 minutes:
-   30 in the water, then 5 for the coach to enter the swimmer's progress. A
+/* When lessons start. Every pool follows one table but Monrovia, which has
+   its own weekdays (owner, 2026-12-27). One lesson every 35 minutes: 30 in the water, then 5 for the coach to enter the swimmer's progress. A
    60-minute lesson runs straight through two slots and leaves 10 minutes
    after it. After the fourth lesson there is a longer break: 5 minutes for
    progress and 10 off duty (California's rest break). The owner found it too
-   early after the second; after the third, only two 60-minute lessons fit. No lesson, a 60-minute
-   one included, runs across it.
+   early after the second; after the third, only two 60-minute lessons fit.
+   No lesson, a 60-minute one included, runs across it.
 
    What a family may book does not come from this table: it is the coach's
    zone, counted from the zone's own start (onZoneGrid). The table is what the
@@ -28,6 +28,15 @@ const WEEKEND: Stretch[] = [
   ['14:00', '16:15'], ['16:30', '18:10'],
 ]
 
+/** A pool's own days, where they differ from the table above: per weekday
+ *  (0 = Sunday), an empty list for a day without lessons. Monrovia (owner,
+ *  2026-12-27): 3:00 to 7:30, Wednesday only to 5:00, nothing on Monday. An
+ *  eighth lesson would end at 7:45. */
+const MONROVIA_DAY: Stretch[] = [['15:00', '17:15'], ['17:30', '19:10']]
+const POOL_DAYS: Record<string, Partial<Record<number, Stretch[]>>> = {
+  monrovia: { 1: [], 2: MONROVIA_DAY, 3: [['15:00', '16:40']], 4: MONROVIA_DAY, 5: MONROVIA_DAY },
+}
+
 /** The desk's calendar has rows from here to here, whatever the table says. */
 const DESK_DAY = [9 * 60, 21 * 60] as const
 
@@ -41,15 +50,17 @@ function slotsBetween(from: number, to: number): Slot[] {
   return out
 }
 
-/** The lesson times of one weekday (0 = Sunday). */
-export function daySlots(weekday: number): Slot[] {
-  return (weekday === 0 || weekday === 6 ? WEEKEND : WEEKDAY).flatMap(([a, b]) => slotsBetween(toMin(a), toMin(b)))
+/** A pool's lesson times on one weekday (0 = Sunday); none = no lessons there
+ *  that day. */
+export function daySlots(weekday: number, locationId?: string | null): Slot[] {
+  const own = POOL_DAYS[locationId || DEFAULT_LOCATION_ID]?.[weekday]
+  return (own ?? (weekday === 0 || weekday === 6 ? WEEKEND : WEEKDAY)).flatMap(([a, b]) => slotsBetween(toMin(a), toMin(b)))
 }
 
-/** Every lesson time of the week, each with the `days` that have it. */
-export function weekSlots(): (Slot & { days: number[] })[] {
+/** Every lesson time of a pool's week, each with the `days` that have it. */
+export function weekSlots(locationId?: string | null): (Slot & { days: number[] })[] {
   const rows = new Map<string, Slot & { days: number[] }>()
-  for (let d = 0; d < 7; d++) for (const s of daySlots(d)) {
+  for (let d = 0; d < 7; d++) for (const s of daySlots(d, locationId)) {
     const row = rows.get(s.start)
     if (row) row.days.push(d)
     else rows.set(s.start, { ...s, days: [d] })
@@ -58,9 +69,11 @@ export function weekSlots(): (Slot & { days: number[] })[] {
 }
 
 /** A weekday's times with the rest of the day filled in at the same rhythm,
- *  for the desk's calendar: a lesson outside them still needs a row. */
-export function calendarSlots(weekday: number): Slot[] {
-  const day = daySlots(weekday)
+ *  for the desk's calendar: a lesson outside them still needs a row. A day
+ *  without lessons at this pool gets the usual rows. */
+export function calendarSlots(weekday: number, locationId?: string | null): Slot[] {
+  const own = daySlots(weekday, locationId)
+  const day = own.length ? own : daySlots(weekday)
   const out: Slot[] = []
   for (let m = toMin(day[0].start) - SLOT_STEP_MINUTES; m >= DESK_DAY[0]; m -= SLOT_STEP_MINUTES) out.unshift(slotAt(m))
   day.forEach((s, i) => {
