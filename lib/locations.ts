@@ -30,8 +30,9 @@ export interface Location {
   directions?: string | null
 }
 
-/** The pool every existing zone and lesson belongs to. */
-export const DEFAULT_LOCATION_ID = 'brea'
+/** The pool a zone or a lesson with none on file belongs to. Brea was a second
+ *  name for this same pool until 2026-12-27 (docs/migration-merge-brea.sql). */
+export const DEFAULT_LOCATION_ID = 'heritage-oak'
 
 /** The columns every phase-1 pool row has. getLocations reads `*` instead, so
  *  the check-in columns come along once docs/migration-locations-checkin.sql

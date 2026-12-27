@@ -229,16 +229,17 @@ you.
 
 # Locations: the school teaches at more than one pool
 
-`locations` (docs/migration-locations.sql) holds one row per pool -- `brea`,
-`monrovia`, `heritage-oak` (Heritage Oak Private School, Yorba Linda; owner,
-2026-12-23, docs/migration-heritage-oak.sql), `pasadena` (Boys & Girls
+`locations` (docs/migration-locations.sql) holds one row per pool --
+`heritage-oak` (Heritage Oak Private School, Yorba Linda; the default pool.
+It was also on file as `brea` until the owner said on 2026-12-27 that they are
+one place: docs/migration-merge-brea.sql), `monrovia`, `pasadena` (Boys & Girls
 Club, Swim Team only; docs/migration-pasadena.sql) -- with `is_active` = families can see and book it. `lib/locations.ts`
 has the type and helpers.
 
 - **Zones carry the pool.** Each block of a coach's hours
   (`coach_availability_zones.location_id`) belongs to one pool; that is where
   the admin decides where a coach is. A coach may be at both pools, even on
-  the same day. Coaches with no zone rows (legacy) count as Brea.
+  the same day. Coaches with no zone rows (legacy) count as the default pool.
 - **Lessons get it by trigger.** `class_sessions.location_id` is filled by a
   database trigger from the coach's zone covering the lesson start. No route
   sets it by hand; moving a lesson re-runs it. Repainting a coach's zones does
@@ -258,18 +259,20 @@ has the type and helpers.
   private: named only to signed-in families, addressed only to those booked.
   One open public pool is enough to show it. `runs: 'team'` = practices only:
   no choice on the booking page. The closure banner still names any pool.
-- **Each pool has its own lesson times** (owner, 2026-12-25; lib/slots.ts):
-  one every 35 minutes from the pool's first lesson -- the 5 minutes are for
-  entering progress -- with one 15-minute break in the afternoon that no
-  lesson runs across, a 60-minute one included (it takes two slots in a row).
-  Heritage Oak 4:00 4:35 | 5:20 5:55 6:30 7:05; everywhere else from 9:10,
-  afternoons 3:00 3:35 | 4:20 4:55 5:30 6:05. `POOL_DAY` is the one place to
-  change them. Families are offered, and every booking route accepts, starts
-  counted from the coach's ZONE (`zoneStarts`, `onZoneGrid`), never a shared
-  list; the Zones editor paints on the pool's times and ends a zone at the
-  break. Hours saved on older times work until saved again, and the editor
-  says so. The desk's calendar uses the chosen pool's rows (`cellStart` for a
-  coach at another pool); the desk may still book any time.
+- **Lesson times are the same at every pool** (owner, 2026-12-27;
+  lib/slots.ts): one every 35 minutes -- the 5 minutes are for entering
+  progress -- with a 15-minute break after the fourth that no lesson runs across, a 60-minute
+  one included (it takes two slots in a row). Weekdays 4:00 4:35 5:10 5:45 |
+  6:30 7:05, nothing in the morning; Saturday and Sunday 9:00 9:35 10:10
+  10:45 | 11:30 12:05 and 2:00 2:35 3:10 3:45 | 4:30 5:05. The stretches at the top of that file are the one place to change
+  them. Swim Team practices are not on this table. Families are offered, and
+  every booking route accepts, starts counted from the coach's ZONE
+  (`zoneStarts`, `onZoneGrid`), never a shared list; the Zones editor paints on
+  these times (one table for weekdays, one for the weekend) and ends a zone at
+  the break. Hours saved on older times work until saved again, and the editor
+  says so. The desk's calendar fills the rest of the day in at the same rhythm
+  (`calendarSlots`; `cellStart` for a coach on older hours); the desk may still
+  book any time.
 - **No coach teaches more than 4 hours in a row** (owner, 2026-12-25;
   lib/coach-hours.ts). A gap under 15 minutes joins a stretch, all pools and
   team practices count, exactly 4 hours is allowed, travel between pools is
@@ -1484,7 +1487,7 @@ the contained problems were fixed the same day. What to keep doing:
     checks in by itself: a swimmer on the list opens the same confirm as a
     name picked by hand (swimmer and parent), recorded as 'qr_code'. The
     one-tap 「我到了」 (lib/venues.ts, /api/checkin/self) turns on when a pool
-    has coordinates in Admin > 場館 -- the owner enters Brea's; the next-
+    has coordinates in Admin > 場館 -- Heritage Oak has them; the next-
     lesson line's button then reads 我到了, and a refusal (too far, no
     location) offers 改用 QR Code. NFC and a geofenced "check in?" prompt
     wait for the new site (owner's plan, July 2027); automatic check-in
@@ -1753,8 +1756,7 @@ in the app. Three switches and one rule came out of it:
 - **The place is "Southern California"**, never a town, while one pool is
   open (lib/location-place.ts `placeName` / `homePlace`; footer.location;
   the AI's POOLS line). Strings around {place} carry no state of their own.
-  Lessons still say their pool only when it has an address (unchanged), and
-  Brea has none.
+  Lessons still say their pool only when it has an address (unchanged).
 - **The birthday gift is one 1-on-1's points** (owner, 2026-12-21; it was off
   from 2026-12-07) -- `BIRTHDAY_GIFT_ON` / `BIRTHDAY_GIFT_POINTS` in
   lib/points.ts, rules in lib/birthday.ts: once a year per swimmer with a

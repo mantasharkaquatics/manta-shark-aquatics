@@ -5,7 +5,7 @@ import { useT } from '@/lib/i18n/provider'
 import { DEFAULT_LOCATION_ID, type Location } from '@/lib/locations'
 import { locationColor } from '@/lib/location-colors'
 
-/* The "All / Brea / Monrovia" switch on the staff calendars (booking,
+/* The "All / Heritage Oak / Monrovia" switch on the staff calendars (booking,
    schedule, check-in), and the small pool tag on each lesson.
 
    Staff see every pool, including one not yet open to families, so both show

@@ -85,12 +85,11 @@ function coachFree(day: any, coachId: string, startMin: number, endMin: number) 
 }
 
 /** The hour starts on one of this coach's lesson starts (lib/slots). A legacy
- *  coach has no zones to count from: the default pool's times. */
-const LEGACY_STARTS = daySlots().map(s => toMin(s.start))
+ *  coach has no zones to count from: that weekday's times. */
 function startsOf(day: any, coachId: string): number[] {
   const eff = day.zones.get(coachId)
   if (!eff) return []
-  return eff.legacy ? LEGACY_STARTS : eff.rows.filter((z: any) => z.zone_type === 'private').flatMap((z: any) => zoneStarts(z, HOUR_MINUTES))
+  return eff.legacy ? daySlots(new Date(day.date + 'T12:00:00Z').getUTCDay()).map(s => toMin(s.start)) : eff.rows.filter((z: any) => z.zone_type === 'private').flatMap((z: any) => zoneStarts(z, HOUR_MINUTES))
 }
 
 export async function POST(req: NextRequest) {

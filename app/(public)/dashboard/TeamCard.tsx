@@ -49,7 +49,7 @@ export default function TeamCard({ memberships, viewer = false, mainName = '', p
   const day3 = (wd: number) => fmtDate(new Date(2026, 0, 4 + wd), dateTag(locale), { weekday: 'short' })
   const daySep = locale === 'en' ? ', ' : '、'
   const t12tc = (v: string) => { const [h, m] = String(v).slice(0, 5).split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; const h12 = h % 12 === 0 ? 12 : h % 12; return `${h12}:${String(m).padStart(2, '0')} ${ap}` }
-  // Grouped by pool too: the same hours at Brea and at Monrovia are two lines.
+  // Grouped by pool too: the same hours at Pasadena and at Monrovia are two lines.
   const practiceLines = (slots: { weekday: number; start_time: string; end_time: string; coach_name: string; location_id?: string | null }[]) => {
     const g: Record<string, { days: number[]; st: string; en: string; coach: string; loc: string }> = {}
     for (const s of slots) {

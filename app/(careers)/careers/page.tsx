@@ -48,7 +48,7 @@ const jobPosting = {
     name: 'Manta Shark Aquatics',
     sameAs: SITE_URL,
   },
-  jobLocation: place('Brea'),
+  jobLocation: place('Yorba Linda'),
   baseSalary: {
     '@type': 'MonetaryAmount',
     currency: 'USD',
@@ -63,7 +63,7 @@ const jobPosting = {
 
 export default async function CareersPage() {
   // The towns of the public pools once any is open (schema.org takes a list);
-  // until then Brea, as before.
+  // until then Heritage Oak's town.
   const pools = await shownLocations()
   const posting = pools.length > 0 ? { ...jobPosting, jobLocation: pools.map(l => place(poolCity(l))) } : jobPosting
   return (

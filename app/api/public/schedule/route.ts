@@ -66,16 +66,17 @@ export async function GET(req: NextRequest) {
   // (zoneAtLocation), and the preview listed the hours staff had already
   // painted at a pool not yet open -- times the booking page, pinned to the
   // open pool, then did not offer (found 2026-10-15). null only before the
-  // locations migration, when there are no pool rows at all.
+  // locations migration, when there are no pool rows at all; with every pool
+  // hidden it is no pool ('none').
   const loc: string | null = named.length > 0
     ? (locationParam(req.nextUrl.searchParams.get('location'), named) ?? named[0].id)
-    : together ? null : (openLocs[0]?.id ?? null)
+    : together ? null : (openLocs[0]?.id ?? (allLocs.length > 0 ? 'none' : null))
   const openIds = new Set(openLocs.map(l => l.id))
   const zoneHere = (r: { location_id?: string | null }) =>
     together ? openIds.has(r.location_id || DEFAULT_LOCATION_ID) : zoneAtLocation(r, loc)
   const locInfo = named.length > 0 && openLocs.length > 1 ? { location: loc, locations: named.map(l => ({ id: l.id, name: l.name })) } : {}
-  // A coach with no zone rows is on the old weekly hours, which are Brea's.
-  const legacyHere = together ? openIds.has(DEFAULT_LOCATION_ID) : !loc || loc === DEFAULT_LOCATION_ID
+  // A coach with no zone rows is on the old weekly hours, which are the default pool's.
+  const legacyHere = together ? openIds.has(DEFAULT_LOCATION_ID) : loc === null || loc === DEFAULT_LOCATION_ID
   const from = getTodayLA()
   const to = addDays(from, DAYS - 1)
   const dates: string[] = []

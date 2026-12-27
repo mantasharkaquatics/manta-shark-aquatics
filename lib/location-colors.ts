@@ -5,7 +5,7 @@
    private, green group, the four band colours, the three team reds/pinks) and
    of the editor's purple date-override accent: a pool mark that looked like a
    band would read as a band. Pools are coloured by their place in the list
-   (sort_order), so Brea is always the first, Monrovia the second Heritage Oak the third, Pasadena the fourth. */
+   (sort_order), so Heritage Oak is always the first, Monrovia the second, Pasadena the third. */
 export const LOCATION_COLORS = ['#e2e8f0', '#a3e635', '#e879f9', '#fde047']
 
 export function locationColor(id: string | null | undefined, all: { id: string }[]): string {

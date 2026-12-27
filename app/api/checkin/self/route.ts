@@ -15,7 +15,7 @@ import { venuesOf, getCheckInVenues, nearestVenue, distanceM, MAX_ACCURACY_M, MA
    POST -> { student_id, lat, lng, accuracy } from the phone's location. Checked
            against the pools that have coordinates (Admin > Locations, read
            by lib/venues.ts) -- and, when the lesson's own pool has them,
-           against THAT pool, so a family at Brea cannot tick a Monrovia
+           against THAT pool, so a family at Heritage Oak cannot tick a Monrovia
            lesson -- then the same check-in the front desk does, recorded as
            method 'self' so staff can tell it apart.
 

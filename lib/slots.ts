@@ -1,56 +1,74 @@
 import { LESSON_MINUTES, SLOT_STEP_MINUTES } from '@/lib/date'
-import { DEFAULT_LOCATION_ID } from '@/lib/locations'
 
-/* When lessons start (owner, 2026-12-25). Each pool counts from its own first
-   lesson, one every 35 minutes: 30 in the water, then 5 for the coach to
-   enter the swimmer's progress. A 60-minute lesson runs straight through two
-   slots and leaves 10 minutes after it. In the middle of the afternoon there
-   is one longer break: 5 minutes for progress and 10 off duty (California's
-   rest break). No lesson, a 60-minute one included, runs across it.
+/* When lessons start: the same at every pool (owner, 2026-12-27; each pool
+   had its own times for two days before that). One lesson every 35 minutes:
+   30 in the water, then 5 for the coach to enter the swimmer's progress. A
+   60-minute lesson runs straight through two slots and leaves 10 minutes
+   after it. After the fourth lesson there is a longer break: 5 minutes for
+   progress and 10 off duty (California's rest break). The owner found it too
+   early after the second; after the third, only two 60-minute lessons fit. No lesson, a 60-minute
+   one included, runs across it.
 
    What a family may book does not come from this table: it is the coach's
    zone, counted from the zone's own start (onZoneGrid). The table is what the
    Zones editor paints on, and it ends a zone at each break, so zones start
-   where the pool's lessons do. That is also why hours saved on older times
-   keep working until they are saved again. */
+   where the lessons do. That is also why hours saved on older times keep
+   working until they are saved again. */
 
-/** A pool's teaching day: each stretch without a longer break, from its first
- *  lesson to when its last one is over. To move a break or change its length,
- *  change where one stretch ends and the next begins. */
+/** One stretch of teaching without a longer break, from its first lesson to
+ *  when its last one is over. To move a break or change its length, change
+ *  where one stretch ends and the next begins. */
 type Stretch = [from: string, to: string]
-const DEFAULT_DAY: Stretch[] = [['09:10', '16:05'], ['16:20', '20:55']]
-const POOL_DAY: Record<string, Stretch[]> = {
-  // The pool is the school's from 3:45 to 7:45; teaching starts at 4:00.
-  'heritage-oak': [['16:00', '17:05'], ['17:20', '19:35']],
-}
+/** Monday to Friday. Heritage Oak's pool is the school's from 3:45 to 7:45. */
+const WEEKDAY: Stretch[] = [['16:00', '18:15'], ['18:30', '19:35']]
+/** Saturday and Sunday: a morning, and an afternoon that starts and ends
+ *  earlier. One more lesson at the end (5:40-6:10) is '17:35' -> '18:10'. */
+const WEEKEND: Stretch[] = [
+  ['09:00', '11:15'], ['11:30', '12:35'],
+  ['14:00', '16:15'], ['16:30', '17:35'],
+]
+
+/** The desk's calendar has rows from here to here, whatever the table says. */
+const DESK_DAY = [9 * 60, 21 * 60] as const
 
 export type Slot = { start: string; end: string }
 const toMin = (t: string) => { const [h, m] = String(t).slice(0, 5).split(':').map(Number); return h * 60 + m }
 const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-const dayOf = (locationId?: string | null) => {
-  const id = locationId || DEFAULT_LOCATION_ID
-  return (Object.hasOwn(POOL_DAY, id) ? POOL_DAY[id] : DEFAULT_DAY).map(([a, b]) => [toMin(a), toMin(b)] as const)
-}
+const slotAt = (m: number): Slot => ({ start: toTime(m), end: toTime(m + LESSON_MINUTES) })
 function slotsBetween(from: number, to: number): Slot[] {
   const out: Slot[] = []
-  for (let m = from; m + LESSON_MINUTES <= to; m += SLOT_STEP_MINUTES) out.push({ start: toTime(m), end: toTime(m + LESSON_MINUTES) })
+  for (let m = from; m + LESSON_MINUTES <= to; m += SLOT_STEP_MINUTES) out.push(slotAt(m))
   return out
 }
 
-/** The lesson times a pool offers: the rows of the Zones editor. */
-export function daySlots(locationId?: string | null): Slot[] {
-  return dayOf(locationId).flatMap(([a, b]) => slotsBetween(a, b))
+/** The lesson times of one weekday (0 = Sunday). */
+export function daySlots(weekday: number): Slot[] {
+  return (weekday === 0 || weekday === 6 ? WEEKEND : WEEKDAY).flatMap(([a, b]) => slotsBetween(toMin(a), toMin(b)))
 }
 
-/** The same rhythm over the whole day, for the desk's calendar: a lesson
- *  outside the pool's hours still needs a row. */
-export function calendarSlots(locationId?: string | null): Slot[] {
-  const whole = dayOf(DEFAULT_LOCATION_ID)
-  const [from, to] = [whole[0][0], whole[whole.length - 1][1]]
-  const day = dayOf(locationId)
-  let first = day[0][0]
-  while (first - SLOT_STEP_MINUTES >= from) first -= SLOT_STEP_MINUTES
-  return day.flatMap(([a, b], i) => slotsBetween(i === 0 ? first : a, i === day.length - 1 ? Math.max(b, to) : b))
+/** Every lesson time of the week, each with the `days` that have it. */
+export function weekSlots(): (Slot & { days: number[] })[] {
+  const rows = new Map<string, Slot & { days: number[] }>()
+  for (let d = 0; d < 7; d++) for (const s of daySlots(d)) {
+    const row = rows.get(s.start)
+    if (row) row.days.push(d)
+    else rows.set(s.start, { ...s, days: [d] })
+  }
+  return [...rows.values()].sort((a, b) => a.start.localeCompare(b.start))
+}
+
+/** A weekday's times with the rest of the day filled in at the same rhythm,
+ *  for the desk's calendar: a lesson outside them still needs a row. */
+export function calendarSlots(weekday: number): Slot[] {
+  const day = daySlots(weekday)
+  const out: Slot[] = []
+  for (let m = toMin(day[0].start) - SLOT_STEP_MINUTES; m >= DESK_DAY[0]; m -= SLOT_STEP_MINUTES) out.unshift(slotAt(m))
+  day.forEach((s, i) => {
+    out.push(s)
+    const until = i + 1 < day.length ? toMin(day[i + 1].start) : DESK_DAY[1]
+    out.push(...slotsBetween(toMin(s.start) + SLOT_STEP_MINUTES, until))
+  })
+  return out
 }
 
 /** The lesson starts inside one zone, in minutes: what families are offered. */

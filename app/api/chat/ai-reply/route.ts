@@ -122,7 +122,7 @@ const hm = (x: string) => { const [h, m] = String(x).slice(0, 5).split(':').map(
 
 // The pool a time belongs to: the pool of the coach's zone of that kind that
 // covers it (as the class_sessions trigger decides a lesson's pool). A legacy
-// coach, on coach_availability with no zones, is Brea only (lib/zones.ts).
+// coach, on coach_availability with no zones, is the default pool only (lib/zones.ts).
 function poolOfTime(eff: EffectiveZones | undefined, zoneType: ZoneRow['zone_type'], start: string, end: string): string {
   if (!eff || eff.legacy) return DEFAULT_LOCATION_ID
   const z = eff.rows.find(r => r.zone_type === zoneType && hm(r.start_time) <= hm(start) && hm(end) <= hm(r.end_time))
@@ -146,7 +146,7 @@ async function getTrialSlots(svc: any, date: string, coachId: string | undefined
   const ids = coaches.map((c: any) => c.id)
   const effMap = new Map<string, any>()
   // Only the asked pool's blocks; a legacy coach comes back with none for any
-  // pool but Brea, so their coach_availability hours are not offered there.
+  // pool but the default, so their coach_availability hours are not offered there.
   await Promise.all(coaches.map(async (c: any) => { effMap.set(c.id, familyZones(await getEffectiveZones(svc, c.id, date, location), pools.all)) }))
 
   // holds: other families' fixed-class renewal holds (lib/fixed-classes).
@@ -213,7 +213,7 @@ async function getTrialSlots(svc: any, date: string, coachId: string | undefined
       ? effC.rows.filter((z: any) => z.zone_type === 'private')
       : (availRes.data || []).filter((a: any) => a.coach_id === c.id)
     for (const w of windows) {
-      // A zone row carries its pool; a coach_availability row is Brea's.
+      // A zone row carries its pool; a coach_availability row is the default pool's.
       const wPool = pools.multi ? { pool: pools.name((w as any).location_id) } : {}
       const [sh, sm] = String(w.start_time).slice(0, 5).split(':').map(Number)
       const [eh, em] = String(w.end_time).slice(0, 5).split(':').map(Number)
@@ -519,7 +519,7 @@ export async function POST(req: NextRequest) {
   let trialBookSucceededThisTurn = false
 
   // The pools (POOLS in the prompt). Empty before the locations migration,
-  // which reads as the one pool, Brea.
+  // which reads as the one pool, the default.
   // As this family may book them: an invite-only pool the school never
   // scheduled them at reads as hidden (familyPools).
   const allLocs = await familyPools(svc, parent!.id)

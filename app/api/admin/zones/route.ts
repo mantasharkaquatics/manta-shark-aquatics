@@ -24,7 +24,7 @@ const refreshPublicPools = () => { try { revalidateTag('locations', { expire: 0 
 
 // Which pool each block is at. A missing location_id is the default pool, so a
 // payload from before locations (or a cached old editor tab) still saves as
-// Brea. An id that is not in the table is refused rather than stored: the
+// the default. An id that is not in the table is refused rather than stored: the
 // column has a foreign key, and a 500 from that says less than this does.
 // Before the migration the table is empty and only the default is accepted.
 function zoneLocation(z: any, all: Location[]): string | null {
@@ -67,9 +67,9 @@ function triggerPool(rows: DayRow[], st: number): string {
 // routes keep anyone outside a class's own band out of it.
 // `pool`: booked lessons whose block is now at another pool (found 2026-10-15,
 // F6). class_sessions.location_id is set by a trigger only when a lesson is
-// created or moved, so repainting a coach's Saturday from Brea to Monrovia
-// left every lesson already booked there at Brea -- the reminders, cards and
-// "I'm here" all said Brea -- and the save said nothing. The lessons are not
+// created or moved, so repainting a coach's Saturday from one pool to another
+// left every lesson already booked there at the first -- the reminders, cards and
+// "I'm here" all said so -- and the save said nothing. The lessons are not
 // changed here (the app cannot re-run the trigger without a database change):
 // the desk is told which families to contact.
 async function bookingWarnings(

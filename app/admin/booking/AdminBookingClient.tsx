@@ -4,7 +4,6 @@ import { zoneFill, bandRange } from '@/lib/zone-colors'
 
 import { formatTime12h, getTodayLA, LESSON_MINUTES } from '@/lib/date'
 import { calendarSlots, zoneStarts } from '@/lib/slots'
-import { DEFAULT_LOCATION_ID } from '@/lib/locations'
 import StudentNotesPanel from '@/components/StudentNotesPanel'
 import { CANCEL_ERROR_KEYS, BOOKING_ERROR_KEYS, BOOKING_ERROR_DATED_KEYS } from '@/lib/admin/desk-errors'
 
@@ -226,9 +225,9 @@ function getMonthDates(anchor: Date): Date[] {
   return dates
 }
 
-// The rows of the day view: a pool's own lesson starts (lib/slots, each pool
-// its own since 2026-12-25), the pool chosen in the switch, else the first
-// pool's. With "All", a coach at another pool has lessons that start a few
+// The rows of the day view: that weekday's lesson starts (lib/slots, the same
+// at every pool since 2026-12-27) and the rest of the day at the same rhythm. A
+// coach whose hours were saved on older times has lessons that start a few
 // minutes into a row: cellStart gives the cell that coach's real time.
 type Grid = {
   slots: { start: string; end: string }[]
@@ -237,13 +236,13 @@ type Grid = {
    *  nothing can fall into the gap between rows. */
   rowEnd: Record<string, string>
 }
-function makeGrid(locationId?: string): Grid {
-  const slots = calendarSlots(locationId)
+function makeGrid(weekday: number): Grid {
+  const slots = calendarSlots(weekday)
   const times = slots.map(s => s.start)
   return { slots, times, rowEnd: Object.fromEntries(times.map((t, i) => [t, times[i + 1] ?? slots[slots.length - 1].end])) }
 }
 // Turnover strips drawn between lesson rows, same as the Zones editor: thin
-// for the 5 minutes after a lesson, thicker and labelled for the pool's break.
+// for the 5 minutes after a lesson, thicker and labelled for the longer break.
 const gapAfter = (grid: Grid, i: number) =>
   i + 1 < grid.slots.length ? timeToMinutes(grid.slots[i + 1].start) - timeToMinutes(grid.slots[i].end) : 0
 const stripAfter = (grid: Grid, i: number) => { const g = gapAfter(grid, i); return g <= 0 ? 0 : g >= 10 ? 14 : 7 }
@@ -251,11 +250,11 @@ const stripAfter = (grid: Grid, i: number) => { const g = gapAfter(grid, i); ret
 const withTimes = (list: string[], ...more: string[]) => [...new Set([...list, ...more.filter(Boolean)])].sort()
 
 /** Every lesson start to offer for a coach on one day: the coach's hours
- *  there, and the rest of the day at the same pool's rhythm. */
-function startsForCoach(zones: any[] | null | undefined): string[] {
+ *  there, and that weekday's rows. */
+function startsForCoach(zones: any[] | null | undefined, date: string): string[] {
   const own = (zones || []).filter((z: any) => z.zone_type === 'private' || z.zone_type === 'group')
-  const pools = [...new Set((own.length ? own : [{ location_id: DEFAULT_LOCATION_ID }]).map((z: any) => z.location_id || DEFAULT_LOCATION_ID))]
-  return withTimes(own.flatMap((z: any) => zoneStarts(z).map(minutesToTime)), ...pools.flatMap(p => calendarSlots(p).map(s => s.start)))
+  const rows = calendarSlots(new Date((date || toDateStr(new Date())) + 'T12:00:00').getDay())
+  return withTimes(own.flatMap((z: any) => zoneStarts(z).map(minutesToTime)), ...rows.map(s => s.start))
 }
 /** When a lesson booked in this row would start for this coach. */
 function cellStart(zones: any[] | null | undefined, grid: Grid, row: string): string {
@@ -263,10 +262,7 @@ function cellStart(zones: any[] | null | undefined, grid: Grid, row: string): st
   const from = timeToMinutes(row), to = timeToMinutes(grid.rowEnd[row])
   const inRow = (list: number[]) => list.find(m => m >= from && m < to)
   const open = inRow(own.flatMap((z: any) => zoneStarts(z)).sort((a, b) => a - b))
-  if (open != null) return minutesToTime(open)
-  const pools = new Set(own.map((z: any) => z.location_id || DEFAULT_LOCATION_ID))
-  const m = pools.size === 1 ? inRow(calendarSlots([...pools][0] as string).map(s => timeToMinutes(s.start))) : undefined
-  return m != null ? minutesToTime(m) : row
+  return open != null ? minutesToTime(open) : row
 }
 const GRID_ROW_PX = 80
 // Pixel height from the top of row `ri` down to the clock time `endMin`.
@@ -483,11 +479,12 @@ export default function AdminBookingClient({ coaches, students, courseTypes, ini
   const [view, setView] = useState<'month' | 'day'>('month')
   // All / each pool. Shown once a second pool exists, even before it opens.
   const loc = useLocationFilterState('booking')
-  const grid = useMemo(() => makeGrid(loc.filter === 'all' ? undefined : loc.filter), [loc.filter])
   const [anchor, setAnchor] = useState(() => {
     const d = new Date()
     return new Date(d.getFullYear(), d.getMonth(), d.getDate())
   })
+  const weekday = anchor.getDay()
+  const grid = useMemo(() => makeGrid(weekday), [weekday])
   const [sessions, setSessions] = useState<Session[]>(initialSessions)
   const [loading, setLoading] = useState(false)
   const [modal, setModal] = useState<'book' | 'detail' | 'block' | null>(null)
@@ -2306,7 +2303,7 @@ function DetailModal({ session, loc, coaches, students, onClose, supabase, onRef
                 className="w-full bg-[#111d38] text-white text-sm rounded-lg px-3 py-2 border border-white/10" style={{ colorScheme: 'dark' }} />
               <select value={newTime} onChange={e => setNewTime(e.target.value)}
                 className="w-full bg-[#111d38] text-white text-sm rounded-lg px-3 py-2 border border-white/10">
-                {withTimes(startsForCoach(newZones[newCoachId]), newTime).map(tm => <option key={tm} value={tm}>{formatTime(tm)}</option>)}
+                {withTimes(startsForCoach(newZones[newCoachId], newDate), newTime).map(tm => <option key={tm} value={tm}>{formatTime(tm)}</option>)}
               </select>
               {rescheduleError && <p className="text-xs text-red-300">{rescheduleError}</p>}
               <p className="text-xs text-white/40">{t('admin.booking.resched.note')}</p>
