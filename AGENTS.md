@@ -259,15 +259,16 @@ has the type and helpers.
   private: named only to signed-in families, addressed only to those booked.
   One open public pool is enough to show it. `runs: 'team'` = practices only:
   no choice on the booking page. The closure banner still names any pool.
-- **Lesson times: one table for every pool, except Monrovia's weekdays**
+- **Lesson times: one table for every pool, except Monrovia**
   (owner, 2026-12-27; lib/slots.ts): one every 35 minutes -- the 5 minutes are for entering
   progress -- with a 15-minute break after the fourth that no lesson runs across, a 60-minute
   one included (it takes two slots in a row). Weekdays 4:00 4:35 5:10 5:45 |
   6:30 7:05, nothing in the morning; Saturday and Sunday 9:00 9:35 10:10
   10:45 | 11:30 12:05 and 2:00 2:35 3:10 3:45 | 4:30 5:05
-  5:40. Monrovia (`POOL_DAYS`): Tue, Thu, Fri 3:00 3:35 4:10 4:45 | 5:30 6:05
-  6:40, Wednesday 3:00 3:35 4:10, nothing on Monday. The stretches at the top
-  of that file are the one place to change them. Swim Team practices are not on this table. Families are offered, and
+  5:40. Monrovia (`POOL_DAYS`; owner, 2026-12-31): Mon and Wed 3:00 3:35 4:10
+  4:45, Fri the same | 5:30 6:05 6:40, no other day. The stretches at the top
+  of that file are the one place to change them. Swim Team practices are not on this table;
+  one coach may have two squads at the same time and pool, a row for each. Families are offered, and
   every booking route accepts, starts counted from the coach's ZONE
   (`zoneStarts`, `onZoneGrid`), never a shared list; the Zones editor paints on
   the chosen pool's times (one table for weekdays, one for the weekend) and ends a zone at

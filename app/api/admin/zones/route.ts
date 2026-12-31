@@ -150,6 +150,13 @@ async function hoursRefusal(
   return null
 }
 
+/** One coach may run two squads' practice together (2026-12-31: Shane alone
+ *  with the Swim Team): the same time and pool, a row for each squad, so each
+ *  squad's families keep their practice times. */
+const sharedPractice = (a: any, b: any) => a.zone_type === 'team' && b.zone_type === 'team'
+  && a.start_time === b.start_time && a.end_time === b.end_time
+  && a.team_tier_id !== b.team_tier_id && (a.location_id || DEFAULT_LOCATION_ID) === (b.location_id || DEFAULT_LOCATION_ID)
+
 function validateZones(zones: any[], needWeekday: boolean): string | null {
   for (const z of zones) {
     if (!VALID_TYPES.includes(z.zone_type)) return 'Invalid zone_type'
@@ -174,6 +181,7 @@ function validateZones(zones: any[], needWeekday: boolean): string | null {
   for (const k of Object.keys(groups)) {
     const day = groups[k].sort((a, b) => toMin(a.start_time) - toMin(b.start_time))
     for (let i = 1; i < day.length; i++) {
+      if (sharedPractice(day[i - 1], day[i])) continue
       if (toMin(day[i].start_time) < toMin(day[i - 1].end_time)) return 'Overlapping zones' + (needWeekday ? ` on weekday ${k}` : '')
     }
   }

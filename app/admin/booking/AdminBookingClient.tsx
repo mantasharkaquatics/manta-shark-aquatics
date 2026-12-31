@@ -1780,6 +1780,9 @@ function DayView({ grid, date, coaches, getSessionAt, getOtherSessions, getSessi
               const teamIv = (zoneMap[coach.id] || []).find((tz: any) => tz.zone_type === 'team'
                 && slotS < timeToMinutes(String(tz.end_time).slice(0, 5))
                 && rowEndMin > timeToMinutes(String(tz.start_time).slice(0, 5)))
+              // Two squads practising together are two rows with the same times.
+              const teamNames = teamIv ? (zoneMap[coach.id] || []).filter((tz: any) => tz.zone_type === 'team'
+                && tz.start_time === teamIv.start_time).map((tz: any) => tierLabel(tz.team_tier_id)).join(' + ') : ''
               const teamStartMin = teamIv ? timeToMinutes(String(teamIv.start_time).slice(0, 5)) : 0
               const teamStartsHere = !!teamIv && teamStartMin >= slotS && teamStartMin < rowEndMin
               const teamTop = teamStartsHere ? Math.min(GRID_ROW_PX, Math.max(0, ((teamStartMin - slotS) / Math.max(1, slotE - slotS)) * GRID_ROW_PX)) : 0
@@ -1820,11 +1823,11 @@ function DayView({ grid, date, coaches, getSessionAt, getOtherSessions, getSessi
                   })()}
                   {teamStartsHere && teamIv && (
                     <div
-                      title={t('admin.booking.teamPractice', { name: tierLabel(teamIv.team_tier_id), start: String(teamIv.start_time).slice(0, 5), end: String(teamIv.end_time).slice(0, 5) })}
+                      title={t('admin.booking.teamPractice', { name: teamNames, start: String(teamIv.start_time).slice(0, 5), end: String(teamIv.end_time).slice(0, 5) })}
                       className="absolute left-0.5 right-0.5 z-[3] rounded text-left flex flex-col items-start justify-start"
                       style={{ top: teamTop, height: Math.max(0, teamH - 2), backgroundColor: teamColor + '3d', border: `1px dashed ${teamColor}aa` }}>
                       <span className="block text-[10px] font-bold px-1.5 pt-0.5" style={{ color: teamColor }}>
-                        {tierLabel(teamIv.team_tier_id)} · {formatTime(String(teamIv.start_time).slice(0, 5))}
+                        {teamNames} · {formatTime(String(teamIv.start_time).slice(0, 5))}
                       </span>
                     </div>
                   )}

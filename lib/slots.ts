@@ -2,7 +2,7 @@ import { LESSON_MINUTES, SLOT_STEP_MINUTES } from '@/lib/date'
 import { DEFAULT_LOCATION_ID } from '@/lib/locations'
 
 /* When lessons start. Every pool follows one table but Monrovia, which has
-   its own weekdays (owner, 2026-12-27). One lesson every 35 minutes: 30 in the water, then 5 for the coach to enter the swimmer's progress. A
+   its own (owner, 2026-12-27; days and times of 2026-12-31). One lesson every 35 minutes: 30 in the water, then 5 for the coach to enter the swimmer's progress. A
    60-minute lesson runs straight through two slots and leaves 10 minutes
    after it. After the fourth lesson there is a longer break: 5 minutes for
    progress and 10 off duty (California's rest break). The owner found it too
@@ -30,11 +30,14 @@ const WEEKEND: Stretch[] = [
 
 /** A pool's own days, where they differ from the table above: per weekday
  *  (0 = Sunday), an empty list for a day without lessons. Monrovia (owner,
- *  2026-12-27): 3:00 to 7:30, Wednesday only to 5:00, nothing on Monday. An
- *  eighth lesson would end at 7:45. */
-const MONROVIA_DAY: Stretch[] = [['15:00', '17:15'], ['17:30', '19:10']]
+ *  2026-12-31): Monday, Wednesday and Friday from 3:00; Monday and Wednesday
+ *  end by 5:30, for the drive to the Swim Team's 6:00 practice. */
 const POOL_DAYS: Record<string, Partial<Record<number, Stretch[]>>> = {
-  monrovia: { 1: [], 2: MONROVIA_DAY, 3: [['15:00', '16:40']], 4: MONROVIA_DAY, 5: MONROVIA_DAY },
+  monrovia: {
+    0: [], 2: [], 4: [], 6: [],
+    1: [['15:00', '17:15']], 3: [['15:00', '17:15']],
+    5: [['15:00', '17:15'], ['17:30', '19:10']],
+  },
 }
 
 /** The desk's calendar has rows from here to here, whatever the table says. */

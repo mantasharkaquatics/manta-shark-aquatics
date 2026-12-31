@@ -35,6 +35,7 @@ type ZoneRow = { zone_type: string; weekday?: number; start_time: string; end_ti
 const rowLoc = (z: { location_id?: string | null }) => z.location_id || DEFAULT_LOCATION_ID
 
 const toMin = (t: string) => { const [h, m] = String(t).slice(0, 5).split(':').map(Number); return h * 60 + m }
+const toHm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const emptyWeek = (): Week => Array.from({ length: 7 }, () => [])
 const slotsOf = (() => {
   const make = (loc: string) => weekSlots(loc).map(x => ({ ...x, s: toMin(x.start), e: toMin(x.end) }))
@@ -128,7 +129,12 @@ export default function ZonesEditorPage() {
   // Heritage Oak): said in words, or the coach looks free then.
   const unseen = tables.flat().flatMap(d => grid[d]
     .filter(c => c.loc !== brushLoc && !slotsOf(brushLoc).some(sl => sl.s < spanOf(c).e && sl.e > spanOf(c).s && tables.some(ds => ds.includes(d) && ds.some(x => sl.days.includes(x)))))
-    .map(c => ({ d, c })).sort((a, b) => spanOf(a.c).s - spanOf(b.c).s))
+    .reduce((out, c) => {
+      const at = out.find(x => x.loc === c.loc), { s, e } = spanOf(c)
+      if (at) { at.s = Math.min(at.s, s); at.e = Math.max(at.e, e) }
+      else out.push({ d, loc: c.loc, s, e })
+      return out
+    }, [] as { d: number; loc: string; s: number; e: number }[]))
 
   useEffect(() => {
     fetch('/api/admin/zones').then(r => r.json()).then(d => setCoaches(d.coaches || []))
@@ -545,7 +551,7 @@ export default function ZonesEditorPage() {
           {moved && <div style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 10, fontSize: 13, background: 'rgba(232,136,58,0.1)', border: '1px solid rgba(232,136,58,0.4)', color: '#e8883a' }}>{t('admin.zones.movedTimes')}</div>}
           {mode === 'date' && ovDate && <div style={{ marginBottom: 12, padding: '8px 14px', borderRadius: 10, fontSize: 12, background: 'rgba(167,139,250,0.08)', border: `1px solid ${PURPLE}44`, color: PURPLE }}>{t('admin.zones.editingDate', { date: ovDate, day: dayName(ovDow) })}{!hasOverride && !dirty ? (locale === 'en' ? ' ' : '') + t('admin.zones.showingWeekly') : ''}</div>}
 
-          {tables.map(visDays => (
+          {tables.filter(ds => slotsOf(brushLoc).some(sl => ds.some(d => sl.days.includes(d)))).map(visDays => (
           <div key={visDays[0]} style={{ marginBottom: 20, display: 'grid', gridTemplateColumns: `52px repeat(${visDays.length}, 1fr)`, gap: 2, userSelect: 'none', border: mode === 'date' ? `1px solid ${PURPLE}44` : 'none', borderRadius: 8, padding: mode === 'date' ? 6 : 0 }}>
             <div />
             {visDays.map(d => <div key={d} style={{ textAlign: 'center', fontSize: 11, fontWeight: 700, color: mode === 'date' ? PURPLE : 'rgba(255,255,255,0.5)', padding: '4px 0' }}>{mode === 'date' ? `${ovDate} · ${dayName(d)}` : dayName(d)}</div>)}
@@ -560,7 +566,7 @@ export default function ZonesEditorPage() {
                   // This pool's own slot, else another pool's painted across it.
                   const over = cellsIn(grid[d], sl.s, sl.e)
                   const c = over.find(x => x.loc === brushLoc) || over[0]
-                  // No lesson here then on this day (Monrovia on Monday).
+                  // No lesson here then on this day (Monrovia on Tuesday).
                   const off = !sl.days.includes(d)
                   const cs = c ? spanOf(c) : sl
                   const th = teamAt(d, sl.s, sl.e)
@@ -575,7 +581,7 @@ export default function ZonesEditorPage() {
                     const hhmm = (m: number) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
                     const startsHere = th.s >= ss && th.s < se
                     return (
-                      <div key={`c${d}-${i}`} title={t('admin.zones.tip.practice', { tier: tierName(th.tier), start: hhmm(th.s), end: hhmm(th.e) }) + (multiLoc ? ' · ' + locName(th.loc) : '')}
+                      <div key={`c${d}-${i}`} title={t('admin.zones.tip.practice', { tier: teamIvs(d).filter(x => x.s === th.s).map(x => tierName(x.tier)).join(' + '), start: hhmm(th.s), end: hhmm(th.e) }) + (multiLoc ? ' · ' + locName(th.loc) : '')}
                         style={{ height: 20, borderRadius: 3, cursor: 'not-allowed', boxShadow: multiLoc ? `inset 3px 0 0 ${locCol(th.loc)}` : undefined, background: `linear-gradient(to bottom, transparent 0 ${pctA}%, ${col}55 ${pctA}% ${pctB}%, transparent ${pctB}% 100%)`, border: `1px dashed ${col}66`, overflow: 'hidden', textAlign: 'center', fontSize: 9, fontWeight: 700, lineHeight: '20px', color: 'rgba(255,255,255,0.8)' }}>{startsHere ? hhmm(th.s) : ''}</div>
                     )
                   }
@@ -607,7 +613,7 @@ export default function ZonesEditorPage() {
             <p style={{ fontSize: 13, color: '#e8883a' }}>{t('admin.zones.noLessonDay', { pool: locName(brushLoc), day: dayName(ovDow) })}</p>
           )}
           {unseen.length > 0 && (
-            <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>{t('admin.zones.alsoAt', { list: unseen.map(({ d, c }) => `${locName(c.loc)} ${dayName(d)} ${spanOf(c).start}`).join(locale === 'en' ? ', ' : '、') })}</p>
+            <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>{t('admin.zones.alsoAt', { list: unseen.map(x => `${locName(x.loc)} ${dayName(x.d)} ${toHm(x.s)}–${toHm(x.e)}`).join(locale === 'en' ? ', ' : '、') })}</p>
           )}
           <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 12 }}>{t('admin.zones.hint', { target: mode === 'weekly' ? t('admin.zones.hintWeekly') : t('admin.zones.hintDate') })}</p>
         </>
