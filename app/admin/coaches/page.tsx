@@ -20,6 +20,7 @@ type Coach = {
  *  and showed as is on a Chinese screen (found 2026-10-08). */
 const COACH_ERROR_KEYS: Record<string, string> = {
   missing_fields: 'admin.coaches.err.missingFields',
+  missing_name: 'admin.coaches.err.missingName',
   bad_pin: 'admin.coaches.err.badPin',
   pin_in_use: 'admin.coaches.err.pinInUse',
   email_taken: 'admin.coaches.err.emailTaken',
@@ -144,6 +145,10 @@ export default function AdminCoachesPage() {
   const [editEmailId, setEditEmailId] = useState<string | null>(null)
   const [editEmail, setEditEmail] = useState('')
   const [emailBusy, setEmailBusy] = useState(false)
+  // The name (owner, 2026-12-31): a "Coach A" holding a place becomes the
+  // person hired, with the hours already painted.
+  const [editName, setEditName] = useState<{ id: string; first: string; last: string } | null>(null)
+  const [nameBusy, setNameBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   // Lifting a PIN lockout (owner, 2026-10-08: the front desk unlocks it; coaches
   // have no email way in). null = closed; 'ask' = confirming; then the answer.
@@ -210,6 +215,21 @@ export default function AdminCoachesPage() {
     const data = await res.json().catch(() => ({}))
     if (!res.ok) { setError(t(COACH_ERROR_KEYS[String(data.code || '')] || 'admin.coaches.err.failed')); return }
     setEditPinId(null); setEditPin('')
+  }
+
+  const saveName = async () => {
+    if (!editName) return
+    setError(null); setNotice(null); setNameBusy(true)
+    const res = await fetch('/api/admin/coaches', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: editName.id, first_name: editName.first, last_name: editName.last }),
+    }).catch(() => null)
+    const data = res ? await res.json().catch(() => ({})) : {}
+    setNameBusy(false)
+    if (!res?.ok) { setError(t(COACH_ERROR_KEYS[String(data.code || '')] || 'admin.coaches.err.failed')); return }
+    setEditName(null)
+    setNotice(t('admin.coaches.nameChanged'))
+    load()
   }
 
   const saveEmail = async (id: string) => {
@@ -374,6 +394,25 @@ export default function AdminCoachesPage() {
                   className={`text-xs px-3 py-1.5 rounded-lg border transition-all ${scheduleId === c.id ? 'border-[#c9a84c] bg-[#c9a84c]/20 text-[#c9a84c]' : 'border-[#1e3a6e] text-gray-400 hover:border-[#c9a84c]/50 hover:text-[#c9a84c]'}`}>
                   {t('admin.coaches.schedule')}
                 </button>
+                {editName?.id === c.id ? (
+                  <>
+                    <input placeholder={t('admin.coaches.ph.firstName')} aria-label={t('admin.coaches.ph.firstName')} value={editName.first} autoFocus
+                      onChange={e => setEditName({ ...editName, first: e.target.value })}
+                      onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && !nameBusy) saveName() }}
+                      className="bg-[#0d1529] border border-[#1e3a6e] rounded-lg px-3 py-1.5 text-sm text-white w-32 focus:outline-none focus:border-[#c9a84c]" />
+                    <input placeholder={t('admin.coaches.ph.lastName')} aria-label={t('admin.coaches.ph.lastName')} value={editName.last}
+                      onChange={e => setEditName({ ...editName, last: e.target.value })}
+                      onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && !nameBusy) saveName() }}
+                      className="bg-[#0d1529] border border-[#1e3a6e] rounded-lg px-3 py-1.5 text-sm text-white w-32 focus:outline-none focus:border-[#c9a84c]" />
+                    <button onClick={saveName} disabled={nameBusy} className="text-xs px-3 py-1.5 rounded-lg bg-[#c9a84c] text-[#111d38] font-semibold disabled:opacity-50">{nameBusy ? t('admin.coaches.saving') : t('common.save')}</button>
+                    <button onClick={() => { setEditName(null); setError(null) }} disabled={nameBusy} className="text-xs px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-400">{t('common.cancel')}</button>
+                  </>
+                ) : (
+                  <button onClick={() => { setEditName({ id: c.id, first: c.first_name, last: c.last_name || '' }); setEditEmailId(null); setEditPinId(null); setError(null); setNotice(null) }}
+                    className="text-xs px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-400 hover:border-[#c9a84c]/50 hover:text-[#c9a84c] transition-all">
+                    {t('admin.coaches.changeName')}
+                  </button>
+                )}
                 {editEmailId === c.id ? (
                   <>
                     <input type="email" placeholder={t('admin.coaches.ph.newEmail')} value={editEmail} autoFocus
@@ -384,7 +423,7 @@ export default function AdminCoachesPage() {
                     <button onClick={() => { setEditEmailId(null); setEditEmail(''); setError(null) }} disabled={emailBusy} className="text-xs px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-400">{t('common.cancel')}</button>
                   </>
                 ) : (
-                  <button onClick={() => { setEditEmailId(c.id); setEditEmail(c.email); setEditPinId(null); setError(null); setNotice(null) }}
+                  <button onClick={() => { setEditEmailId(c.id); setEditEmail(c.email); setEditName(null); setEditPinId(null); setError(null); setNotice(null) }}
                     className="text-xs px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-400 hover:border-[#c9a84c]/50 hover:text-[#c9a84c] transition-all">
                     {t('admin.coaches.changeEmail')}
                   </button>
@@ -398,7 +437,7 @@ export default function AdminCoachesPage() {
                     <button onClick={() => { setEditPinId(null); setEditPin(''); setError(null) }} className="text-xs px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-400">{t('common.cancel')}</button>
                   </>
                 ) : (
-                  <button onClick={() => { setEditPinId(c.id); setEditPin(''); setEditEmailId(null); setError(null) }}
+                  <button onClick={() => { setEditPinId(c.id); setEditPin(''); setEditName(null); setEditEmailId(null); setError(null) }}
                     className="text-xs px-3 py-1.5 rounded-lg border border-[#1e3a6e] text-gray-400 hover:border-[#c9a84c]/50 hover:text-[#c9a84c] transition-all">
                     {t('admin.coaches.changePin')}
                   </button>

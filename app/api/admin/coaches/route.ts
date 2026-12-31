@@ -171,6 +171,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ ok: true, email: r.newEmail })
   }
   const update: Record<string, unknown> = {}
+  if (first_name !== undefined && !String(first_name).trim()) return NextResponse.json({ error: 'Name is required', code: 'missing_name' }, { status: 400 })
   if (first_name !== undefined) update.first_name = String(first_name).trim()
   if (last_name !== undefined) update.last_name = String(last_name).trim() || null
   if (is_active !== undefined) update.is_active = !!is_active

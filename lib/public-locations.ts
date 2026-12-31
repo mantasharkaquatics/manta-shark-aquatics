@@ -2,6 +2,7 @@ import { unstable_cache } from 'next/cache'
 import { createClient } from '@supabase/supabase-js'
 import { serviceClient } from '@/lib/api-auth'
 import { getTodayLA } from '@/lib/date'
+import { isPlaceholderCoach } from '@/lib/coach-placeholder'
 import { PUBLIC_POOLS, PUBLIC_LOCATION_COLUMNS, activeLocations, type Location } from '@/lib/locations'
 
 /* The pool list for the public site's prerendered pages (server only).
@@ -86,8 +87,8 @@ const readCoachesAt = unstable_cache(async (locationId: string): Promise<string[
     .eq('is_active', true)
     .order('first_name')
   if (cErr) throw new Error(cErr.message)
-  return [...new Set(((coaches || []) as { first_name: string | null }[]).map(c => (c.first_name || '').trim()).filter(Boolean))]
-}, ['public-location-coaches-v1'], { revalidate: TTL, tags: ['locations'] })
+  return [...new Set(((coaches || []) as { first_name: string | null }[]).map(c => (c.first_name || '').trim()).filter(n => n && !isPlaceholderCoach(n)))]
+}, ['public-location-coaches-v2'], { revalidate: TTL, tags: ['locations'] })
 
 export interface LocationPageData {
   location: Location

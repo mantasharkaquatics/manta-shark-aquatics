@@ -284,6 +284,10 @@ has the type and helpers.
   routes refuse with `coach_over_4h` and have no override. Families are not
   checked: they book only inside saved hours, which are. A new desk route
   that puts a lesson on a coach must call `overLimitDates`.
+- **A place for a coach not hired yet** (owner, 2026-12-31) is a coach row
+  named "Coach A" (lib/coach-placeholder.ts): its team practices show to
+  families without a coach name. 改姓名 on Admin > Coaches turns it into the
+  person hired, hours kept.
 - **"I'm here" is per pool**: a lesson at a pool without coordinates keeps the
   QR even when another pool has them (/api/checkin/self).
 - **Hidden = families cannot book there.** Parent booking routes offer and

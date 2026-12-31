@@ -6,6 +6,7 @@ import { allRows } from '@/lib/db-paging'
 import { DEFAULT_LOCATION_ID } from '@/lib/locations'
 import { addDaysYMD, formatDateLA, getTodayLA } from '@/lib/date'
 import { familyOf } from '@/lib/api-auth'
+import { isPlaceholderCoach } from '@/lib/coach-placeholder'
 import Stripe from 'stripe'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -170,7 +171,7 @@ export async function GET(req: Request) {
     ])
     const zoneRows = [...(weeklyRows || []), ...(dateRows || [])]
     const coachName: Record<string, string> = {}
-    for (const c of coachRows || []) coachName[c.id] = c.first_name
+    for (const c of coachRows || []) coachName[c.id] = isPlaceholderCoach(c.first_name) ? '' : c.first_name
     const byCoach: Record<string, any[]> = {}
     for (const r of zoneRows || []) (byCoach[r.coach_id] ||= []).push(r)
 
