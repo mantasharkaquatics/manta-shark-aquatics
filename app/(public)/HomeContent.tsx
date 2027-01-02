@@ -478,7 +478,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
             Same prices and points everywhere, so a card is just where it
             is, its own page, and booking already set to that pool. */}
         {pools.length > 0 && (
-          <section className="h-sec h-why h-locs-sec">
+          <section id="locations" className="h-sec h-why h-locs-sec">
             <div className="h-wrap">
               <div className="h-head">
                 <div className="h-eyebrow">{t('home.locations.eyebrow')}</div>

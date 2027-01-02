@@ -43,6 +43,14 @@ const PROGRAM_ITEMS = ([
   { key: 'team', href: '/programs/team' },
 ] as const).filter(it => GROUP_CLASSES_OPEN || it.key !== 'group') // 1-on-4 closed (lib/points)
 
+/* The Locations link (owner, 2027-01-01): beside Programs, for the public pools
+   that are open (the layouts pass what the footer gets). One pool: its own
+   page. More: a menu of them, its heading going to the home page's list.
+   None, or a page that does not pass them: no link. */
+const LOCATIONS = '/#locations'
+type NavPool = { id: string; name: string; city?: string }
+type NavKid = { key: string; href: string; label: string; sub?: string }
+
 /* What the round language button says: the language you are in now. */
 const LOCALE_SHORT: Record<Locale, string> = { en: 'EN', 'zh-Hant': '繁', 'zh-Hans': '简' }
 
@@ -78,7 +86,7 @@ const css = `
      wrap onto two lines in the bar, so they tighten up on narrower screens
      before the bar hands over to the menu button. */
   .rn-links a { white-space: nowrap; }
-  @media (max-width: 1240px) { .rn-links { gap: 0; } .rn-links a { padding: 8px 7px; font-size: 14px; } }
+  @media (max-width: 1350px) { .rn-links { gap: 0; } .rn-links a { padding: 8px 7px; font-size: 14px; } }
   @media (max-width: 1180px) { .rn-links a { padding: 8px 5px; font-size: 13.5px; } }
   .rn-links a[aria-current="page"] { color: ${BRAND.blue}; box-shadow: inset 0 -2px 0 ${BRAND.blue}; border-radius: 0; }
   /* Programs drop-down: opens on hover or keyboard focus. The padding-top is
@@ -190,7 +198,7 @@ function PersonIcon() {
   )
 }
 
-export default function Navbar() {
+export default function Navbar({ locations = [] }: { locations?: NavPool[] }) {
   const [open, setOpen] = useState<null | 'lang' | 'acct' | 'drawer'>(null)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [firstName, setFirstName] = useState('')
@@ -355,10 +363,18 @@ export default function Navbar() {
     const seg = pathname.split('/')[1] || ''
     return isLocale(seg) && seg !== 'en' ? pathname.slice(seg.length + 1) || '/' : pathname
   })()
-  // A programme page is a branch of Programs, so the bar keeps Programs lit there.
-  const BRANCHES: Record<string, string[]> = { '/programs': PROGRAM_ITEMS.map(it => it.href) }
+  const poolLinks: NavKid[] = locations.map(l => ({ key: l.id, href: '/locations/' + l.id, label: l.name, sub: l.city }))
+  // What opens under a link; a page listed there keeps its parent lit in the bar.
+  const kids: Record<string, NavKid[]> = {
+    '/programs': PROGRAM_ITEMS.map(it => ({ key: it.key, href: it.href, label: t('nav.prog.' + it.key), sub: t('nav.prog.' + it.key + 'Sub') })),
+    ...(poolLinks.length > 1 ? { [LOCATIONS]: poolLinks } : {}),
+  }
+  const links = navLinks.flatMap(l => l.href === '/programs' && poolLinks.length > 0
+    ? [l, { labelKey: 'page.locations', href: poolLinks.length > 1 ? LOCATIONS : poolLinks[0].href }]
+    : [l])
+  const linkTo = (href: string) => href === LOCATIONS ? localePath('/', locale) + '#locations' : localePath(href, locale)
   const current = (href: string) =>
-    (bare === href || BRANCHES[href]?.includes(bare) ? 'page' as const : undefined)
+    (bare === href || kids[href]?.some(k => k.href === bare) ? 'page' as const : undefined)
   const toggle = (which: 'lang' | 'acct' | 'drawer') => setOpen(o => (o === which ? null : which))
   // The bar stays mounted across pages, so a hover menu would stay open under
   // the pointer after a pick; this shuts it until the pointer leaves.
@@ -409,9 +425,9 @@ export default function Navbar() {
 
           <div className="rn-piece rn-p2">
             <div className="rn-links">
-              {navLinks.map(link => link.href === '/programs' ? (
+              {links.map(link => kids[link.href] ? (
                 <div key={link.href} className={'rn-dd' + (ddShut ? ' shut' : '')} onMouseLeave={() => setDdShut(false)}>
-                  <Link href={localePath(link.href, locale)} aria-current={current(link.href)}>
+                  <Link href={linkTo(link.href)} aria-current={current(link.href)}>
                     {t(link.labelKey)}
                     <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
                       <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
@@ -424,18 +440,22 @@ export default function Navbar() {
                         them, the disclosure pattern; the triggers keep
                         aria-expanded. */}
                     <div className="box">
-                      {PROGRAM_ITEMS.map(it => (
+                      {kids[link.href].map(it => (
                         <Link key={it.key} href={localePath(it.href, locale)} aria-current={current(it.href)} onClick={closeDd}>
-                          <b>{t('nav.prog.' + it.key)}</b><span>{t('nav.prog.' + it.key + 'Sub')}</span>
+                          <b>{it.label}</b>{it.sub && <span>{it.sub}</span>}
                         </Link>
                       ))}
-                      <hr />
-                      <Link className="all" href={localePath('/programs', locale)} onClick={closeDd}>{t('nav.prog.all')} →</Link>
+                      {link.href === '/programs' && (
+                        <>
+                          <hr />
+                          <Link className="all" href={localePath('/programs', locale)} onClick={closeDd}>{t('nav.prog.all')} →</Link>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
               ) : (
-                <Link key={link.href} href={localePath(link.href, locale)} aria-current={current(link.href)}>
+                <Link key={link.href} href={linkTo(link.href)} aria-current={current(link.href)}>
                   {t(link.labelKey)}
                 </Link>
               ))}
@@ -510,7 +530,7 @@ export default function Navbar() {
             const a = (e.target as HTMLElement).closest('a')
             if (!a) return
             setOpen(null)
-            if (a.pathname === window.location.pathname) window.scrollTo({ top: 0 })
+            if (a.pathname === window.location.pathname && !a.hash) window.scrollTo({ top: 0 })
           }}>
             {/* Signed in: the family's own three pages as one row of buttons. */}
             {isLoggedIn && (
@@ -520,16 +540,16 @@ export default function Navbar() {
                 {!viewOnly && <Link href="/dashboard/partnerships" onClick={() => setOpen(null)}>{t('quick.partnerships')}</Link>}
               </div>
             )}
-            {navLinks.map(link => (
+            {links.map(link => (
               <Fragment key={link.href}>
-                <Link href={localePath(link.href, locale)} aria-current={current(link.href)}>
+                <Link href={linkTo(link.href)} aria-current={current(link.href)}>
                   <span>{t(link.labelKey)}</span><Chevron />
                 </Link>
-                {link.href === '/programs' && (
+                {kids[link.href] && (
                   <div className="kids">
-                    {PROGRAM_ITEMS.map(it => (
+                    {kids[link.href].map(it => (
                       <Link key={it.key} href={localePath(it.href, locale)} aria-current={current(it.href)} onClick={() => setOpen(null)}>
-                        {t('nav.prog.' + it.key)}
+                        {it.label}
                       </Link>
                     ))}
                   </div>

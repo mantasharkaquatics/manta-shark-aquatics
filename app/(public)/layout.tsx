@@ -13,17 +13,18 @@ import TabHost from '@/components/TabPager'
 import { FONT_BODY } from '@/lib/brand'
 import BrandStyles from '@/components/brand/BrandStyles'
 import { footerLocations } from '@/lib/public-locations'
+import { poolCity } from '@/lib/locations'
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
-  // The footer names each pool once there is more than one (components/Footer.tsx).
+  // The footer and the Locations menu name each public pool that is open.
   // A cached read, refreshed every five minutes (lib/public-locations.ts).
-  const pools = (await footerLocations()).map(l => ({ id: l.id, name: l.name }))
+  const pools = (await footerLocations()).map(l => ({ id: l.id, name: l.name, city: poolCity(l) }))
   return (
     // display: contents -- the wrapper sets the reading face for every public
     // page without adding a box to the layout.
     <div style={{ display: 'contents', fontFamily: FONT_BODY }}>
       <BrandStyles />
-      <Navbar />
+      <Navbar locations={pools} />
       <ActivityPing />
       {/* The page's own landmark, and where the nav bar's skip link lands
           (found 2026-10-15: no parent page had a <main>). A flex column, as

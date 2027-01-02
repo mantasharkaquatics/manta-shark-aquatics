@@ -257,7 +257,9 @@ has the type and helpers.
   the visitor chat know only the public pools that are open, address included;
   with none open they say "Southern California". A pool not in that list is
   private: named only to signed-in families, addressed only to those booked.
-  One open public pool is enough to show it. `runs: 'team'` = practices only:
+  One open public pool is enough to show it. The website's menu has 上課地點
+  (owner, 2027-01-01) beside 課程項目: with one such pool it opens that pool's
+  page, with more it is a menu of them (components/Navbar.tsx). `runs: 'team'` = practices only:
   no choice on the booking page. The closure banner still names any pool.
 - **Lesson times: one table for every pool, except Monrovia**
   (owner, 2026-12-27; lib/slots.ts): one every 35 minutes -- the 5 minutes are for entering

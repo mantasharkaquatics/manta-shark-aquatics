@@ -9,6 +9,7 @@ import AppShell from '@/components/AppShell'
 import BrandStyles from '@/components/brand/BrandStyles'
 import { FONT_BODY } from '@/lib/brand'
 import { footerLocations } from '@/lib/public-locations'
+import { poolCity } from '@/lib/locations'
 
 // Only the two Chinese locales get a URL segment. English keeps the bare paths
 // (/plans, /levels, ...) so every existing link stays valid.
@@ -34,7 +35,7 @@ export default async function LocaleLayout({
 }) {
   const { locale } = await params
   // The footer's pool links, as in (public)/layout.tsx.
-  const pools = (await footerLocations()).map(l => ({ id: l.id, name: l.name }))
+  const pools = (await footerLocations()).map(l => ({ id: l.id, name: l.name, city: poolCity(l) }))
   return (
     // The language's text rides along with the page, so the first render is
     // already in Chinese (lib/i18n/index.ts).
@@ -53,7 +54,7 @@ export default async function LocaleLayout({
           experimental global-not-found. */}
       <div lang={locale} style={{ display: 'contents', fontFamily: FONT_BODY }}>
         <BrandStyles />
-        <Navbar />
+        <Navbar locations={pools} />
         <ActivityPing />
         {/* The page's own landmark, and where the nav bar's skip link lands
             (found 2026-10-15: no parent page had a <main>). A flex column, as
