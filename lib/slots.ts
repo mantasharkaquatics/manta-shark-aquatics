@@ -60,6 +60,19 @@ export function daySlots(weekday: number, locationId?: string | null): Slot[] {
   return (own ?? (weekday === 0 || weekday === 6 ? WEEKEND : WEEKDAY)).flatMap(([a, b]) => slotsBetween(toMin(a), toMin(b)))
 }
 
+/** When lessons run on one weekday, for a public page: the day's stretches
+ *  with the 15-minute breaks left out ("4:00 to 7:35"), so only a real gap,
+ *  like the weekend's lunch, splits them. */
+export function dayHours(weekday: number, locationId?: string | null): Slot[] {
+  const out: Slot[] = []
+  for (const s of daySlots(weekday, locationId)) {
+    const last = out[out.length - 1]
+    if (last && toMin(s.start) - toMin(last.end) < 30) last.end = s.end
+    else out.push({ ...s })
+  }
+  return out
+}
+
 /** Every lesson time of a pool's week, each with the `days` that have it. */
 export function weekSlots(locationId?: string | null): (Slot & { days: number[] })[] {
   const rows = new Map<string, Slot & { days: number[] }>()

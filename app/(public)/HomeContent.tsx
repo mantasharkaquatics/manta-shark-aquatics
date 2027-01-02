@@ -7,7 +7,7 @@ import { localePath } from '@/lib/i18n/paths'
 import { useFamilyStatus, isSignedInNow, TEAM_CHECKOUT } from '@/lib/use-family-status'
 import { BRAND, HERO_GRADIENT, FONT_DISPLAY, FONT_BODY, wakeImage } from '@/lib/brand'
 import FitChips, { HAS_FIT } from '@/components/programs/FitChips'
-import { activeLocations, isTeamOnlyPool, type Location } from '@/lib/locations'
+import { activeLocations, isTeamOnlyPool, locationMapUrl, poolCity, type Location } from '@/lib/locations'
 import { placeName } from '@/lib/location-place'
 import { GROUP_CLASSES_OPEN } from '@/lib/points'
 import Icon from '@/components/ui/Icon'
@@ -243,16 +243,31 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
         .h-q h4 { margin: 0 0 8px; font-size: 15px; }
         .h-q p { margin: 0; font-size: 14px; color: ${BRAND.mute}; line-height: 1.6; }
 
-        /* Our locations: one card per pool, only with more than one open. */
-        .h-locs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-        .h-loc { border: 1px solid ${BRAND.line}; border-radius: 16px; padding: 24px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
-        .h-loc h3 { margin: 0; font-family: ${FONT_DISPLAY}; font-size: 22px; color: ${NAVY}; }
-        .h-loc p { margin: 0; font-size: 14px; color: ${BRAND.mute}; line-height: 1.6; }
-        .h-loc .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: auto; padding-top: 14px; border-top: 1px solid ${BRAND.line}; }
-        .h-loc .acts .h-btn { padding: 10px 18px; font-size: 14px; }
-        .h-loc .acts a.v { font-size: 14px; font-weight: 800; color: ${BLUE}; text-decoration: none; }
-        @media (hover: hover) { .h-loc .acts a.v:hover { text-decoration: underline; } }
-        .h-locs-sec .h-head { margin-bottom: 28px; }
+        /* The pool under the hero's buttons. */
+        .h-where { display: flex; align-items: center; gap: 14px; margin-top: 22px; padding: 12px 16px; max-width: 520px; box-sizing: border-box;
+          border-radius: 14px; background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.22); color: #fff; text-decoration: none; }
+        .h-where i { flex: none; width: 40px; height: 40px; border-radius: 50%; background: ${AMBER}; color: ${NAVY}; display: grid; place-items: center; font-size: 19px; }
+        .h-where span { flex: 1; min-width: 0; font-size: 13px; line-height: 1.45; color: rgba(255,255,255,0.75); }
+        .h-where span b { display: block; font-size: 16px; color: #fff; }
+        .h-where em { flex: none; font-style: normal; font-size: 14px; font-weight: 800; color: ${YELLOW}; }
+        .h-where em .fx-arrow { color: inherit; }
+        @media (hover: hover) { .h-where:hover { background: rgba(255,255,255,0.15); } }
+
+        /* Our locations: one row per open public pool. The programmes below
+           sit on the same paper, so the gap between them is theirs. */
+        .h-locs-sec { padding-bottom: 0; }
+        .h-locs-sec .h-head { margin-bottom: 24px; }
+        .h-locs { display: grid; gap: 16px; }
+        .h-loc { border: 1px solid ${BRAND.line}; border-radius: 18px; padding: 28px 32px; background: #fff;
+          display: flex; align-items: center; justify-content: space-between; gap: 24px 40px; }
+        .h-loc .w { display: flex; gap: 16px; align-items: flex-start; min-width: 0; }
+        .h-loc .w > i { flex: none; width: 48px; height: 48px; border-radius: 50%; background: #e8f0fb; color: ${BLUE}; display: grid; place-items: center; font-size: 22px; }
+        .h-loc h3 { margin: 0; font-family: ${FONT_DISPLAY}; font-size: 24px; line-height: 1.25; color: ${NAVY}; }
+        .h-loc p { margin: 6px 0 0; font-size: 15px; color: ${BRAND.mute}; line-height: 1.6; }
+        .h-loc .acts { display: flex; flex: none; gap: 10px; }
+        .h-loc .acts .h-btn { padding: 13px 20px; white-space: nowrap; }
+        .h-btn.line { border-color: ${BRAND.line}; color: ${INK}; background: #fff; }
+        @media (hover: hover) { .h-btn.line:hover { border-color: ${BLUE}; color: ${BLUE}; } }
 
         .h-final { background: ${HERO_GRADIENT}; color: #fff; text-align: center; }
         .h-final h2 { font-size: 44px; line-height: 1.12; font-weight: 900; }
@@ -270,6 +285,12 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
           .h-whygrid { grid-template-columns: 1fr; }
           .h-qs { grid-template-columns: 1fr; }
           .h-sec { padding: 60px 0; }
+          .h-locs-sec { padding-bottom: 0; }
+          .h-loc { flex-direction: column; align-items: stretch; padding: 22px; }
+          .h-loc .acts { flex-wrap: wrap; }
+          .h-loc .acts .h-btn { flex: 1 1 auto; }
+          .h-loc .acts .h-btn.gold { flex-basis: 100%; }
+          .h-where { gap: 12px; padding: 12px; }
           .h-adapt { padding-bottom: 60px; }
           .h-adapt .box { grid-template-columns: 1fr; padding: 28px; }
           .h-adapt h2 { font-size: 24px; }
@@ -335,6 +356,19 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
                 <button className="h-btn gold tap-auto" onClick={bookAssessment}>{bookLabel} <Arrow /></button>
                 <Link className="h-btn ghost tap-auto" href={localePath('/plans', locale)}>{t('home.hero.prices')}</Link>
               </div>
+              {/* Where we teach, one tap away (owner, 2027-01-01): one open pool
+                  is its page, more is the list right below. */}
+              {pools.length > 0 && (
+                <Link className="h-where" href={pools.length === 1 ? localePath('/locations/' + pools[0].id, locale) : '#locations'}>
+                  <i aria-hidden><Icon name="pin" /></i>
+                  <span>
+                    {t('home.locations.eyebrow')}
+                    <b>{pools.length === 1 ? pools[0].name : pools.map(poolCity).join(' · ')}</b>
+                    {pools.length === 1 && poolCity(pools[0])}
+                  </span>
+                  <em>{t('home.locations.view')} <Arrow /></em>
+                </Link>
+              )}
               <div className="h-facts">
                 <span>{t('home.hero.fact1')}</span><span>{t('home.hero.fact2')}</span><span>{t('home.hero.fact3')}</span>
               </div>
@@ -361,6 +395,47 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
             </aside>
           </div>
         </header>
+
+        {/* OUR LOCATIONS: the public pools that are open (PUBLIC_POOLS), right
+            under the hero (owner, 2027-01-01: it sat at the bottom and nobody
+            found it). Same prices and points everywhere, so a row is just
+            where it is, booking already set to that pool, its own page and
+            the map. */}
+        {pools.length > 0 && (
+          <section id="locations" className="h-sec h-paper h-locs-sec">
+            <div className="h-wrap">
+              <div className="h-head">
+                <div className="h-eyebrow">{t('home.locations.eyebrow')}</div>
+                <h2>{pools.length === 1 ? t('home.locations.titleOne', { city: poolCity(pools[0]) }) : t('home.locations.title')}</h2>
+                {pools.length > 1 && <p>{t('home.locations.sub')}</p>}
+              </div>
+              <div className="h-locs">
+                {pools.map(l => {
+                  const addr = (l.address || '').trim()
+                  const map = locationMapUrl(l)
+                  return (
+                    <div className="h-loc" key={l.id}>
+                      <div className="w">
+                        <i aria-hidden><Icon name="pin" /></i>
+                        <div>
+                          <h3>{l.name}</h3>
+                          {addr && addr.toLowerCase() !== l.name.trim().toLowerCase() && <p>{addr}</p>}
+                        </div>
+                      </div>
+                      <div className="acts">
+                        {isTeamOnlyPool(l.id)
+                          ? <Link className="h-btn gold tap-auto" href={localePath('/programs/team', locale)}>{t('home.locations.team')} <Arrow /></Link>
+                          : <Link className="h-btn gold tap-auto" href={bookAt(l.id)}>{t('home.locations.book')} <Arrow /></Link>}
+                        <Link className="h-btn line tap-auto" href={localePath('/locations/' + l.id, locale)}>{t('home.locations.view')}</Link>
+                        {map && <a className="h-btn line tap-auto" href={map} target="_blank" rel="noopener noreferrer"><Icon name="pin" /> {t('home.locations.map')}</a>}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* PROGRAMS: who each lesson suits; the price is one tap away on /plans. */}
         <section className="h-sec h-paper">
@@ -473,38 +548,6 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
             <p className="h-note"><Link href={localePath('/faq', locale)}>{t('home.faq.all')}</Link></p>
           </div>
         </section>
-
-        {/* OUR LOCATIONS: the public pools that are open (PUBLIC_POOLS).
-            Same prices and points everywhere, so a card is just where it
-            is, its own page, and booking already set to that pool. */}
-        {pools.length > 0 && (
-          <section id="locations" className="h-sec h-why h-locs-sec">
-            <div className="h-wrap">
-              <div className="h-head">
-                <div className="h-eyebrow">{t('home.locations.eyebrow')}</div>
-                <h2>{t('home.locations.title')}</h2>
-                <p>{t('home.locations.sub')}</p>
-              </div>
-              <div className="h-locs">
-                {pools.map(l => {
-                  const addr = (l.address || '').trim()
-                  return (
-                    <div className="h-loc" key={l.id}>
-                      <h3>{l.name}</h3>
-                      {addr && addr.toLowerCase() !== l.name.trim().toLowerCase() && <p>{addr}</p>}
-                      <div className="acts">
-                        {isTeamOnlyPool(l.id)
-                          ? <Link className="h-btn gold tap-auto" href={localePath('/programs/team', locale)}>{t('home.locations.team')}</Link>
-                          : <Link className="h-btn gold tap-auto" href={bookAt(l.id)}>{t('home.locations.book')}</Link>}
-                        <Link className="v" href={localePath('/locations/' + l.id, locale)}>{t('home.locations.view')} →</Link>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          </section>
-        )}
 
         {/* CLOSING: the school's own line, kept by the owner's choice. */}
         <section className="h-sec h-final">

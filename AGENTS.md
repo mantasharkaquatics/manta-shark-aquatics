@@ -259,7 +259,11 @@ has the type and helpers.
   private: named only to signed-in families, addressed only to those booked.
   One open public pool is enough to show it. The website's menu has 上課地點
   (owner, 2027-01-01) beside 課程項目: with one such pool it opens that pool's
-  page, with more it is a menu of them (components/Navbar.tsx). `runs: 'team'` = practices only:
+  page, with more it is a menu of them (components/Navbar.tsx).
+  The home page names it too (owner, 2027-01-01): a button in the hero and the
+  上課地點 section right under it. A pool's page has the 來這裡上課 card --
+  address, lesson times from lib/slots.ts (`dayHours`), water and parking from
+  PUBLIC_POOLS `water`, map. `runs: 'team'` = practices only:
   no choice on the booking page. The closure banner still names any pool.
 - **Lesson times: one table for every pool, except Monrovia**
   (owner, 2026-12-27; lib/slots.ts): one every 35 minutes -- the 5 minutes are for entering

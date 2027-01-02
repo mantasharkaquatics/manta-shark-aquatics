@@ -113,6 +113,10 @@ export const activeLocations = (all: Location[]) => all.filter(l => l.is_active)
 /** More than one pool open to families: the picker and the location lines show. */
 export const showLocations = (all: Location[]) => activeLocations(all).length > 1
 
+/** What the pool's page says about the water and the parking (owner,
+ *  2026-12-23, for Heritage Oak). A pool without it says nothing. */
+export interface PoolWater { kind: 'outdoorHeated'; tempF: number; ownParking: boolean }
+
 /** The pools the PUBLIC site may name, with their address, once the desk opens
  *  them (owner, 2026-12-23: Heritage Oak recruits openly and the Pasadena
  *  squad's club is public; the backyard pool in Monrovia is not). A pool that
@@ -122,8 +126,8 @@ export const showLocations = (all: Location[]) => activeLocations(all).length > 
  *  it is open. `city` is what titles say ("Swim lessons in Yorba Linda");
  *  `runs` is what happens there: 'team' has practices only, so it is no
  *  choice on the booking page. The pool-closed banner names any open pool. */
-export const PUBLIC_POOLS: Record<string, { city: string; runs: 'lessons' | 'team' }> = {
-  'heritage-oak': { city: 'Yorba Linda', runs: 'lessons' },
+export const PUBLIC_POOLS: Record<string, { city: string; runs: 'lessons' | 'team'; water?: PoolWater }> = {
+  'heritage-oak': { city: 'Yorba Linda', runs: 'lessons', water: { kind: 'outdoorHeated', tempF: 89, ownParking: true } },
   pasadena: { city: 'Pasadena', runs: 'team' },
 }
 export const isPublicPool = (id: string | null | undefined) => !!id && Object.hasOwn(PUBLIC_POOLS, id)
