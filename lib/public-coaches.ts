@@ -1,5 +1,5 @@
 /* The coaches the public pages introduce (/about and the home page), with the
-   words in about.coach.<slug>.* and home.coach.<slug>. `photo` is a file in
+   words in about.coach.<slug>.* and home.swim.coach.<slug>. `photo` is a file in
    /public ('/coaches/shane.jpg'); until there is one the initials stand in
    its place. */
 export const PUBLIC_COACHES: { name: string; slug: string; accent: string; initials: string; photo: string | null }[] = [

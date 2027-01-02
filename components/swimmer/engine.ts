@@ -18,8 +18,9 @@
  * drawn while the cards slide, are off screen, or the app is in the
  * background.
  *
- * three.js is imported here only, and this file only from SwimmerDeck, which
- * the home page loads on demand inside the app: no other page carries it. */
+ * three.js is imported here only. SwimmerDeck loads this file on demand inside
+ * the app, and the website's home page (components/home/SwimmerStage) after it
+ * has painted; that one also moves the camera (shot, project, onFrame). */
 import type * as T from 'three'
 import type { SwimmerLook } from '@/lib/swimmer-look'
 
@@ -57,6 +58,8 @@ export interface Character {
 
 export interface View { renderer: T.WebGLRenderer; scene: T.Scene; cam: T.PerspectiveCamera; host: HTMLElement; water?: T.Texture; waterT: number }
 
+export type Point = [number, number, number]
+
 export interface Engine {
   make(look: SwimmerLook): Character
   dress(ch: Character, look: SwimmerLook): void
@@ -73,6 +76,13 @@ export interface Engine {
   spin(dx: number): void
   fling(velocity: number): void
   setDragging(on: boolean): void
+  /** The active swimmer's camera goes to this place, looking at that point: a
+   *  short flight, or at once (`now`, or reduced motion). */
+  shot(pos: Point, lookAt: Point, now?: boolean): void
+  /** Where a point of the scene is on the active card, in its CSS pixels. */
+  project(p: Point): { x: number; y: number } | null
+  /** Called after each frame of a flight, for what is laid over the picture. */
+  onFrame(f: (() => void) | null): void
   /** One still picture of a swimmer in this look standing in its pool, on a
    *  see-through background, w x h pixels (the Apple Wallet card's artwork,
    *  lib/wallet-art.ts). Null when the phone cannot draw it. */
@@ -219,6 +229,10 @@ export async function createEngine(): Promise<Engine | null> {
   let frame = 0
   let raf = 0
   let last = performance.now()
+  // The camera's flight (shot): where it is going, and what it looks at now.
+  let goal: { pos: T.Vector3; look: T.Vector3 } | null = null
+  let flown: (() => void) | null = null
+  const lookNow = new THREE.Vector3(0, LOOK_Y, 0)
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
   // Drawn only while some card is on screen.
@@ -387,7 +401,13 @@ export async function createEngine(): Promise<Engine | null> {
     if (!a?.view) return
     if (moving && !dragging) { if (a.dirty) draw(a); return }
     if (!dragging) { a.yaw += a.vel * dt; a.vel *= Math.pow(0.01, dt) }
-    const busy = dragging || Math.abs(a.vel) > 0.01
+    const flying = !!goal
+    if (goal) {
+      const cam = a.view.cam, k = 1 - Math.pow(0.004, dt)
+      cam.position.lerp(goal.pos, k); lookNow.lerp(goal.look, k); cam.lookAt(lookNow)
+      if (cam.position.distanceTo(goal.pos) < 0.01) goal = null
+    }
+    const busy = dragging || flying || Math.abs(a.vel) > 0.01
     frame++
     if (!busy && !a.dirty && frame % 2) return            // breathing only: 30 a second
     // The water's own clock runs only while it is drawn: no jump when a card starts moving again.
@@ -396,6 +416,7 @@ export async function createEngine(): Promise<Engine | null> {
     v.water?.offset.set((v.waterT / 9) % 1, (v.waterT / 13) % 1)
     if (!still) a.mixer.update(busy ? dt : dt * 2)
     draw(a)
+    if (flying) flown?.()
   }
   raf = requestAnimationFrame(loop)
 
@@ -411,6 +432,22 @@ export async function createEngine(): Promise<Engine | null> {
     },
     fling(v) { if (active) active.vel = Math.max(-SWIMMER_FLING_MAX, Math.min(SWIMMER_FLING_MAX, v * 5)) },
     setDragging(on) { dragging = on; if (on) { if (active) active.vel = 0; spunAt = performance.now() } },
+    shot(pos, lookAt, now) {
+      const v = active?.view
+      if (!active || !v) return
+      goal = { pos: new THREE.Vector3(...pos), look: new THREE.Vector3(...lookAt) }
+      if (!now && !still) return
+      v.cam.position.copy(goal.pos); lookNow.copy(goal.look); v.cam.lookAt(lookNow)
+      goal = null; active.dirty = true; flown?.()
+    },
+    project(p) {
+      const v = active?.view
+      if (!v) return null
+      v.cam.updateMatrixWorld()
+      v3.set(...p).project(v.cam)
+      return { x: (v3.x + 1) / 2 * v.host.clientWidth, y: (1 - v3.y) / 2 * v.host.clientHeight }
+    },
+    onFrame(f) { flown = f },
     portrait(look, w, h) {
       let renderer: T.WebGLRenderer
       try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }) } catch { return null }

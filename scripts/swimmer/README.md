@@ -31,3 +31,11 @@ open. Rename it only if that header ever changes.
 
 History: 2026-10-29 the fin's foot pocket was made from the foot itself (the
 heel showed behind the fin) and the shin was slimmed to end inside the heel.
+
+## The home page's still picture
+
+`public/home/swimmer.webp` (1125 x 900, see-through) is what the website's home
+page shows until the live swimmer is ready. To make it again: open `/` in a
+browser, wait for `.hs.ready`, give `.hs-live` exactly 1125 x 900 CSS pixels
+with nothing behind it and no tab picked, take a screenshot with a transparent
+background (Playwright `omitBackground`), and save it as WebP, quality 82.

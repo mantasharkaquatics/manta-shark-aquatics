@@ -260,12 +260,8 @@ has the type and helpers.
   One open public pool is enough to show it. The website's menu has 上課地點
   (owner, 2027-01-01) beside 課程項目: with one such pool it opens that pool's
   page, with more it is a menu of them (components/Navbar.tsx).
-  The home page names it too (owner, 2027-01-01): a button in the hero and the
-  上課地點 section right under it. Below that (owner, 2027-01-01, "what parents
-  want, shown first"; components/home/): the hero's four answers (prices as a
-  link, never an amount; certifications; open times; stay and watch), 孩子是哪
-  一種情況 (one answer open at a time), the week's open 1-on-1 times, and the
-  coaches (lib/public-coaches.ts; `photo` is empty until the owner sends them). A pool's page has the 來這裡上課 card --
+  The home page answers it in its 地點 tab, which /#locations opens (the home
+  page's own section below). A pool's page has the 來這裡上課 card --
   address, lesson times from lib/slots.ts (`dayHours`), water and parking from
   PUBLIC_POOLS `water`, map. `runs: 'team'` = practices only:
   no choice on the booking page. The closure banner still names any pool.
@@ -1042,6 +1038,30 @@ edge, a round amber send button. docs/migration-app-inbox.sql.
 - Buttons in AI replies were already there (metadata.options, <<OPTIONS>> in
   lib/ai/system-prompt.ts); the page only draws them in the new style.
 
+# The website's home page is one screen (owner, 2027-01-02)
+
+The owner turned down a long home page with a section per question ("很長，很亂")
+and chose "A 泳者" from three directions: app/(public)/HomeContent.tsx.
+
+- **One screen, then a line per kind of lesson. Nothing else under it.** The
+  five things parents ask -- 教練, 安全, 地點, 時間, 價格 -- are five tabs with
+  one answer at a time. Something new goes into an answer or on its own page.
+  The five answers lie on one another in one grid cell, so the panel is as
+  tall as the longest: keep each to what fits beside the others.
+- **No amount** (prices live on /plans), no reviews or numbers we do not have.
+  The times are the real ones (/api/public/schedule); the pool's facts come
+  from `locations` and PUBLIC_POOLS; coach photos from lib/public-coaches.ts
+  (`photo`), names alone until there are some.
+- **The swimmer is the app's** (components/home/SwimmerStage.tsx, engine.ts
+  `shot` / `project` / `onFrame`): each tab has its camera place, three dots
+  stand on the cap, the pool's edge and the water until a tab is picked, and a
+  sideways drag turns it. It loads after the page has; public/home/swimmer.webp
+  is there first, drawn from the same place, and stays where there is no WebGL
+  or the family saves data. A change to LOOK, HOME or the pool needs that
+  picture made again (scripts/swimmer/README.md).
+- On a phone the chat button sits beside the amber one (`.h-acts` keeps its
+  68px): anything full-width at the foot of the first screen needs the same.
+
 # The 3D swimmer on the app's home cards (owner, 2026-10-29)
 
 Inside the app, 首頁's swimmer cards are a curved deck (components/swimmer/
@@ -1163,7 +1183,7 @@ visible neck) and asked for no wave/cheer actions -- only a slow breathing.
   scripts/swimmer/swimmer.py (Blender) and pack.mjs; scripts/swimmer/README.md
   says how to rebuild it and which part and material names the page relies
   on. Do not hand-edit the GLB; rebuild it over the same name.
-- **three.js loads only there.** SwimmerDeck is a dynamic import, mounted only
+- **three.js loads there and on the website's home page only.** SwimmerDeck is a dynamic import, mounted only
   when `appLook()` and view === 'home'; engine.ts is its only importer of
   three. One WebGL canvas per card (pixel ratio 2 at most); only the middle
   one is redrawn. Nothing is drawn while the cards slide, are off screen or
