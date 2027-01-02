@@ -6,7 +6,7 @@ import { allRows } from '@/lib/db-paging'
 import { DEFAULT_LOCATION_ID } from '@/lib/locations'
 import { addDaysYMD, formatDateLA, getTodayLA } from '@/lib/date'
 import { familyOf } from '@/lib/api-auth'
-import { isPlaceholderCoach } from '@/lib/coach-placeholder'
+import { practiceKey } from '@/lib/team-practice'
 import Stripe from 'stripe'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -161,28 +161,28 @@ export async function GET(req: Request) {
     // location_id: which pool each practice is at (the dashboard names it once
     // more than one pool is open).
     const ZCOLS = 'id, coach_id, zone_type, kind, weekday, override_date, start_time, end_time, team_tier_id, location_id'
-    const [{ data: weeklyRows }, { data: dateRows }, { data: coachRows }] = await Promise.all([
+    const [{ data: weeklyRows }, { data: dateRows }] = await Promise.all([
       allRows(() => svc.from('coach_availability_zones').select(ZCOLS).eq('kind', 'weekly').order('id')),
       monthOk
         ? allRows(() => svc.from('coach_availability_zones').select(ZCOLS).eq('kind', 'date')
             .gte('override_date', `${month}-01`).lte('override_date', monthEnd).order('id'))
         : Promise.resolve({ data: [] as any[] }),
-      svc.from('coaches').select('id, first_name').eq('is_active', true),
     ])
     const zoneRows = [...(weeklyRows || []), ...(dateRows || [])]
-    const coachName: Record<string, string> = {}
-    for (const c of coachRows || []) coachName[c.id] = isPlaceholderCoach(c.first_name) ? '' : c.first_name
     const byCoach: Record<string, any[]> = {}
     for (const r of zoneRows || []) (byCoach[r.coach_id] ||= []).push(r)
 
+    // Every practice is for every squad, and the coaches split the squads at
+    // the pool (owner, 2027-01-01; lib/team-practice.ts): the same practice
+    // painted for two coaches is one, and no coach is named for a squad.
     for (const tid of tierIds) {
-      const weekly: any[] = []
-      for (const cid of Object.keys(byCoach)) {
-        for (const r of byCoach[cid]) {
-          if (r.kind === 'weekly' && r.zone_type === 'team' && r.team_tier_id === tid)
-            weekly.push({ weekday: r.weekday, start_time: String(r.start_time).slice(0, 5), end_time: String(r.end_time).slice(0, 5), coach_name: coachName[cid] || '', location_id: r.location_id || DEFAULT_LOCATION_ID })
-        }
+      const seen = new Map<string, any>()
+      for (const r of weeklyRows || []) {
+        if (r.zone_type !== 'team') continue
+        const row = { weekday: r.weekday, start_time: String(r.start_time).slice(0, 5), end_time: String(r.end_time).slice(0, 5), coach_name: '', location_id: r.location_id || DEFAULT_LOCATION_ID }
+        seen.set(`${r.weekday}|${practiceKey(row)}`, row)
       }
+      const weekly = [...seen.values()]
       weekly.sort((a, b) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time))
       scheduleByTier[tid] = { weekly_slots: weekly, practice_days: [] }
     }
@@ -199,20 +199,23 @@ export async function GET(req: Request) {
       for (let d = 1; d <= last; d++) {
         const ds = `${month}-${String(d).padStart(2, '0')}`
         const dow = new Date(ds + 'T00:00:00').getDay()
+        const today = new Map<string, any>()
         for (const cid of Object.keys(byCoach)) {
           const rows = byCoach[cid]
           const dateRows = rows.filter((r: any) => r.kind === 'date' && r.override_date === ds)
           const picked = dateRows.length > 0 ? dateRows : rows.filter((r: any) => r.kind === 'weekly' && r.weekday === dow)
           if (picked.some((r: any) => r.zone_type === 'closed')) continue
           for (const r of picked) {
-            if (r.zone_type !== 'team' || !r.team_tier_id || !scheduleByTier[r.team_tier_id]) continue
+            if (r.zone_type !== 'team') continue
             const st = String(r.start_time).slice(0, 5), en = String(r.end_time).slice(0, 5)
             const blocks = offByKey[cid + '|' + ds] || []
             const blocked = blocks.some((b: any) => b.start_time == null || b.end_time == null || (toM(st) < toM(String(b.end_time).slice(0, 5)) && toM(en) > toM(String(b.start_time).slice(0, 5))))
             if (blocked) continue
-            scheduleByTier[r.team_tier_id].practice_days.push({ date: ds, start_time: st, end_time: en, coach_name: coachName[cid] || '', location_id: r.location_id || DEFAULT_LOCATION_ID })
+            const row = { date: ds, start_time: st, end_time: en, coach_name: '', location_id: r.location_id || DEFAULT_LOCATION_ID }
+            today.set(practiceKey(row), row)
           }
         }
+        for (const tid of tierIds) scheduleByTier[tid].practice_days.push(...today.values())
       }
       for (const tid of Object.keys(scheduleByTier)) scheduleByTier[tid].practice_days.sort((a: any, b: any) => a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time))
     }

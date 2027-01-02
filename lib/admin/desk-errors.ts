@@ -12,7 +12,6 @@ export const CHECKIN_ERROR_KEYS: Record<string, string> = {
   not_open: 'admin.checkin.err.notOpen',
   already_checked_in: 'admin.checkin.err.alreadyIn',
   inactive: 'admin.checkin.err.inactive',
-  team_wrong_session: 'admin.checkin.err.teamWrongSession',
   team_not_open: 'admin.checkin.err.teamNotOpen',
 }
 

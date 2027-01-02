@@ -94,7 +94,6 @@ export default function ZonesEditorPage() {
   const [ovTeamRows, setOvTeamRows] = useState<any[]>([])
   const [grid, setGrid] = useState<Week>(emptyWeek)
   const [brush, setBrush] = useState<Brush>('private')
-  const [brushTier, setBrushTier] = useState('')
   const [brushBand, setBrushBand] = useState(BANDS[0].key)
   // Every pool, closed-to-families ones included, so Monrovia's hours can be
   // painted before Monrovia opens. With one pool nothing about pools shows.
@@ -159,7 +158,6 @@ export default function ZonesEditorPage() {
       setLocations(d.locations || [])
       setWeeklyRows(d.weekly || [])
       setTeamRows((d.weekly || []).filter((z: ZoneRow) => z.zone_type === 'team'))
-      if ((d.tiers || []).length > 0 && !brushTier) setBrushTier(d.tiers[0].id)
       showWeekly(d.weekly || [])
       // Open on the pool this coach teaches at.
       const first = (d.weekly || []).find((z: ZoneRow) => z.zone_type !== 'team')
@@ -351,7 +349,7 @@ export default function ZonesEditorPage() {
     if (!/^\d{2}:\d{2}$/.test(newTeamStart)) { setMsg({ ok: false, text: t('admin.zones.err.startFormat') }); return }
     if (tiers.length === 0) { setMsg({ ok: false, text: t('admin.zones.err.noTiers') }); return }
     const end = idxSafeEnd(newTeamStart)
-    const row: any = { zone_type: 'team', start_time: newTeamStart, end_time: end, team_tier_id: brushTier || tiers[0].id, location_id: newTeamLoc }
+    const row: any = { zone_type: 'team', start_time: newTeamStart, end_time: end, location_id: newTeamLoc }
     if (mode === 'date') { setOvTeamRows(prev => [...prev, row]) }
     else { setTeamRows(prev => [...prev, { ...row, weekday: newTeamDow }] as any) }
     setDirty(true); setMsg(null)
@@ -460,6 +458,7 @@ export default function ZonesEditorPage() {
             <div style={{ fontSize: 12, fontWeight: 700, color: '#e05a4a', marginBottom: 8 }}>
               {t('admin.zones.teamHeader')}{' · '}{mode === 'date' ? t('admin.zones.thisDateOnly') : t('admin.zones.weekly')}
             </div>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 8 }}>{t('admin.zones.teamAll')}</div>
             {(mode === 'date' ? ovTeamRows : teamRows.slice().sort((a: any, b: any) => (a.weekday - b.weekday) || String(a.start_time).localeCompare(String(b.start_time)))).length === 0 ? (
               <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginBottom: 10 }}>{t('admin.zones.noPractices')}</div>
             ) : (
@@ -468,7 +467,7 @@ export default function ZonesEditorPage() {
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: 'rgba(255,255,255,0.85)' }}>
                     <span style={{ fontWeight: 700, minWidth: 90 }}>{mode === 'date' ? t('admin.zones.thisDate') : dayName(z.weekday)}</span>
                     <span>{String(z.start_time).slice(0, 5)} – {String(z.end_time).slice(0, 5)}</span>
-                    <span style={{ color: '#e05a4a', fontWeight: 700 }}>{tierName(z.team_tier_id) || t('admin.zones.team')}</span>
+                    <span style={{ color: '#e05a4a', fontWeight: 700 }}>{t('admin.zones.team')}</span>
                     {multiLoc && (
                       <select value={rowLoc(z)} onChange={e => setTeamLoc(i, e.target.value)} aria-label={t('admin.zones.pool')}
                         style={{ background: '#1a2744', color: '#fff', borderTop: '1px solid rgba(255,255,255,0.2)', borderRight: '1px solid rgba(255,255,255,0.2)', borderBottom: '1px solid rgba(255,255,255,0.2)', borderLeft: `3px solid ${locCol(rowLoc(z))}`, borderRadius: 8, padding: '3px 8px', fontSize: 11 }}>
@@ -491,10 +490,6 @@ export default function ZonesEditorPage() {
               <input type="time" value={newTeamStart} onChange={e => setNewTeamStart(e.target.value)}
                 style={{ background: '#1a2744', color: '#fff', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 8, padding: '6px 10px', fontSize: 12 }} />
               <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)' }}>→ {idxSafeEnd(newTeamStart)}</span>
-              <select value={brushTier} onChange={e => setBrushTier(e.target.value)}
-                style={{ background: '#1a2744', color: '#e05a4a', border: '1px solid rgba(224,90,74,0.4)', borderRadius: 8, padding: '6px 10px', fontSize: 12, fontWeight: 700 }}>
-                {tiers.map(tr => <option key={tr.id} value={tr.id}>{tDb(locale, 'team_tiers', tr.id, tr.name)}</option>)}
-              </select>
               {multiLoc && (
                 <select value={newTeamLoc} onChange={e => setNewTeamLoc(e.target.value)} aria-label={t('admin.zones.pool')}
                   style={{ background: '#1a2744', color: '#fff', borderTop: '1px solid rgba(255,255,255,0.2)', borderRight: '1px solid rgba(255,255,255,0.2)', borderBottom: '1px solid rgba(255,255,255,0.2)', borderLeft: `3px solid ${locCol(newTeamLoc)}`, borderRadius: 8, padding: '6px 10px', fontSize: 12 }}>
@@ -577,11 +572,11 @@ export default function ZonesEditorPage() {
                     const ss = sl.s, se = sl.e
                     const pctA = ((Math.max(th.s, ss) - ss) / (se - ss)) * 100
                     const pctB = ((Math.min(th.e, se) - ss) / (se - ss)) * 100
-                    const col = tierColor(th.tier)
+                    const col = COLORS.team
                     const hhmm = (m: number) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
                     const startsHere = th.s >= ss && th.s < se
                     return (
-                      <div key={`c${d}-${i}`} title={t('admin.zones.tip.practice', { tier: teamIvs(d).filter(x => x.s === th.s).map(x => tierName(x.tier)).join(' + '), start: hhmm(th.s), end: hhmm(th.e) }) + (multiLoc ? ' · ' + locName(th.loc) : '')}
+                      <div key={`c${d}-${i}`} title={t('admin.zones.tip.practice', { tier: t('admin.zones.team'), start: hhmm(th.s), end: hhmm(th.e) }) + (multiLoc ? ' · ' + locName(th.loc) : '')}
                         style={{ height: 20, borderRadius: 3, cursor: 'not-allowed', boxShadow: multiLoc ? `inset 3px 0 0 ${locCol(th.loc)}` : undefined, background: `linear-gradient(to bottom, transparent 0 ${pctA}%, ${col}55 ${pctA}% ${pctB}%, transparent ${pctB}% 100%)`, border: `1px dashed ${col}66`, overflow: 'hidden', textAlign: 'center', fontSize: 9, fontWeight: 700, lineHeight: '20px', color: 'rgba(255,255,255,0.8)' }}>{startsHere ? hhmm(th.s) : ''}</div>
                     )
                   }
@@ -601,7 +596,7 @@ export default function ZonesEditorPage() {
                   // or the block reads as several separate pieces.
                   const tiv = teamAt(d, sl.e, next.s)
                   return (
-                    <div key={`b${d}-${i}`} title={tiv ? t('admin.zones.tip.teamPractice') : t('admin.zones.tip.turnover', { n: gap })} style={{ height: gapH, borderRadius: 2, background: tiv ? `${tierColor(tiv.tier)}55` : gap >= 10 ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.035)' }} />
+                    <div key={`b${d}-${i}`} title={tiv ? t('admin.zones.tip.teamPractice') : t('admin.zones.tip.turnover', { n: gap })} style={{ height: gapH, borderRadius: 2, background: tiv ? `${COLORS.team}55` : gap >= 10 ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.035)' }} />
                   )
                 })}
               </Fragment>

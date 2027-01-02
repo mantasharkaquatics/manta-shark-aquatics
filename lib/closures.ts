@@ -27,6 +27,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
 import { allRows, allRowsIn } from '@/lib/db-paging'
 import { formatTime12h, getTodayLA, getNowMinutesLA } from '@/lib/date'
+import { practiceKey } from '@/lib/team-practice'
 import { getEffectiveZones } from '@/lib/zones'
 import { DEFAULT_LOCATION_ID, familyPools, getLocations, isInvitePool, isPublicPool, lessonLocationLine, showLocations } from '@/lib/locations'
 import { refundBookingPoints } from '@/lib/bookings/refund'
@@ -184,7 +185,6 @@ export type TeamPractice = {
   end: string
   team_tier_id: string
   team_name: string
-  coach_id: string
   /** members: student id, name, parent id */
   members: { student_id: string; name: string; parent_id: string | null }[]
 }
@@ -244,27 +244,30 @@ async function teamPractices(svc: SupabaseClient, c: ClosureInput): Promise<Team
   const { data: coaches } = await svc.from('coaches').select('id').eq('is_active', true)
   const today = getTodayLA()
   const nowMin = getNowMinutesLA()
-  const out: TeamPractice[] = []
+  // One row per practice and squad: two coaches at one practice must not
+  // mail a family twice (lib/team-practice.ts).
+  const found = new Map<string, { date: string; start: string; end: string }>()
   for (const date of daysOf(c)) {
     for (const coach of coaches || []) {
       const eff = await getEffectiveZones(svc, coach.id, date, c.location_id)
       for (const r of eff.rows) {
-        if (r.zone_type !== 'team' || !r.team_tier_id || !inWindow(c, r.start_time, r.end_time)) continue
+        if (r.zone_type !== 'team' || !inWindow(c, r.start_time, r.end_time)) continue
         if (date < today || (date === today && toM(r.end_time) <= nowMin)) continue
-        out.push({ date, start: r.start_time, end: r.end_time, team_tier_id: r.team_tier_id, team_name: '', coach_id: coach.id, members: [] })
+        found.set(`${date}|${practiceKey(r)}`, { date, start: r.start_time, end: r.end_time })
       }
     }
   }
-  if (!out.length) return out
-  const tierIds = [...new Set(out.map(p => p.team_tier_id))]
+  if (!found.size) return []
   const [{ data: tiers }, { data: mem }] = await Promise.all([
-    svc.from('team_tiers').select('id, name').in('id', tierIds),
-    svc.from('team_memberships').select('team_tier_id, student_id').in('team_tier_id', tierIds)
+    svc.from('team_tiers').select('id, name, active').order('level_min'),
+    svc.from('team_memberships').select('team_tier_id, student_id')
       .in('status', ['active', 'past_due']).or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`),
   ])
   const sIds = [...new Set((mem || []).map((m: any) => m.student_id).filter(Boolean))]
   const { data: studs } = sIds.length ? await svc.from('students').select('id, full_name, parent_id').in('id', sIds) : { data: [] as any[] }
   const sMap = new Map((studs || []).map((s: any) => [s.id, s]))
+  const squads = (tiers || []).filter((x: any) => x.active || (mem || []).some((m: any) => m.team_tier_id === x.id))
+  const out: TeamPractice[] = [...found.values()].flatMap(p => squads.map((x: any) => ({ ...p, team_tier_id: x.id, team_name: '', members: [] })))
   for (const p of out) {
     p.team_name = (tiers || []).find((x: any) => x.id === p.team_tier_id)?.name || ''
     const ids = [...new Set((mem || []).filter((m: any) => m.team_tier_id === p.team_tier_id).map((m: any) => m.student_id))]
@@ -280,7 +283,7 @@ export async function previewClosure(svc: SupabaseClient, c: ClosureInput) {
   const todo = a.bookings.filter(b => !a.delivered.has(lessonKey(b)) && b.status !== 'in_cart')
   const stuIds = [...new Set(todo.map(b => b.student_id).filter(Boolean))]
   const parIds = [...new Set(todo.map(b => b.parent_id).filter(Boolean))]
-  const coachIds = [...new Set([...a.sessions.map(s => s.coach_id), ...a.team.map(p => p.coach_id)])]
+  const coachIds = [...new Set(a.sessions.map(s => s.coach_id))]
   const [{ data: stus }, { data: pars }, { data: cs }] = await Promise.all([
     stuIds.length ? svc.from('students').select('id, full_name').in('id', stuIds) : Promise.resolve({ data: [] as any[] }),
     parIds.length ? svc.from('parents').select('id, first_name, last_name').in('id', parIds) : Promise.resolve({ data: [] as any[] }),
@@ -304,7 +307,7 @@ export async function previewClosure(svc: SupabaseClient, c: ClosureInput) {
     byLesson.set(k, cur)
   }
   const lessons = [...byLesson.values()].sort((x, y) => `${x.date} ${x.start}`.localeCompare(`${y.date} ${y.start}`))
-  const team = a.team.map(p => ({ date: p.date, start: p.start, end: p.end, team: p.team_name, coach: coach.get(p.coach_id) || '', members: p.members.map(m => m.name).filter(Boolean) }))
+  const team = a.team.map(p => ({ date: p.date, start: p.start, end: p.end, team: p.team_name, members: p.members.map(m => m.name).filter(Boolean) }))
   const families = new Set([...todo.map(b => b.parent_id), ...a.team.flatMap(p => p.members.map(m => m.parent_id))].filter(Boolean))
   return { lessons, team, families: families.size, delivered: a.delivered.size }
 }

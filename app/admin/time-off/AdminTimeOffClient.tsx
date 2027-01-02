@@ -16,7 +16,7 @@ type ImpactItem = {
 }
 
 /** A Swim Team practice inside the time off (impact route teamPractices). */
-type TeamPractice = { team_tier_id: string | null; team_name: string; time: string; members: string[] }
+type TeamPractice = { time: string; members: string[]; also?: string[] }
 
 type Stat = { pending: number; notified: number; handled: number }
 
@@ -198,11 +198,12 @@ export default function AdminTimeOffClient({ coaches, initialList, pastList, imp
     <div className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-4 py-3 space-y-2">
       <p className="text-amber-300 text-sm font-semibold">{t('admin.timeOff.teamHeading')}</p>
       {team.map((p, idx) => (
-        <div key={(p.team_tier_id || '') + idx}>
-          <p className="text-white text-sm">{p.team_name || t('admin.timeOff.teamUnnamed')} <span className="text-gray-400">· {p.time}</span></p>
+        <div key={idx}>
+          <p className="text-white text-sm">{t('admin.timeOff.teamUnnamed')} <span className="text-gray-400">· {p.time}</span></p>
           <p className="text-gray-400 text-xs">
             {p.members.length > 0 ? t('admin.timeOff.teamMembers', { n: p.members.length, names: p.members.join(', ') }) : t('admin.timeOff.teamNoMembers')}
           </p>
+          {(p.also || []).length > 0 && <p className="text-green-300 text-xs">{t('admin.timeOff.teamAlso', { names: (p.also || []).join(', ') })}</p>}
         </div>
       ))}
       <p className="text-amber-200/80 text-xs">{t('admin.timeOff.teamHint')}</p>

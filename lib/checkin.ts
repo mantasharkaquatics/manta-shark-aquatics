@@ -18,7 +18,7 @@ export type CheckInMethod = 'qr' | 'manual' | 'self'
 
 export type CheckInResult =
   | { ok: true; student_id: string; student_name: string; current_level: number | null; checked_in_count: number; lesson_times: string[] }
-  | { ok: false; status: number; code: 'not_found' | 'inactive' | 'no_lesson_today' | 'not_open' | 'already_checked_in' | 'team_wrong_session' | 'team_not_open' | 'db'; error: string; lesson_time?: string }
+  | { ok: false; status: number; code: 'not_found' | 'inactive' | 'no_lesson_today' | 'not_open' | 'already_checked_in' | 'team_not_open' | 'db'; error: string; lesson_time?: string }
 
 function toMinutes(t: string): number {
   const parts = t.split(':').map(Number)
@@ -113,7 +113,7 @@ async function teamCheckIn(svc: SupabaseClient, student: { id: string; full_name
     const dow = new Date(todayStr + 'T00:00:00').getDay()
     const { data: zoneRows } = await svc
       .from('coach_availability_zones')
-      .select('coach_id, zone_type, kind, start_time, end_time, team_tier_id')
+      .select('coach_id, zone_type, kind, start_time, end_time')
       .or(`and(kind.eq.date,override_date.eq.${todayStr}),and(kind.eq.weekly,weekday.eq.${dow})`)
 
     // Per-coach resolution: date rows replace weekly; a closed row kills the coach's day
@@ -135,7 +135,9 @@ async function teamCheckIn(svc: SupabaseClient, student: { id: string; full_name
       const en = toMinutes(String(r.end_time).slice(0, 5))
       return nowMin >= st - EARLY_WINDOW_MIN && nowMin < en
     })
-    const mine = open.find((r: any) => r.team_tier_id === membership.team_tier_id)
+    // Any practice that is open: every squad practises together
+    // (lib/team-practice.ts).
+    const mine = open[0]
 
     if (mine) {
       const startHH = String(mine.start_time).slice(0, 5)
@@ -155,9 +157,6 @@ async function teamCheckIn(svc: SupabaseClient, student: { id: string; full_name
         checked_in_count: 1,
         lesson_times: [formatTime12h(startHH) + ' · ' + (tierName || 'Team') + ' practice'],
       }
-    }
-    if (open.length > 0) {
-      return { ok: false, status: 403, code: 'team_wrong_session', error: 'The current practice is not for ' + (tierName || student.full_name + "'s team") + ' — check-in not allowed for this session.' }
     }
     return { ok: false, status: 404, code: 'team_not_open', error: 'No ' + (tierName || 'team') + ' practice is open for check-in right now' }
   }

@@ -122,14 +122,15 @@ export async function GET(req: NextRequest) {
     // Places offered to waitlisted families count as taken (lib/waitlist.ts).
     const count: Record<string, number> = { ...(await teamSeatsHeldAll(svc)) }
     for (const m of members || []) count[m.team_tier_id] = (count[m.team_tier_id] || 0) + 1
-    const tierIds = new Set((tiers || []).map((t: any) => t.id))
+    const tierIds: string[] = (tiers || []).map((t: any) => t.id)
 
     const weeklyBy: Record<string, Map<string, any>> = {}
     for (const cid of coachIds) for (const r of zonesBy[cid] || []) {
-      if (r.kind !== 'weekly' || r.zone_type !== 'team' || !tierIds.has(r.team_tier_id) || !zoneHere(r)) continue
+      if (r.kind !== 'weekly' || r.zone_type !== 'team' || !zoneHere(r)) continue
       const st = String(r.start_time).slice(0, 5), en = String(r.end_time).slice(0, 5)
-      // Two coaches on one squad's practice is still one practice.
-      ;(weeklyBy[r.team_tier_id] ||= new Map()).set(`${r.weekday}|${st}`, { weekday: r.weekday, start: st, end: en })
+      // Every practice is for every squad (lib/team-practice.ts), and two
+      // coaches at one practice is still one practice.
+      for (const tid of tierIds) (weeklyBy[tid] ||= new Map()).set(`${r.weekday}|${st}`, { weekday: r.weekday, start: st, end: en })
     }
 
     const days = dates.map(ds => {
@@ -138,10 +139,10 @@ export async function GET(req: NextRequest) {
         const rows = rowsFor(cid, ds)
         if (!rows) continue
         for (const r of rows) {
-          if (r.zone_type !== 'team' || !tierIds.has(r.team_tier_id)) continue
+          if (r.zone_type !== 'team') continue
           const st = String(r.start_time).slice(0, 5), en = String(r.end_time).slice(0, 5)
           if (isBlocked(offBy[cid + '|' + ds] || [], cid, st, en)) continue
-          seen.set(`${r.team_tier_id}|${st}`, { time: st, end: en, tier_id: r.team_tier_id })
+          for (const tid of tierIds) seen.set(`${tid}|${st}`, { time: st, end: en, tier_id: tid })
         }
       }
       return { date: ds, slots: [...seen.values()].sort((a, b) => a.time.localeCompare(b.time)) }

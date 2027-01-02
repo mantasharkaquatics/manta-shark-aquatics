@@ -150,12 +150,13 @@ async function hoursRefusal(
   return null
 }
 
-/** One coach may run two squads' practice together (2026-12-31: Shane alone
- *  with the Swim Team): the same time and pool, a row for each squad, so each
- *  squad's families keep their practice times. */
-const sharedPractice = (a: any, b: any) => a.zone_type === 'team' && b.zone_type === 'team'
-  && a.start_time === b.start_time && a.end_time === b.end_time
-  && a.team_tier_id !== b.team_tier_id && (a.location_id || DEFAULT_LOCATION_ID) === (b.location_id || DEFAULT_LOCATION_ID)
+/** A practice is for every squad (owner, 2027-01-01; lib/team-practice.ts).
+ *  The table still requires a squad on a team row, so one is filled in; it is
+ *  never read. null = there is no squad at all. */
+async function fillerTier(svc: any): Promise<string | null> {
+  const { data } = await svc.from('team_tiers').select('id').order('active', { ascending: false }).order('level_min').limit(1)
+  return data?.[0]?.id || null
+}
 
 function validateZones(zones: any[], needWeekday: boolean): string | null {
   for (const z of zones) {
@@ -163,7 +164,6 @@ function validateZones(zones: any[], needWeekday: boolean): string | null {
     if (needWeekday && (typeof z.weekday !== 'number' || z.weekday < 0 || z.weekday > 6)) return 'Invalid weekday'
     if (!/^\d{2}:\d{2}$/.test(z.start_time) || !/^\d{2}:\d{2}$/.test(z.end_time) || toMin(z.start_time) >= toMin(z.end_time)) return 'Invalid time range'
     if (z.zone_type === 'team') {
-      if (!z.team_tier_id) return 'Team zones need a squad'
       if ((toMin(z.end_time) - toMin(z.start_time)) % 90 !== 0) return 'Team blocks must be in 90-minute multiples'
     }
     if (z.zone_type === 'group') {
@@ -181,7 +181,6 @@ function validateZones(zones: any[], needWeekday: boolean): string | null {
   for (const k of Object.keys(groups)) {
     const day = groups[k].sort((a, b) => toMin(a.start_time) - toMin(b.start_time))
     for (let i = 1; i < day.length; i++) {
-      if (sharedPractice(day[i - 1], day[i])) continue
       if (toMin(day[i].start_time) < toMin(day[i - 1].end_time)) return 'Overlapping zones' + (needWeekday ? ` on weekday ${k}` : '')
     }
   }
@@ -248,6 +247,9 @@ export async function PUT(req: NextRequest) {
   const refused = await hoursRefusal(svc, coach_id, [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, rows: zones.filter((z: any) => z.weekday === weekday) })), null)
   if (refused) return refused
 
+  const tier = zones.some((z: any) => z.zone_type === 'team') ? await fillerTier(svc) : null
+  if (!tier && zones.some((z: any) => z.zone_type === 'team')) return NextResponse.json({ error: 'No swim team squads exist yet' }, { status: 400 })
+
   /* An empty template means the coach is closed for booking (owner,
      2026-10-16, F60), on every date without a date override; lessons already
      booked stay and are listed below as before. Saving any weekly template
@@ -271,7 +273,7 @@ export async function PUT(req: NextRequest) {
       zones.map((z: any) => ({
         coach_id, kind: 'weekly', zone_type: z.zone_type, weekday: z.weekday,
         start_time: z.start_time, end_time: z.end_time, location_id: zoneLocation(z, locations),
-        team_tier_id: z.zone_type === 'team' ? z.team_tier_id : null,
+        team_tier_id: z.zone_type === 'team' ? tier : null,
         group_level_min: z.zone_type === 'group' ? z.group_level_min ?? null : null,
         group_level_max: z.zone_type === 'group' ? z.group_level_max ?? null : null,
       }))
@@ -305,6 +307,7 @@ export async function POST(req: NextRequest) {
   // Everything is checked before the date's present hours are deleted.
   const dow = new Date(date + 'T00:00:00').getDay()
   let locations: Location[] = []
+  let tier: string | null = null
   let weekly: DayRow[] = []
   if (clear) {
     const [w, l] = await Promise.all([
@@ -328,6 +331,8 @@ export async function POST(req: NextRequest) {
     if (locErr) return NextResponse.json({ error: locErr }, { status: 400 })
     const refused = await hoursRefusal(svc, coach_id, [{ weekday: dow, rows: zones }], date)
     if (refused) return refused
+    tier = zones.some((z: any) => z.zone_type === 'team') ? await fillerTier(svc) : null
+    if (!tier && zones.some((z: any) => z.zone_type === 'team')) return NextResponse.json({ error: 'No swim team squads exist yet' }, { status: 400 })
   }
 
   const { error: delErr } = await svc
@@ -358,7 +363,7 @@ export async function POST(req: NextRequest) {
     zones.map((z: any) => ({
       coach_id, kind: 'date', override_date: date, zone_type: z.zone_type,
       start_time: z.start_time, end_time: z.end_time, location_id: zoneLocation(z, locations),
-      team_tier_id: z.zone_type === 'team' ? z.team_tier_id : null,
+      team_tier_id: z.zone_type === 'team' ? tier : null,
       group_level_min: z.zone_type === 'group' ? z.group_level_min ?? null : null,
       group_level_max: z.zone_type === 'group' ? z.group_level_max ?? null : null,
     }))

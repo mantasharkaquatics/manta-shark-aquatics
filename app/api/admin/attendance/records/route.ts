@@ -32,16 +32,15 @@ async function lessonLocations(svc: Svc, rows: any[]): Promise<Map<string, strin
 
 async function teamLocations(svc: Svc, rows: any[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
-  const tierIds = [...new Set(rows.map(r => r.team_tier_id).filter(Boolean))] as string[]
-  const { data: zones } = tierIds.length
-    ? await svc.from('coach_availability_zones').select('kind, weekday, override_date, start_time, team_tier_id, location_id')
-        .eq('zone_type', 'team').in('team_tier_id', tierIds)
+  const { data: zones } = rows.length
+    ? await svc.from('coach_availability_zones').select('kind, weekday, override_date, start_time, location_id')
+        .eq('zone_type', 'team')
     : { data: [] as any[] }
   for (const r of rows) {
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date(r.checked_in_at))
     const dow = new Date(day + 'T00:00:00').getDay()
     const st = String(r.start_time || '').slice(0, 5)
-    const same = (zones || []).filter((z: any) => z.team_tier_id === r.team_tier_id && String(z.start_time).slice(0, 5) === st)
+    const same = (zones || []).filter((z: any) => String(z.start_time).slice(0, 5) === st)
     const z = same.find((z: any) => z.kind === 'date' && z.override_date === day) || same.find((z: any) => z.kind === 'weekly' && z.weekday === dow)
     out.set(r.id, z?.location_id || DEFAULT_LOCATION_ID)
   }

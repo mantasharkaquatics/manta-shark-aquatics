@@ -7,6 +7,7 @@ import { giveBackVouchers } from '@/lib/vouchers'
 import Stripe from 'stripe'
 import { closeTrialCheckout } from '@/lib/trial-booking'
 import { reopenReversedAssessment } from '@/lib/assessments'
+import { practiceKey } from '@/lib/team-practice'
 import { getEffectiveZones } from '@/lib/zones'
 import { getLocations, lessonLocationLine } from '@/lib/locations'
 import { textLessonCancelled } from '@/lib/lesson-cancel-sms'
@@ -84,28 +85,28 @@ async function teamPractices(svc: any, block: any) {
     const rows = eff.rows.filter(r => r.zone_type === 'team' && (block.start_time == null || block.end_time == null
       || (toM(r.start_time) < toM(block.end_time) && toM(r.end_time) > toM(block.start_time))))
     if (rows.length === 0) return []
-    const tierIds = [...new Set(rows.map(r => r.team_tier_id).filter(Boolean))] as string[]
-    const [{ data: tiers }, { data: members }] = await Promise.all([
-      tierIds.length ? svc.from('team_tiers').select('id, name').in('id', tierIds) : Promise.resolve({ data: [] }),
-      tierIds.length ? svc.from('team_memberships').select('team_tier_id, student_id')
-        .in('team_tier_id', tierIds).in('status', ['active', 'past_due'])
-        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`) : Promise.resolve({ data: [] }),
+    // Every practice is for every squad (lib/team-practice.ts), and another
+    // coach may be at the same one: say who, so the desk knows it still runs.
+    const [{ data: members }, { data: others }, { data: offs }] = await Promise.all([
+      svc.from('team_memberships').select('student_id').in('status', ['active', 'past_due'])
+        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`),
+      svc.from('coaches').select('id, first_name').eq('is_active', true).neq('id', block.coach_id),
+      svc.from('coach_time_off').select('coach_id, start_time, end_time').eq('date', block.date),
     ])
-    const tierName = new Map((tiers || []).map((x: any) => [x.id, x.name]))
-    // Two steps rather than an embed: names by id.
     const sIds = [...new Set((members || []).map((m: any) => m.student_id).filter(Boolean))] as string[]
     const { data: studs } = sIds.length ? await svc.from('students').select('id, full_name').in('id', sIds) : { data: [] }
-    const sName = new Map((studs || []).map((x: any) => [x.id, x.full_name]))
-    return rows.map(r => {
-      const mine = (members || []).filter((m: any) => m.team_tier_id === r.team_tier_id)
-      const names = [...new Set(mine.map((m: any) => sName.get(m.student_id)).filter(Boolean))] as string[]
-      return {
-        team_tier_id: r.team_tier_id,
-        team_name: tierName.get(r.team_tier_id) || '',
-        time: `${formatTime12h(r.start_time)} \u2013 ${formatTime12h(r.end_time)}`,
-        members: names.sort(),
-      }
-    })
+    const names = ((studs || []) as any[]).map(x => x.full_name as string).filter(Boolean).sort()
+    const there = await Promise.all(((others || []) as any[]).map(async c => ({
+      id: c.id as string, name: c.first_name as string,
+      rows: (await getEffectiveZones(svc, c.id, block.date)).rows.filter(r => r.zone_type === 'team'),
+    })))
+    const away = (id: string, r: { start_time: string; end_time: string }) => ((offs || []) as any[]).some(o => o.coach_id === id
+      && (o.start_time == null || o.end_time == null || (toM(r.start_time) < toM(o.end_time) && toM(r.end_time) > toM(o.start_time))))
+    return rows.map(r => ({
+      time: `${formatTime12h(r.start_time)} \u2013 ${formatTime12h(r.end_time)}`,
+      members: names,
+      also: there.filter(c => c.rows.some(x => practiceKey(x) === practiceKey(r)) && !away(c.id, r)).map(c => c.name),
+    }))
   } catch (e) {
     console.error('time-off impact: team practices not read:', e instanceof Error ? e.message : e)
     return []

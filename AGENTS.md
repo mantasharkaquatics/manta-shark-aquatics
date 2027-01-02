@@ -267,8 +267,8 @@ has the type and helpers.
   10:45 | 11:30 12:05 and 2:00 2:35 3:10 3:45 | 4:30 5:05
   5:40. Monrovia (`POOL_DAYS`; owner, 2026-12-31): Mon and Wed 3:00 3:35 4:10
   4:45, Fri the same | 5:30 6:05 6:40, no other day. The stretches at the top
-  of that file are the one place to change them. Swim Team practices are not on this table;
-  one coach may have two squads at the same time and pool, a row for each. Families are offered, and
+  of that file are the one place to change them. Swim Team practices are not on this table.
+  Families are offered, and
   every booking route accepts, starts counted from the coach's ZONE
   (`zoneStarts`, `onZoneGrid`), never a shared list; the Zones editor paints on
   the chosen pool's times (one table for weekdays, one for the weekend) and ends a zone at
@@ -284,9 +284,14 @@ has the type and helpers.
   routes refuse with `coach_over_4h` and have no override. Families are not
   checked: they book only inside saved hours, which are. A new desk route
   that puts a lesson on a coach must call `overLimitDates`.
+- **A practice is for every squad** (owner, 2027-01-01; lib/team-practice.ts):
+  a coach's practice is a time and a pool, no squad -- who takes which squad is
+  decided at the pool. Families still see their squad, with no coach named.
+  Two coaches at the same time and pool are one practice. team_tier_id on a
+  zone is filler the table requires; never read it.
 - **A place for a coach not hired yet** (owner, 2026-12-31) is a coach row
-  named "Coach A" (lib/coach-placeholder.ts): its team practices show to
-  families without a coach name. 改姓名 on Admin > Coaches turns it into the
+  named "Coach A" (lib/coach-placeholder.ts): the pool's public page
+  leaves the name out. 改姓名 on Admin > Coaches turns it into the
   person hired, hours kept.
 - **"I'm here" is per pool**: a lesson at a pool without coordinates keeps the
   QR even when another pool has them (/api/checkin/self).

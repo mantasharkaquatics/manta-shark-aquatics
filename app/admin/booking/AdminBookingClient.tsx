@@ -1701,7 +1701,6 @@ function DayView({ grid, date, coaches, getSessionAt, getOtherSessions, getSessi
   const [overKey, setOverKey] = useState<string | null>(null)
   const [zoneMap, setZoneMap] = useState<Record<string, any[] | null>>({})
   const [tierOrder, setTierOrder] = useState<string[]>([])
-  const [tierNames, setTierNames] = useState<Record<string, string>>({})
   const [ovrMap, setOvrMap] = useState<Record<string, boolean>>({})
   // Fixed-class renewal holds on this day (same read as the zones). An empty
   // slot under one is drawn as held, naming the family and the day the hold
@@ -1714,14 +1713,10 @@ function DayView({ grid, date, coaches, getSessionAt, getOtherSessions, getSessi
     setHolds([])
     fetch(`/api/admin/zones/effective?date=${ds}`)
       .then(r => r.json())
-      .then(d => { if (alive) { setZoneMap(d?.zones || {}); setTierOrder(d?.tierOrder || []); setTierNames(d?.tierNames || {}); setOvrMap(d?.overridden || {}); setHolds(Array.isArray(d?.holds) ? d.holds : []) } })
+      .then(d => { if (alive) { setZoneMap(d?.zones || {}); setTierOrder(d?.tierOrder || []); setOvrMap(d?.overridden || {}); setHolds(Array.isArray(d?.holds) ? d.holds : []) } })
       .catch(() => {})
     return () => { alive = false }
   }, [ds])
-  // Swim Team tier names come from the database; route them through tDb so
-  // they follow the admin's language. 'Team' when the tier is unknown.
-  const tierLabel = (id: string | null | undefined): string =>
-    id && tierNames[id] ? tDb(locale, 'team_tiers', id, tierNames[id]) : t('admin.booking.team')
   return (
     <div className="relative">
       <NowLine ds={ds} grid={grid} />
@@ -1780,14 +1775,12 @@ function DayView({ grid, date, coaches, getSessionAt, getOtherSessions, getSessi
               const teamIv = (zoneMap[coach.id] || []).find((tz: any) => tz.zone_type === 'team'
                 && slotS < timeToMinutes(String(tz.end_time).slice(0, 5))
                 && rowEndMin > timeToMinutes(String(tz.start_time).slice(0, 5)))
-              // Two squads practising together are two rows with the same times.
-              const teamNames = teamIv ? (zoneMap[coach.id] || []).filter((tz: any) => tz.zone_type === 'team'
-                && tz.start_time === teamIv.start_time).map((tz: any) => tierLabel(tz.team_tier_id)).join(' + ') : ''
+              const teamNames = t('admin.booking.team')
               const teamStartMin = teamIv ? timeToMinutes(String(teamIv.start_time).slice(0, 5)) : 0
               const teamStartsHere = !!teamIv && teamStartMin >= slotS && teamStartMin < rowEndMin
               const teamTop = teamStartsHere ? Math.min(GRID_ROW_PX, Math.max(0, ((teamStartMin - slotS) / Math.max(1, slotE - slotS)) * GRID_ROW_PX)) : 0
               const teamH = teamStartsHere && teamIv ? spanHeightPx(grid, ri, timeToMinutes(String(teamIv.end_time).slice(0, 5))) - teamTop : 0
-              const teamColor = teamIv ? (zoneFill(teamIv, tierOrder) || '#e05a4a') : '#e05a4a'
+              const teamColor = '#e05a4a'
               const hold = holds.find(h => h.coachId === coach.id && h.startMin < lessonEndMin && h.endMin > startMin)
               const holdUntil = hold ? new Date(hold.until + 'T12:00:00').toLocaleDateString(dateTag(locale, 'en-US'), { month: 'short', day: 'numeric' }) : ''
               const holdLabel = !hold ? ''
@@ -1810,7 +1803,7 @@ function DayView({ grid, date, coaches, getSessionAt, getOtherSessions, getSessi
                     const fill = z ? zoneFill(z, tierOrder) : null
                     if (!fill) return null
                     const zoneLabel = z.zone_type === 'team'
-                      ? (String(z.start_time).slice(0, 5) === time ? tierLabel(z.team_tier_id) : null)
+                      ? (String(z.start_time).slice(0, 5) === time ? t('admin.booking.team') : null)
                       : (z.group_level_min != null ? t('admin.booking.groupBand', { range: bandRange(z.group_level_min, z.group_level_max ?? z.group_level_min) }) : t('admin.booking.group'))
                     return (
                       <>
