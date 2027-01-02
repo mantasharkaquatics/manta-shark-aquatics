@@ -11,11 +11,17 @@ import { activeLocations, isTeamOnlyPool, locationMapUrl, poolCity, type Locatio
 import { placeName } from '@/lib/location-place'
 import { GROUP_CLASSES_OPEN } from '@/lib/points'
 import Icon from '@/components/ui/Icon'
+import ChildGuide from '@/components/home/ChildGuide'
+import OpenTimes, { useOpenWeek, openCount } from '@/components/home/OpenTimes'
+import HomeCoaches from '@/components/home/HomeCoaches'
 
 // The home page has one job: tell a new family how to start, in three steps,
 // and let them take the first one. Everything else on it -- the four ways to
 // swim, what parents see after each lesson, three questions -- exists to make
 // that first step feel safe. (Owner, 2026-09: no stat tiles, no reviews.)
+// Since 2027-01-01 the first screen also answers what parents ask first --
+// prices (a link, no amount), certifications, open times, can I watch -- and
+// each answer has its section below.
 
 const NAVY = BRAND.navy
 const INK = BRAND.ink
@@ -29,7 +35,7 @@ const BLUE = BRAND.blue
 // sample child card fills its bar and counts to 66%. Nothing is hidden
 // until the page script runs (`fx-on`), anything already on screen at that
 // moment is marked shown first, and reduced motion gets none of it.
-const REVEAL = '.h-head, .h-prog, .h-note, .h-adapt .h-wrap > *, .h-pt, .h-phone, .h-q, .h-final .h-wrap > *, .h-steps, .h-pcard'
+const REVEAL = '.h-head, .h-prog, .h-note, .h-adapt .h-wrap > *, .h-pt, .h-phone, .h-q, .h-block, .hc-c, .h-final .h-wrap > *, .h-steps, .h-pcard'
 const Arrow = () => <span className="fx-arrow">→</span>
 
 // Two pools (2026-10-09): `locations` is every pool, read by the page on the
@@ -41,7 +47,13 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
   const router = useRouter()
   const { signedIn, allAssessed } = useFamilyStatus()
   const place = placeName(locations, t)
+  const week = useOpenWeek()
+  const open = openCount(week)
   const pools = activeLocations(locations)
+  // The pool the open times are for: the one the answer names, else the only
+  // public pool with lessons. None public: no name.
+  const lessonPools = pools.filter(l => !isTeamOnlyPool(l.id))
+  const timesPool = lessonPools.find(l => l.id === (week && week.location)) ?? (lessonPools.length === 1 ? lessonPools[0] : null)
   // Booking already set to that pool; a signed-out visitor registers first
   // and is carried on there, as with bookAssessment above.
   const bookAt = (id: string) => {
@@ -152,11 +164,14 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
                           align-items: center; padding-top: calc(80px + var(--nav-space, 0px)); padding-bottom: 150px; }
         .h-hero h1 { font-size: 54px; line-height: 1.08; font-weight: 900; margin: 14px 0 18px; }
         .h-hero h1 em { color: ${YELLOW}; }
-        .h-lead { font-size: 18px; line-height: 1.65; color: rgba(255,255,255,0.82); max-width: 520px; margin: 0 0 30px; }
+        .h-lead { font-size: 18px; line-height: 1.65; color: rgba(255,255,255,0.82); max-width: 520px; margin: 0 0 20px; }
         .h-ctas { display: flex; gap: 12px; flex-wrap: wrap; }
-        .h-facts { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 28px; font-size: 13.5px; color: rgba(255,255,255,0.7); }
-        .h-facts span::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: ${YELLOW};
-                                margin-right: 8px; vertical-align: middle; }
+        .h-asks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 520px; margin: 0 0 20px; }
+        .h-asks a { min-height: 44px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.22);
+          color: rgba(255,255,255,0.78); font-size: 13px; line-height: 1.4; text-decoration: none; }
+        .h-asks b { display: block; font-size: 16px; color: #fff; }
+        @media (hover: hover) { .h-asks a:hover { background: rgba(255,255,255,0.15); } }
+        #times, #coaches, #questions { scroll-margin-top: calc(var(--nav-space, 72px) - 20px); }
 
         .h-steps { background: #fff; color: ${INK}; border-radius: 18px; padding: 28px; box-shadow: 0 30px 60px rgba(0,0,0,0.35); }
         .h-steps h3 { margin: 0 0 4px; font-size: 18px; }
@@ -255,7 +270,9 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
 
         /* Our locations: one row per open public pool. The programmes below
            sit on the same paper, so the gap between them is theirs. */
-        .h-locs-sec { padding-bottom: 0; }
+        .h-locs-sec, .h-coach-sec { padding-bottom: 0; }
+        .h-side { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 48px; align-items: start; }
+        .h-side .h-head { margin-bottom: 0; }
         .h-locs-sec .h-head { margin-bottom: 24px; }
         .h-locs { display: grid; gap: 16px; }
         .h-loc { border: 1px solid ${BRAND.line}; border-radius: 18px; padding: 28px 32px; background: #fff;
@@ -285,7 +302,9 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
           .h-whygrid { grid-template-columns: 1fr; }
           .h-qs { grid-template-columns: 1fr; }
           .h-sec { padding: 60px 0; }
-          .h-locs-sec { padding-bottom: 0; }
+          .h-locs-sec, .h-coach-sec { padding-bottom: 0; }
+          .h-side { grid-template-columns: 1fr; gap: 20px; }
+          .h-coach-sec .h-head { margin-bottom: 20px; }
           .h-loc { flex-direction: column; align-items: stretch; padding: 22px; }
           .h-loc .acts { flex-wrap: wrap; }
           .h-loc .acts .h-btn { flex: 1 1 auto; }
@@ -352,9 +371,16 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
               <div className="h-eyebrow">{t('home.hero.eyebrow', { place })}</div>
               <h1>{t('home.hero.title1')}<br /><em>{t('home.hero.title2')}</em></h1>
               <p className="h-lead">{t('home.hero.subtitle')}</p>
+              {/* What a parent asks first (owner, 2027-01-01). No amount here:
+                  prices stay on /plans. */}
+              <div className="h-asks">
+                <Link href={localePath('/plans', locale)}><b>{t('home.hero.prices')} <Arrow /></b>{t('home.ask.prices')}</Link>
+                <a href="#coaches"><b>{t('home.ask.certs')}</b>{t('home.ask.certsSub')}</a>
+                <a href="#times"><b>{t('home.ask.times')}</b>{open > 0 ? t('home.ask.timesN', { n: open }) : t('home.ask.timesSub')}</a>
+                <a href="#questions"><b>{t('home.ask.watch')}</b>{t('home.ask.watchSub')}</a>
+              </div>
               <div className="h-ctas">
                 <button className="h-btn gold tap-auto" onClick={bookAssessment}>{bookLabel} <Arrow /></button>
-                <Link className="h-btn ghost tap-auto" href={localePath('/plans', locale)}>{t('home.hero.prices')}</Link>
               </div>
               {/* Where we teach, one tap away (owner, 2027-01-01): one open pool
                   is its page, more is the list right below. */}
@@ -369,9 +395,6 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
                   <em>{t('home.locations.view')} <Arrow /></em>
                 </Link>
               )}
-              <div className="h-facts">
-                <span>{t('home.hero.fact1')}</span><span>{t('home.hero.fact2')}</span><span>{t('home.hero.fact3')}</span>
-              </div>
             </div>
 
             <aside className="h-steps" aria-label={t('home.start.title')}>
@@ -436,6 +459,40 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
             </div>
           </section>
         )}
+
+        {/* WHICH CHILD: one situation open at a time. */}
+        <section className="h-sec h-paper">
+          <div className="h-wrap h-side">
+            <div className="h-head">
+              <div className="h-eyebrow">{t('home.kid.eyebrow')}</div>
+              <h2>{t('home.kid.title')}</h2>
+            </div>
+            <div className="h-block"><ChildGuide bookLabel={bookLabel} onBook={bookAssessment} /></div>
+          </div>
+        </section>
+
+        {/* OPEN TIMES: the next seven days, live. */}
+        <section id="times" className="h-sec h-why">
+          <div className="h-wrap h-side">
+            <div className="h-head">
+              <div className="h-eyebrow">{t('programs.week.eyebrow')}</div>
+              <h2>{t('programs.week.title.private')}</h2>
+              <p>{t('home.times.sub')}{timesPool && ' · ' + timesPool.name}</p>
+            </div>
+            <div className="h-block"><OpenTimes week={week} signedIn={signedIn === true} /></div>
+          </div>
+        </section>
+
+        {/* COACHES: who is in the water, and what they are certified in. */}
+        <section id="coaches" className="h-sec h-paper h-coach-sec">
+          <div className="h-wrap">
+            <div className="h-head">
+              <div className="h-eyebrow">{t('about.team.eyebrow')}</div>
+              <h2>{t('home.coaches.title')}</h2>
+            </div>
+            <HomeCoaches />
+          </div>
+        </section>
 
         {/* PROGRAMS: who each lesson suits; the price is one tap away on /plans. */}
         <section className="h-sec h-paper">
@@ -531,7 +588,7 @@ export default function HomeContent({ locations = [] }: { locations?: Location[]
         </section>
 
         {/* QUESTIONS: the three a new family asks before booking. */}
-        <section className="h-sec h-paper">
+        <section id="questions" className="h-sec h-paper">
           <div className="h-wrap">
             <div className="h-head">
               <div className="h-eyebrow">{t('home.faq.eyebrow')}</div>

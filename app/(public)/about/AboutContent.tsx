@@ -7,13 +7,8 @@ import { BRAND } from '@/lib/brand'
 import { localePath } from '@/lib/i18n/paths'
 import BrandRoot from '@/components/brand/BrandRoot'
 import { useFamilyStatus } from '@/lib/use-family-status'
+import { PUBLIC_COACHES as coaches } from '@/lib/public-coaches'
 import AppInfoPage, { useAppLook } from '@/components/brand/AppInfoPage'
-
-const coaches = [
-  { name: 'Shane', slug: 'shane', accent: '#4a90c4', initials: 'SH' },
-  { name: 'Mitch', slug: 'mitch', accent: '#4caf72', initials: 'MT' },
-  { name: 'Mitzi', slug: 'mitzi', accent: '#e05a4a', initials: 'MZ' },
-]
 
 /* Real photos go here (files in /public), e.g. pool: '/about/pool.jpg'.
    Until there is one, the page shows no picture at all rather than an empty
@@ -116,7 +111,8 @@ function AboutApp() {
         {coaches.map(coach => (
           <div key={coach.name} className="ab-coach">
             <div className="ab-coach-top">
-              <div className="ab-init" style={{ background: coach.accent }}>{coach.initials}</div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {coach.photo ? <img className="ab-init" src={coach.photo} alt="" style={{ objectFit: 'cover' }} /> : <div className="ab-init" style={{ background: coach.accent }}>{coach.initials}</div>}
               <div>
                 <h3>{coach.name}</h3>
                 <div className="ab-role">{t('about.coach.role')}</div>
@@ -262,7 +258,8 @@ function AboutWeb() {
             {coaches.map(coach => (
               <div key={coach.name} className="ab-coach">
                 <div className="ab-coach-top">
-                  <div className="ab-init" style={{ background: coach.accent }}>{coach.initials}</div>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {coach.photo ? <img className="ab-init" src={coach.photo} alt="" style={{ objectFit: 'cover' }} /> : <div className="ab-init" style={{ background: coach.accent }}>{coach.initials}</div>}
                   <div>
                     <h3>{coach.name}</h3>
                     <div className="ab-role">{t('about.coach.role')}</div>

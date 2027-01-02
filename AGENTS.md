@@ -261,7 +261,11 @@ has the type and helpers.
   (owner, 2027-01-01) beside 課程項目: with one such pool it opens that pool's
   page, with more it is a menu of them (components/Navbar.tsx).
   The home page names it too (owner, 2027-01-01): a button in the hero and the
-  上課地點 section right under it. A pool's page has the 來這裡上課 card --
+  上課地點 section right under it. Below that (owner, 2027-01-01, "what parents
+  want, shown first"; components/home/): the hero's four answers (prices as a
+  link, never an amount; certifications; open times; stay and watch), 孩子是哪
+  一種情況 (one answer open at a time), the week's open 1-on-1 times, and the
+  coaches (lib/public-coaches.ts; `photo` is empty until the owner sends them). A pool's page has the 來這裡上課 card --
   address, lesson times from lib/slots.ts (`dayHours`), water and parking from
   PUBLIC_POOLS `water`, map. `runs: 'team'` = practices only:
   no choice on the booking page. The closure banner still names any pool.
